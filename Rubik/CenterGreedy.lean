@@ -1,0 +1,120 @@
+module
+
+public import Rubik.CenterCycles
+public import Rubik.Permnet61Bound
+public meta import Rubik.CenterCycles
+import Mathlib.Tactic
+
+/-! Realize the greedy center solve with slice turns that preserve all other orbits. -/
+
+@[expose] public section
+
+namespace Rubik.Cube
+
+open Network
+
+private theorem canonical_check :
+    (List.finRange 24).all (fun a =>
+      (List.finRange 24).all (fun b =>
+        (List.finRange 24).all (fun c =>
+          if a ≠ b ∧ a ≠ c ∧ b ≠ c ∧ a.val / 4 ≠ b.val / 4 then
+            let t := canonicalTriple a b c
+            usableTriple t &&
+              (List.finRange 24).all (fun k => cycle t.1 t.2.1 t.2.2 k == cycle a b c k)
+          else true))) = true := by
+  decide +native
+
+private theorem canonical_spec (a b c : Fin 24)
+    (h : a ≠ b ∧ a ≠ c ∧ b ≠ c ∧ a.val / 4 ≠ b.val / 4) :
+    let t := canonicalTriple a b c
+    usableTriple t = true ∧ cycle t.1 t.2.1 t.2.2 = cycle a b c := by
+  have ha := List.all_eq_true.mp canonical_check a (List.mem_finRange a)
+  have hb := List.all_eq_true.mp ha b (List.mem_finRange b)
+  have hc := List.all_eq_true.mp hb c (List.mem_finRange c)
+  let t := canonicalTriple a b c
+  change (if a ≠ b ∧ a ≠ c ∧ b ≠ c ∧ a.val / 4 ≠ b.val / 4 then
+    usableTriple t &&
+      (List.finRange 24).all (fun k => cycle t.1 t.2.1 t.2.2 k == cycle a b c k)
+    else true) = true at hc
+  rw [ite_eq_left h, Bool.and_eq_true_iff] at hc
+  refine ⟨hc.1, Equiv.ext fun k => ?_⟩
+  exact beq_iff_eq.mp (List.all_eq_true.mp hc.2 k (List.mem_finRange k))
+
+theorem orbitTarget_val (k : Fin 24) : (orbitTarget k).val = k.val / 4 := by
+  fin_cases k <;> rfl
+
+theorem usable_center_perm {m : ℕ} {d e : Fin (m + 1)}
+    (hd : d ≠ 0) (he : e ≠ 0) (hde : d ≠ e) {p : Equiv.Perm (Fin 24)}
+    (hp : UsableCycle orbitTarget p) :
+    ∃ w : List (Move m), w.length ≤ 16 ∧
+      (∀ k : Fin 24, eval permutation w (speffz d e k) = speffz d e (p k)) ∧
+      ∀ s : Sticker m, (∀ k : Fin 24, speffz d e k ≠ s) → eval permutation w s = s := by
+  obtain ⟨a, b, c, hab, hac, hbc, hcolor, rfl⟩ := hp
+  have hfaces : a.val / 4 ≠ b.val / 4 := by
+    intro h
+    apply hcolor
+    exact Fin.ext ((orbitTarget_val a).trans (h.trans (orbitTarget_val b).symm))
+  have h := canonical_spec a b c ⟨hab, hac, hbc, hfaces⟩
+  simpa only [h.2] using usable_center_cycle hd he hde (canonicalTriple a b c) h.1
+
+private theorem realize_center_word {m : ℕ} {d e : Fin (m + 1)}
+    (hd : d ≠ 0) (he : e ≠ 0) (hde : d ≠ e) (steps : List (Equiv.Perm (Fin 24)))
+    (hs : ∀ p ∈ steps, UsableCycle orbitTarget p) :
+    ∃ w : List (Move m), w.length ≤ 16 * steps.length ∧
+      (∀ k : Fin 24, eval permutation w (speffz d e k) =
+        speffz d e (eval id steps k)) ∧
+      ∀ s : Sticker m, (∀ k : Fin 24, speffz d e k ≠ s) → eval permutation w s = s := by
+  induction steps with
+  | nil => exact ⟨[], Nat.zero_le _, fun _ => rfl, fun _ _ => rfl⟩
+  | cons p ps ih =>
+    obtain ⟨u, hul, hua, huf⟩ := usable_center_perm hd he hde (hs p (by simp))
+    obtain ⟨v, hvl, hva, hvf⟩ := ih (fun r hr => hs r (List.mem_cons_of_mem _ hr))
+    refine ⟨u ++ v, ?_, ?_, ?_⟩
+    · simp only [List.length_append, List.length_cons, Nat.mul_succ]
+      omega
+    · intro k
+      rw [eval_append, eval_cons, Equiv.Perm.mul_apply, Equiv.Perm.mul_apply, hua, hva]
+      rfl
+    · intro s h
+      rw [eval_append, Equiv.Perm.mul_apply, huf s h, hvf s h]
+
+private theorem orbitTarget_fiber (c : Color) : (fiber orbitTarget c).card = 4 := by
+  fin_cases c <;> decide
+
+/-- Solve a single off-diagonal center orbit in at most twelve usable
+3-cycles, each realized by a slice word that preserves every other sticker. -/
+theorem greedy_center_orbit {m : ℕ} {d e : Fin (m + 1)}
+    (hd : d ≠ 0) (he : e ≠ 0) (hde : d ≠ e) (scramble : List (Move m)) :
+    ∃ w : List (Move m), w.length ≤ 192 ∧
+      orbitColor d e (execute w (execute scramble solved)) = orbitColor d e solved ∧
+      ∀ s : Sticker m, (∀ k : Fin 24, speffz d e k ≠ s) → eval permutation w s = s := by
+  let state := faceIndex ∘ orbitColor d e (execute scramble solved)
+  obtain ⟨p, hp⟩ := orbitColor_reordered d e scramble
+  have hperm : state = permute p.symm orbitTarget := by
+    rw [← labeled_solved_orbit d e]
+    funext k
+    exact congrArg (fun f => faceIndex (f k)) hp
+  have hbalance : Balanced orbitTarget state := by
+    rw [hperm]
+    exact balanced_permute _ _ (fun _ => rfl) _
+  obtain ⟨steps, hs, hsolve, hlen⟩ :=
+    greedy_solve orbitTarget state hbalance (fun c => by rw [orbitTarget_fiber]; decide)
+  obtain ⟨w, hwl, hwa, hwf⟩ := realize_center_word hd he hde steps hs
+  have hcard := Finset.card_le_univ (wrong orbitTarget state)
+  have htw : steps.length ≤ 12 := by
+    change _ ≤ Fintype.card (Fin 24) at hcard
+    rw [Fintype.card_fin] at hcard
+    omega
+  refine ⟨w, by omega, ?_, hwf⟩
+  funext k
+  have hback : (eval permutation w).symm (speffz d e k) =
+      speffz d e ((eval id steps).symm k) := by
+    apply (Equiv.symm_apply_eq _).mpr
+    rw [hwa, Equiv.apply_symm_apply]
+  apply faceIndex_injective
+  change faceIndex (execute scramble solved ((eval permutation w).symm (speffz d e k))) =
+    faceIndex (solved (speffz d e k))
+  rw [hback]
+  exact (congrFun hsolve k).trans (congrFun (labeled_solved_orbit d e) k).symm
+
+end Rubik.Cube
