@@ -110,6 +110,16 @@ theorem physical72_checks :
     physical72Templates.all (fun t => t.word.length ≤ 40) = true := by
   decide +native
 
+/-- Each uncorrected stage uses two slice turns at each interior depth. -/
+theorem physical72_depthCharges (stage : StageTemplate) (hs : stage ∈ physical72Templates) :
+    stage.word.countP (fun t => t.2.1.1 == 1) = 2 ∧
+    stage.word.countP (fun t => t.2.1.1 == 2) = 2 := by
+  have hc : physical72Templates.all (fun t =>
+      (t.word.countP (fun u => u.2.1.1 == 1) = 2) ∧
+      (t.word.countP (fun u => u.2.1.1 == 2) = 2)) = true := by
+    decide +native
+  exact of_decide_eq_true (List.all_eq_true.mp hc stage hs)
+
 private theorem physical72_swaps : physical72Templates.map StageTemplate.swaps =
     split24to12 ++ split12to4.map (liftSwaps (Fin.castAdd 12)) ++
       split12to4.map (liftSwaps (Fin.natAdd 12)) := by decide
