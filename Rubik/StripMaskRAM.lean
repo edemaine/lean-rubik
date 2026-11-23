@@ -37,7 +37,7 @@ def code : Code .standard 9 := .loop (.lt row limit) step
 
 /-- With a row-major array of orbit masks, a column is gathered in linear time
 in the strip width. The selected stage supplies one bit per row. -/
-theorem exec {wordWidth rows start pitch t : ℕ} (x : Data 9)
+theorem exec_with_frame {wordWidth rows start pitch t : ℕ} (x : Data 9)
     (hr : x.regs row = 0) (hl : x.regs limit = rows) (hb : x.regs base = start)
     (hs : x.regs stride = pitch) (ht : x.regs stage = t) (ho : x.regs one = 1)
     (hp : x.regs packed = 0)
@@ -46,7 +46,8 @@ theorem exec {wordWidth rows start pitch t : ℕ} (x : Data 9)
     (hmem : ∀ i < rows, Fits wordWidth (x.mem (start + i * pitch))) :
     ∃ y : Data 9, ExecWithin wordWidth code x y (10 * rows + 2) ∧ y.mem = x.mem ∧
       y.regs packed = (Network.pack (fun i : Fin rows =>
-        (x.mem (start + i.val * pitch)).testBit t)).toNat := by
+        (x.mem (start + i.val * pitch)).testBit t)).toNat ∧
+      y.regs limit = rows ∧ y.regs stride = pitch ∧ y.regs stage = t ∧ y.regs one = 1 := by
   let P (j : ℕ) (y : Data 9) : Prop :=
     y.regs limit = rows ∧ y.regs base = start ∧ y.regs stride = pitch ∧
     y.regs stage = t ∧ y.regs one = 1 ∧ y.mem = x.mem ∧ y.regs packed < 2 ^ j ∧
@@ -114,8 +115,9 @@ theorem exec {wordWidth rows start pitch t : ℕ} (x : Data 9)
     · simp +decide [z, j]
   have hstart : P (x.regs row) x := ⟨hl, hb, hs, ht, ho, rfl, by simp [hr, hp], by simp [hr]⟩
   obtain ⟨y, he, hy, _⟩ := ExecWithin.loop_count P (fun _ h => h.1) hbody (by omega) hstart
-  obtain ⟨_, _, _, _, _, hyMem, hyVal, hyBits⟩ := hy
-  refine ⟨y, by simpa [code, hr, Nat.mul_comm] using he, hyMem, Nat.eq_of_testBit_eq ?_⟩
+  obtain ⟨hyl, _, hys, hyt, hyo, hyMem, hyVal, hyBits⟩ := hy
+  refine ⟨y, by simpa [code, hr, Nat.mul_comm] using he, hyMem, Nat.eq_of_testBit_eq ?_,
+    hyl, hys, hyt, hyo⟩
   intro i
   let mask := Network.pack (fun k : Fin rows => (x.mem (start + k.val * pitch)).testBit t)
   change (y.regs packed).testBit i = mask.toNat.testBit i
@@ -125,5 +127,18 @@ theorem exec {wordWidth rows start pitch t : ℕ} (x : Data 9)
     exact (hyBits i hi).trans hbit.symm
   · have hpw := Nat.pow_le_pow_right (by decide : 0 < 2) (by omega : rows ≤ i)
     rw [Nat.testBit_lt_two_pow (hyVal.trans_le hpw), Nat.testBit_lt_two_pow (mask.isLt.trans_le hpw)]
+
+theorem exec {wordWidth rows start pitch t : ℕ} (x : Data 9)
+    (hr : x.regs row = 0) (hl : x.regs limit = rows) (hb : x.regs base = start)
+    (hs : x.regs stride = pitch) (ht : x.regs stage = t) (ho : x.regs one = 1)
+    (hp : x.regs packed = 0)
+    (haddr : Fits wordWidth (start + rows * pitch))
+    (hwidth : Fits wordWidth (2 ^ rows))
+    (hmem : ∀ i < rows, Fits wordWidth (x.mem (start + i * pitch))) :
+    ∃ y : Data 9, ExecWithin wordWidth code x y (10 * rows + 2) ∧ y.mem = x.mem ∧
+      y.regs packed = (Network.pack (fun i : Fin rows =>
+        (x.mem (start + i.val * pitch)).testBit t)).toNat := by
+  obtain ⟨y, he, hm, hp, _⟩ := exec_with_frame x hr hl hb hs ht ho hp haddr hwidth hmem
+  exact ⟨y, he, hm, hp⟩
 
 end Rubik.StripMaskRAM
