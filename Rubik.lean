@@ -31,6 +31,7 @@ public import Rubik.StripRecordsRAM
 public import Rubik.Solver61
 public import Rubik.OrbitRAM
 public import Rubik.OrbitInputRAM
+public import Rubik.OrbitStripRAM
 public import Rubik.TwoFace
 public import Rubik.Physical96
 public import Rubik.StripWidths
