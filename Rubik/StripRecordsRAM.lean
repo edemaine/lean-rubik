@@ -262,4 +262,35 @@ theorem exec {W rows cols start dest t keyBits : ℕ} (x : Data 28)
 
 end Sorted
 
+/-- Charge one radix pass sequence for each strip of a center stage. The
+matrix size is `m²`, and the last partial strip is charged at full width. -/
+theorem stageTime_le (m w : ℕ) (hw : 0 < w) (hwm : w ≤ m)
+    (hlog : Nat.log 2 (m + 1) + 1 ≤ 4 * w) :
+    (m / w + 1) * (prepareTime w m +
+      Cslib.Algorithms.WordRAM.RadixSort.timeBound m (stripWordWidth m w)) ≤ 1108 * m ^ 2 := by
+  have hm : 0 < m := hw.trans_le hwm
+  have hc : prepareTime w m ≤ 24 * w * m := by
+    unfold prepareTime
+    have h₁ := Nat.mul_le_mul_right m (show 10 * w + 12 ≤ 22 * w by omega)
+    have h₂ : 2 ≤ (2 * w) * m := Nat.le_mul_of_pos_right _ hm |>.trans' (by omega)
+    rw [show 24 * w * m = 22 * w * m + 2 * w * m by ring]
+    omega
+  have hstrips : (m / w + 1) * w ≤ 2 * m := by
+    rw [Nat.add_mul, Nat.one_mul]
+    have hd := Nat.div_mul_le_self m w
+    omega
+  have hprepare : (m / w + 1) * prepareTime w m ≤ 48 * m ^ 2 := by
+    calc
+      _ ≤ (m / w + 1) * (24 * w * m) := Nat.mul_le_mul_left _ hc
+      _ = (24 * m) * ((m / w + 1) * w) := by ring
+      _ ≤ (24 * m) * (2 * m) := Nat.mul_le_mul_left _ hstrips
+      _ = _ := by ring
+  have hsort : Cslib.Algorithms.WordRAM.RadixSort.timeBound m (stripWordWidth m w) ≤
+      stripSortCost m w := by
+    unfold Cslib.Algorithms.WordRAM.RadixSort.timeBound stripSortCost
+    omega
+  rw [Nat.mul_add]
+  have hs := (Nat.mul_le_mul_left (m / w + 1) hsort).trans (stageSortCost_le m w hw hwm hlog)
+  omega
+
 end Rubik.StripRecordsRAM
