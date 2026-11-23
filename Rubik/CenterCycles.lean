@@ -82,13 +82,36 @@ def referenceAction (p : Equiv.Perm (Sticker 2)) (i : Fin 24) : Fin 24 :=
   let s := p (speffz 1 2 i)
   ((List.finRange 24).find? (fun j => (speffz 1 2 j).val == s.val)).getD i
 
+def quarterCount : Angle → ℕ
+  | .positive => 1
+  | .half => 2
+  | .negative => 3
+
+def mergeAngles (a b : Angle) : Option Angle :=
+  match (quarterCount a + quarterCount b) % 4 with
+  | 1 => some .positive
+  | 2 => some .half
+  | 3 => some .negative
+  | _ => none
+
+/-- Merge successive turns of the same slice before checking the word. -/
+def mergeSliceTurns (w : List (Move 2)) : List (Move 2) :=
+  (w.foldl (fun acc move => match acc with
+    | [] => [move]
+    | head :: rest =>
+      if move.1 = head.1 ∧ move.2.1 = head.2.1 then
+        match mergeAngles head.2.2 move.2.2 with
+        | some angle => (move.1, move.2.1, angle) :: rest
+        | none => rest
+      else move :: acc) []).reverse
+
 def isTargetOrbit (s : Sticker 4) : Bool :=
   (List.finRange 24).any (fun i => s.val == (speffz 1 2 i).val)
 
 def checkCenterCycle (t : CenterTriple) (w : List (Move 2)) : Bool :=
   let p := cycle t.1 t.2.1 t.2.2
   let largeWord := w.map (mapMove (instantiateDepth (m := 4) 1 2))
-  decide (w.length ≤ 16) &&
+  decide (w.length ≤ 13) &&
     (List.finRange 24).all (fun i =>
       (eval permutation w (speffz 1 2 i)).val == (speffz (m := 2) 1 2 (p i)).val) &&
     (((moved largeWord).filter fun s => isTargetOrbit s = false).card == 0)
@@ -109,8 +132,9 @@ def centerCycleWords : Std.HashMap CenterTriple (List (Move 2)) := Id.run do
         let t := canonicalTriple (action[a.val]?.getD a) (action[b.val]?.getD b)
           (action[c.val]?.getD c)
         if usableTriple t && !table.contains t then
-          let candidate := undo inverse u ++ word ++ u
-          table := table.insert t candidate
+          let candidate := mergeSliceTurns (undo inverse u ++ word ++ u)
+          if candidate.length ≤ 13 then
+            table := table.insert t candidate
   return table
 
 def centerCycleWord (t : CenterTriple) : List (Move 2) := centerCycleWords[t]?.getD []
@@ -131,7 +155,7 @@ theorem centerCycleWord_correct (t : CenterTriple) (ht : usableTriple t = true) 
 every sticker outside its specified off-diagonal orbit. -/
 theorem usable_center_cycle {m : ℕ} {d e : Fin (m + 1)}
     (hd : d ≠ 0) (he : e ≠ 0) (hde : d ≠ e) (t : CenterTriple) (ht : usableTriple t = true) :
-    ∃ w : List (Move m), w.length ≤ 16 ∧
+    ∃ w : List (Move m), w.length ≤ 13 ∧
       (∀ k : Fin 24, eval permutation w (speffz d e k) =
         speffz d e (cycle t.1 t.2.1 t.2.2 k)) ∧
       ∀ s : Sticker m, (∀ k : Fin 24, speffz d e k ≠ s) → eval permutation w s = s := by

@@ -46,7 +46,7 @@ theorem orbitTarget_val (k : Fin 24) : (orbitTarget k).val = k.val / 4 := by
 theorem usable_center_perm {m : ℕ} {d e : Fin (m + 1)}
     (hd : d ≠ 0) (he : e ≠ 0) (hde : d ≠ e) {p : Equiv.Perm (Fin 24)}
     (hp : UsableCycle orbitTarget p) :
-    ∃ w : List (Move m), w.length ≤ 16 ∧
+    ∃ w : List (Move m), w.length ≤ 13 ∧
       (∀ k : Fin 24, eval permutation w (speffz d e k) = speffz d e (p k)) ∧
       ∀ s : Sticker m, (∀ k : Fin 24, speffz d e k ≠ s) → eval permutation w s = s := by
   obtain ⟨a, b, c, hab, hac, hbc, hcolor, rfl⟩ := hp
@@ -60,7 +60,7 @@ theorem usable_center_perm {m : ℕ} {d e : Fin (m + 1)}
 private theorem realize_center_word {m : ℕ} {d e : Fin (m + 1)}
     (hd : d ≠ 0) (he : e ≠ 0) (hde : d ≠ e) (steps : List (Equiv.Perm (Fin 24)))
     (hs : ∀ p ∈ steps, UsableCycle orbitTarget p) :
-    ∃ w : List (Move m), w.length ≤ 16 * steps.length ∧
+    ∃ w : List (Move m), w.length ≤ 13 * steps.length ∧
       (∀ k : Fin 24, eval permutation w (speffz d e k) =
         speffz d e (eval id steps k)) ∧
       ∀ s : Sticker m, (∀ k : Fin 24, speffz d e k ≠ s) → eval permutation w s = s := by
@@ -85,7 +85,7 @@ private theorem orbitTarget_fiber (c : Color) : (fiber orbitTarget c).card = 4 :
 3-cycles, each realized by a slice word that preserves every other sticker. -/
 theorem greedy_center_orbit {m : ℕ} {d e : Fin (m + 1)}
     (hd : d ≠ 0) (he : e ≠ 0) (hde : d ≠ e) (scramble : List (Move m)) :
-    ∃ w : List (Move m), w.length ≤ 192 ∧
+    ∃ w : List (Move m), w.length ≤ 156 ∧
       orbitColor d e (execute w (execute scramble solved)) = orbitColor d e solved ∧
       ∀ s : Sticker m, (∀ k : Fin 24, speffz d e k ≠ s) → eval permutation w s = s := by
   let state := faceIndex ∘ orbitColor d e (execute scramble solved)
