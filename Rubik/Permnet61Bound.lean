@@ -21,19 +21,18 @@ theorem labeled_solved_orbit {m : ℕ} (d e : Fin (m + 1)) :
   funext i
   fin_cases i <;> rfl
 
-theorem templateFacts (t : StageTemplate) (ht : t ∈ physical61Templates) :
+theorem StageTemplate.facts (t : StageTemplate) (h : t.check = true) :
     t.word.countP (fun s => s.2.1.1 == 0) ≤ 30 ∧
     t.word.countP (fun s => s.2.1.1 == 1) ≤ 8 ∧
     t.word.countP (fun s => s.2.1.1 == 2) = 2 ∧
     checkBatch t.word (wirePermutation t.swaps) = true := by
-  have h := List.all_eq_true.mp physical61Templates_check t ht
   simp only [StageTemplate.check, Bool.and_eq_true_iff, decide_eq_true_eq] at h
   tauto
 
 noncomputable def realize61 (m : ℕ) (t : {t : StageTemplate // t ∈ physical61Templates}) :
     RectangleStage (centerGrid m faceIndex) :=
   certifiedRectangleStage m faceIndex t.val.word (wirePermutation t.val.swaps)
-    (templateFacts t.val t.property).2.2.2
+    (t.val.facts (List.all_eq_true.mp physical61Templates_check t.val t.property)).2.2.2
 
 /-- The checked 61-stage schedule as a list of executable slice-turn actions. -/
 noncomputable def physical61Stages (m : ℕ) : List (RectangleStage (centerGrid m faceIndex)) :=
@@ -46,7 +45,7 @@ private theorem physical61Stages_cost (m : ℕ) (s : RectangleStage (centerGrid 
     (hs : s ∈ physical61Stages m) :
     s.fixed ≤ 30 ∧ s.rowCost ≤ 8 ∧ s.columnCost ≤ 2 := by
   obtain ⟨t, _, rfl⟩ := List.mem_map.mp hs
-  have ht := templateFacts t.val t.property
+  have ht := t.val.facts (List.all_eq_true.mp physical61Templates_check t.val t.property)
   exact ⟨ht.1, ht.2.1, ht.2.2.1.le⟩
 
 theorem realize61_action (m : ℕ) (t : {t : StageTemplate // t ∈ physical61Templates}) :
@@ -56,10 +55,13 @@ theorem realize61_action (m : ℕ) (t : {t : StageTemplate // t ∈ physical61Te
   funext q
   exact (colorSwap_word t.val.swaps q).symm
 
-private theorem selectPhysical61 (m : ℕ) {selected schedule : List {t : StageTemplate // t ∈ physical61Templates}}
-    (h : selected.Sublist schedule) (q : Fin 24 → Color) :
-    ∃ mask : ℕ → Bool, RectangleStage.executeSelected (schedule.map (realize61 m)) mask (some q) =
-      some (eval id (selected.map fun t => eval colorSwap t.val.swaps) q) := by
+theorem select_of_sublist {m : ℕ} {A : Type*}
+    (realize : A → RectangleStage (centerGrid m faceIndex))
+    (perm : A → Equiv.Perm (Fin 24 → Color))
+    (ha : ∀ t, (realize t).action = Option.map (fun q => perm t q))
+    {selected schedule : List A} (h : selected.Sublist schedule) (q : Fin 24 → Color) :
+    ∃ mask : ℕ → Bool, RectangleStage.executeSelected (schedule.map realize) mask (some q) =
+      some (eval id (selected.map perm) q) := by
   induction h generalizing q with
   | slnil => exact ⟨fun _ => false, rfl⟩
   | cons t h ih =>
@@ -67,9 +69,9 @@ private theorem selectPhysical61 (m : ℕ) {selected schedule : List {t : StageT
     refine ⟨fun i => Nat.casesOn i false mask, ?_⟩
     simpa [RectangleStage.executeSelected] using hmask
   | cons_cons t h ih =>
-    obtain ⟨mask, hmask⟩ := ih (eval colorSwap t.val.swaps q)
+    obtain ⟨mask, hmask⟩ := ih (perm t q)
     refine ⟨fun i => Nat.casesOn i true mask, ?_⟩
-    simpa [RectangleStage.executeSelected, realize61_action, eval_cons, Equiv.Perm.mul_apply]
+    simpa [RectangleStage.executeSelected, ha, eval_cons, Equiv.Perm.mul_apply]
       using hmask
 
 theorem selectReordered (m : ℕ) (q : Fin 24 → Color) (hh : Reorders orbitTarget q) :
@@ -83,7 +85,8 @@ theorem selectReordered (m : ℕ) (q : Fin 24 → Color) (hh : Reorders orbitTar
   rw [hmap] at hroute
   obtain ⟨sub, hsub, hresult⟩ := hroute
   obtain ⟨selected, hselected, rfl⟩ := List.sublist_map_iff.mp hsub
-  obtain ⟨mask, hmask⟩ := selectPhysical61 m hselected q
+  obtain ⟨mask, hmask⟩ := select_of_sublist (realize61 m) (fun t => eval colorSwap t.val.swaps)
+    (realize61_action m) hselected q
   refine ⟨mask, ?_⟩
   rw [← hresult]
   exact hmask

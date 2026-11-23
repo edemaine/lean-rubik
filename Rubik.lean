@@ -14,3 +14,4 @@ public import Rubik.ExceptionalBound
 public import Rubik.WholeCube
 public import Rubik.Independence
 public import Rubik.Approximation
+public import Rubik.Physical72
