@@ -20,6 +20,7 @@ public import Rubik.CenterCycles
 public import Rubik.CenterGreedy
 public import Rubik.CenterQuadratic
 public import Rubik.StripRAM
+public import Rubik.StripMaskRAM
 public import Rubik.Solver61
 public import Rubik.OrbitRAM
 public import Rubik.TwoFace
