@@ -58,7 +58,7 @@ theorem stripWidth_eventually_pos : ∀ᶠ x in atTop, 0 < stripWidth x := by
   have he : stripWidth x = 0 := Nat.eq_zero_of_le_zero hz
   simp [he] at hx
 
-private theorem stripWidth_le_lg : ∀ᶠ x in atTop, (stripWidth x : ℝ) ≤ lg x := by
+theorem stripWidth_le_lg : ∀ᶠ x in atTop, (stripWidth x : ℝ) ≤ lg x := by
   filter_upwards [rawWidth_nonneg, lg_tendsto.eventually_gt_atTop (1 : ℝ)] with x hw hx
   have hlog : 0 ≤ lg (lg x) := (Real.logb_pos (by norm_num) hx).le
   exact (Nat.floor_le hw).trans (by linarith)
