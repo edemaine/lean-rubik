@@ -42,11 +42,14 @@ theorem runMask_onRight {n m : ℕ} {C : Type*} (stages : List (Equiv.Perm (Fin 
 recurse independently on the two components of its output. -/
 def splitMask {n m : ℕ} {C : Type*} (target : Fin (n + m) → C) (flag : C → Bool)
     (stages : List (List (Fin (n + m) × Fin (n + m))))
-    (leftMask : (Fin n → C) → List Bool) (rightMask : (Fin m → C) → List Bool)
-    (q : Fin (n + m) → C) : List Bool :=
-  let bits := binaryMask flag stages (pack (flag ∘ target)) q
-  let r := runMask (colorNetwork stages) bits q
-  bits ++ leftMask (r ∘ Fin.castAdd m) ++ rightMask (r ∘ Fin.natAdd n)
+    (leftMask : (Fin n → C) → List Bool) (rightMask : (Fin m → C) → List Bool) :
+    (Fin (n + m) → C) → List Bool :=
+  let choose := binaryMask flag stages (pack (flag ∘ target))
+  let network := colorNetwork stages
+  fun q =>
+    let bits := choose q
+    let r := runMask network bits q
+    bits ++ leftMask (r ∘ Fin.castAdd m) ++ rightMask (r ∘ Fin.natAdd n)
 
 theorem splitMask_spec {n m : ℕ} {C : Type*} (left : Fin n → C) (right : Fin m → C)
     (flag : C → Bool) (hl : ∀ i, flag (left i) = true) (hr : ∀ i, flag (right i) = false)

@@ -136,11 +136,71 @@ theorem pack_runMask {n : ℕ} {C : Type*} (flag : C → Bool)
     rw [ih]
     split <;> simp_all only [packing_commutes]
 
-/-- Use a binary projection to search a single splitter, then apply the
-same decisions to the original colors. -/
+/-- Keep the covered inputs for each suffix of a selective network. -/
+def coverageLayers {S : Type*} [BEq S] [Hashable S] :
+    List (Equiv.Perm S) → S → List (Std.HashSet S)
+  | [], target => [(∅ : Std.HashSet S).insert target]
+  | p :: ps, target =>
+    let layers := coverageLayers ps target
+    let tail := layers.headD ∅
+    tail.insertMany (tail.toList.map p.symm) :: layers
+
+theorem coverageLayers_head {S : Type*} [BEq S] [LawfulBEq S] [Hashable S]
+    (stages : List (Equiv.Perm S)) (target : S) :
+    (coverageLayers stages target).headD ∅ = coverage stages target := by
+  induction stages with
+  | nil => rfl
+  | cons p ps ih => simp only [coverageLayers, List.headD_cons, ih, coverage]
+
+/-- Follow the backward coverage sets, skipping a stage whenever the
+remaining stages already cover the current state. -/
+def maskFromLayers {S : Type*} [BEq S] [Hashable S] :
+    List (Equiv.Perm S) → List (Std.HashSet S) → S → List Bool
+  | [], _, _ => []
+  | p :: ps, layers, q =>
+    let tail := layers.drop 1
+    let take := !(tail.headD ∅).contains q
+    take :: maskFromLayers ps tail (if take then p q else q)
+
+theorem maskFromLayers_spec {S : Type*} [BEq S] [LawfulBEq S] [Hashable S]
+    (stages : List (Equiv.Perm S)) (target q : S) (hq : q ∈ coverage stages target) :
+    let bits := maskFromLayers stages (coverageLayers stages target) q
+    bits.length = stages.length ∧ runMask stages bits q = target := by
+  induction stages generalizing q with
+  | nil =>
+    have he : target = q := by simpa [coverage] using hq
+    exact ⟨rfl, he.symm⟩
+  | cons p ps ih =>
+    have hor : q ∈ coverage ps target ∨ p q ∈ coverage ps target := by
+      simp only [coverage, Std.HashSet.mem_insertMany_list, List.contains_iff_mem,
+        List.mem_map, Std.HashSet.mem_toList, Equiv.symm_apply_eq] at hq
+      rcases hq with h | ⟨y, hy, rfl⟩
+      · exact Or.inl h
+      · exact Or.inr hy
+    let layers := coverageLayers ps target
+    have htest : (layers.headD ∅).contains q = (coverage ps target).contains q :=
+      congrArg (fun (s : Std.HashSet S) => s.contains q) (coverageLayers_head ps target)
+    by_cases hq' : q ∈ coverage ps target
+    · have hb : ((coverageLayers ps target).headD ∅).contains q = true :=
+        htest.trans (Std.HashSet.contains_iff_mem.mpr hq')
+      obtain ⟨hlen, hrun⟩ := ih q hq'
+      simp only [coverageLayers, maskFromLayers, List.drop_succ_cons, List.drop_zero]
+      simp only [hb, Bool.not_true, Bool.false_eq_true, ite_false, List.length_cons, hlen,
+        runMask, List.drop_succ_cons, List.drop_zero, List.headD_cons, hrun, and_self]
+    · have hb : ((coverageLayers ps target).headD ∅).contains q = false := htest.trans
+        (Bool.eq_false_iff.mpr fun h => hq' (Std.HashSet.contains_iff_mem.mp h))
+      obtain ⟨hlen, hrun⟩ := ih (p q) (hor.resolve_left hq')
+      simp only [coverageLayers, maskFromLayers, List.drop_succ_cons, List.drop_zero]
+      simp only [hb, Bool.not_false, ite_true, List.length_cons, hlen, runMask,
+        List.drop_succ_cons, List.drop_zero, List.headD_cons, hrun, and_self]
+
+/-- Use a binary projection to route one splitter. The coverage table can be
+shared by each orbit routed through the same stage list. -/
 def binaryMask {n : ℕ} {C : Type*} (flag : C → Bool)
-    (stages : List (List (Fin n × Fin n))) (target : BitVec n) (q : Fin n → C) : List Bool :=
-  (findMask target (bitNetwork stages) (pack (flag ∘ q))).1.getD []
+    (stages : List (List (Fin n × Fin n))) (target : BitVec n) : (Fin n → C) → List Bool :=
+  let network := bitNetwork stages
+  let layers := coverageLayers network target
+  fun q => maskFromLayers network layers (pack (flag ∘ q))
 
 theorem binaryMask_spec {n : ℕ} {C : Type*} (flag : C → Bool)
     (stages : List (List (Fin n × Fin n))) (target : BitVec n) (q : Fin n → C)
@@ -148,11 +208,11 @@ theorem binaryMask_spec {n : ℕ} {C : Type*} (flag : C → Bool)
     (binaryMask flag stages target q).length = stages.length ∧
     ∀ i : Fin n, flag (runMask (colorNetwork stages) (binaryMask flag stages target q) q i) =
       target.getLsbD i.val := by
-  obtain ⟨bits, hb⟩ := findMask_complete _ _ _ h
-  obtain ⟨hlen, hrun⟩ := findMask_sound hb
-  rw [binaryMask, hb, Option.getD_some]
-  refine ⟨by simpa [bitNetwork] using hlen, fun i => ?_⟩
-  have hh := pack_runMask flag stages bits q
+  obtain ⟨hlen, hrun⟩ := maskFromLayers_spec _ _ _ ((mem_coverage _ _ _).mpr h)
+  refine ⟨?_, fun i => ?_⟩
+  · simpa only [binaryMask, bitNetwork, List.length_map] using hlen
+  have hh := pack_runMask flag stages (binaryMask flag stages target q) q
+  change runMask (bitNetwork stages) (binaryMask flag stages target q) (pack (flag ∘ q)) = target at hrun
   rw [hrun] at hh
   have heq := congrArg (fun (x : BitVec n) => x.getLsbD i.val) hh
   rwa [getLsbD_pack] at heq
