@@ -128,32 +128,25 @@ private theorem wrong_decrease {target state next : P → C} {a b : P}
 
 /-- A single usable cycle corrects at least two positions and preserves
 every position which already has the right color. -/
-theorem greedy_step {target state : P → C} (h : Balanced target state)
-    (hsize : ∀ c, 2 ≤ (fiber target c).card) (a : P) (ha : state a ≠ target a) :
-    ∃ p, UsableCycle target p ∧
+theorem greedy_step_with {target state : P → C} (h : Balanced target state)
+    (allowed : Equiv.Perm P → Prop)
+    (helper : ∀ a b, target a ≠ target b →
+      ∃ d, d ≠ b ∧ target d = target b ∧ allowed (cycle a d b))
+    (distinct : ∀ a b c, target a ≠ target b → target a ≠ target c → target b ≠ target c →
+      allowed (cycle a b c)) (a : P) (ha : state a ≠ target a) :
+    ∃ p, UsableCycle target p ∧ allowed p ∧
       (wrong target (permute p state)).card + 2 ≤ (wrong target state).card := by
-  obtain ⟨b, hb, hbw⟩ := can_receive h a ha
   obtain ⟨c, hc, hcw⟩ := can_supply h a ha
-  have hab : a ≠ b := fun e => ha (e ▸ hb.symm)
+  have hacolor : target a ≠ target c := fun e => hcw (hc.trans e)
   have hac : a ≠ c := fun e => ha (e ▸ hc)
-  have hfaces : target a ≠ target b := fun e => ha (hb.symm.trans e.symm)
-  -- When the two required positions coincide, use a second position on b's face.
-  by_cases hbc : b = c
-  · subst c
-    have hmem : b ∈ fiber target (target b) := by simp [fiber]
-    have hpos := hsize (target b)
-    have hnonempty : ((fiber target (target b)).erase b).Nonempty := by
-      apply card_pos.mp
-      rw [card_erase_of_mem hmem]
-      omega
-    obtain ⟨d, hd⟩ := hnonempty
-    have hdb := (mem_erase.mp hd).1
-    have hdcolor : target d = target b := (mem_filter.mp (mem_erase.mp hd).2).2
-    have had : a ≠ d := fun e => hfaces (e ▸ hdcolor)
-    let next := permute (cycle a d b) state
-    have hna : next a = target a := (permute_cycle_a state hab hdb).trans hc
-    have hnd : next d = target d := (permute_cycle_b state had hdb).trans
-      (hb.symm.trans hdcolor.symm)
+  -- An exchange between two faces can use a helper on the receiving face.
+  by_cases hsame : target c = state a
+  · obtain ⟨d, hdc, hdcolor, hdallowed⟩ := helper a c hacolor
+    have had : a ≠ d := fun e => hacolor (e ▸ hdcolor)
+    let next := permute (cycle a d c) state
+    have hna : next a = target a := (permute_cycle_a state hac hdc).trans hc
+    have hnd : next d = target d := (permute_cycle_b state had hdc).trans
+      (hsame.symm.trans hdcolor.symm)
     have hs : wrong target next ⊆ wrong target state := by
       intro x hx
       simp only [wrong, mem_filter, mem_univ, true_and] at hx ⊢
@@ -163,17 +156,22 @@ theorem greedy_step {target state : P → C} (h : Balanced target state)
       by_cases hxd : x = d
       · subst x
         exact (hx hnd).elim
-      by_cases hxb : x = b
+      by_cases hxc : x = c
       · subst x
-        exact hbw
-      exact fun he => hx ((permute_cycle_of_ne state hxa hxd hxb).trans he)
-    refine ⟨cycle a d b, ⟨a, d, b, had, hab, hdb,
-      fun e => hfaces (e.trans hdcolor), rfl⟩, ?_⟩
+        exact hcw
+      exact fun he => hx ((permute_cycle_of_ne state hxa hxd hxc).trans he)
+    refine ⟨cycle a d c, ⟨a, d, c, had, hac, hdc,
+      fun e => hacolor (e.trans hdcolor), rfl⟩, hdallowed, ?_⟩
     by_cases hdw : state d = target d
-    · have hnb : next b = target b := (permute_cycle_c state).trans (hdw.trans hdcolor)
-      exact wrong_decrease hab ha hbw hna hnb hs
+    · have hnc : next c = target c := (permute_cycle_c state).trans (hdw.trans hdcolor)
+      exact wrong_decrease hac ha hcw hna hnc hs
     · exact wrong_decrease had ha hdw hna hnd hs
-  · let next := permute (cycle a b c) state
+  · obtain ⟨b, hb, hbw⟩ := can_receive h a ha
+    have habcolor : target a ≠ target b := fun e => ha (hb.symm.trans e.symm)
+    have hbccolor : target b ≠ target c := fun e => hsame (e.symm.trans hb)
+    have hab : a ≠ b := fun e => habcolor (congrArg target e)
+    have hbc : b ≠ c := fun e => hbccolor (congrArg target e)
+    let next := permute (cycle a b c) state
     have hna : next a = target a := (permute_cycle_a state hac hbc).trans hc
     have hnb : next b = target b := (permute_cycle_b state hab hbc).trans hb.symm
     have hs : wrong target next ⊆ wrong target state := by
@@ -189,17 +187,42 @@ theorem greedy_step {target state : P → C} (h : Balanced target state)
       · subst x
         exact hcw
       exact fun he => hx ((permute_cycle_of_ne state hxa hxb hxc).trans he)
-    exact ⟨cycle a b c, ⟨a, b, c, hab, hac, hbc, hfaces, rfl⟩,
+    exact ⟨cycle a b c, ⟨a, b, c, hab, hac, hbc, habcolor, rfl⟩,
+      distinct a b c habcolor hacolor hbccolor,
       wrong_decrease hab ha hbw hna hnb hs⟩
+
+private theorem helper_of_fiber {target : P → C} (hsize : ∀ c, 2 ≤ (fiber target c).card)
+    (b : P) : ∃ d, d ≠ b ∧ target d = target b := by
+  have hmem : b ∈ fiber target (target b) := by simp [fiber]
+  have hpos := hsize (target b)
+  have hnonempty : ((fiber target (target b)).erase b).Nonempty := by
+    apply card_pos.mp
+    rw [card_erase_of_mem hmem]
+    omega
+  obtain ⟨d, hd⟩ := hnonempty
+  exact ⟨d, (mem_erase.mp hd).1, (mem_filter.mp (mem_erase.mp hd).2).2⟩
+
+theorem greedy_step {target state : P → C} (h : Balanced target state)
+    (hsize : ∀ c, 2 ≤ (fiber target c).card) (a : P) (ha : state a ≠ target a) :
+    ∃ p, UsableCycle target p ∧
+      (wrong target (permute p state)).card + 2 ≤ (wrong target state).card := by
+  obtain ⟨p, hp, _, hn⟩ := greedy_step_with h (fun _ => True)
+    (fun _ b _ => let ⟨d, hd, hc⟩ := helper_of_fiber hsize b; ⟨d, hd, hc, trivial⟩)
+    (fun _ _ _ _ _ _ => trivial) a ha
+  exact ⟨p, hp, hn⟩
 
 omit [Fintype P] [DecidableEq P] [DecidableEq C] in
 @[simp] theorem permute_mul (p q : Equiv.Perm P) (state : P → C) :
     permute (p * q) state = permute p (permute q state) := rfl
 
 /-- A balanced coloring is solvable in at most half its number of wrong positions. -/
-theorem greedy_solve (target state : P → C) (h : Balanced target state)
-    (hsize : ∀ c, 2 ≤ (fiber target c).card) :
-    ∃ word : List (Equiv.Perm P), (∀ p ∈ word, UsableCycle target p) ∧
+theorem greedy_solve_with (target state : P → C) (h : Balanced target state)
+    (allowed : Equiv.Perm P → Prop)
+    (helper : ∀ a b, target a ≠ target b →
+      ∃ d, d ≠ b ∧ target d = target b ∧ allowed (cycle a d b))
+    (distinct : ∀ a b c, target a ≠ target b → target a ≠ target c → target b ≠ target c →
+      allowed (cycle a b c)) :
+    ∃ word : List (Equiv.Perm P), (∀ p ∈ word, UsableCycle target p ∧ allowed p) ∧
       permute (eval id word) state = target ∧ 2 * word.length ≤ (wrong target state).card := by
   let bound := (wrong target state).card
   have hbound : (wrong target state).card ≤ bound := le_rfl
@@ -210,7 +233,7 @@ theorem greedy_solve (target state : P → C) (h : Balanced target state)
     · subst state
       exact ⟨[], by simp, by rfl, by simp⟩
     obtain ⟨a, ha⟩ := Function.ne_iff.mp heq
-    obtain ⟨p, hp, hdec⟩ := greedy_step h hsize a ha
+    obtain ⟨p, hp, hpa, hdec⟩ := greedy_step_with h allowed helper distinct a ha
     let next := permute p state
     have hn : (wrong target next).card < bound := by
       change (wrong target next).card + 2 ≤ _ at hdec
@@ -220,13 +243,22 @@ theorem greedy_solve (target state : P → C) (h : Balanced target state)
     refine ⟨p :: word, ?_, ?_, ?_⟩
     · intro q hq
       rcases List.mem_cons.mp hq with rfl | hq
-      · exact hp
+      · exact ⟨hp, hpa⟩
       · exact hw _ hq
     · simpa [eval_cons, next] using hs
     · change 2 * word.length ≤ (wrong target next).card at hl
       change (wrong target next).card + 2 ≤ _ at hdec
       simp only [List.length_cons]
       omega
+
+theorem greedy_solve (target state : P → C) (h : Balanced target state)
+    (hsize : ∀ c, 2 ≤ (fiber target c).card) :
+    ∃ word : List (Equiv.Perm P), (∀ p ∈ word, UsableCycle target p) ∧
+      permute (eval id word) state = target ∧ 2 * word.length ≤ (wrong target state).card := by
+  obtain ⟨word, hw, hs, hn⟩ := greedy_solve_with target state h (fun _ => True)
+    (fun _ b _ => let ⟨d, hd, hc⟩ := helper_of_fiber hsize b; ⟨d, hd, hc, trivial⟩)
+    (fun _ _ _ _ _ _ => trivial)
+  exact ⟨word, fun p hp => (hw p hp).1, hs, hn⟩
 
 end Greedy
 
