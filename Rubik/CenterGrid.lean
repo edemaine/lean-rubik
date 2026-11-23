@@ -26,14 +26,14 @@ def centerGrid {C : Type*} (m : ℕ) (label : Face → C) :
 noncomputable def depthList {m : ℕ} (s : Finset (Fin m)) : List (Fin (m + 1)) :=
   s.toList.map Fin.succ
 
-private theorem depthList_nodup {m : ℕ} (s : Finset (Fin m)) :
+theorem depthList_nodup {m : ℕ} (s : Finset (Fin m)) :
     (depthList s).Nodup :=
   s.nodup_toList.map (Fin.succ_injective m)
 
-private theorem depthList_nonzero {m : ℕ} (s : Finset (Fin m)) :
+theorem depthList_nonzero {m : ℕ} (s : Finset (Fin m)) :
     0 ∉ depthList s := by simp [depthList, Fin.succ_ne_zero]
 
-private theorem mem_depthList {m : ℕ} (s : Finset (Fin m)) (i : Fin m) :
+theorem mem_depthList {m : ℕ} (s : Finset (Fin m)) (i : Fin m) :
     i.succ ∈ depthList s ↔ i ∈ s := by simp [depthList]
 
 /-- Lift one checked reference template to a rectangle move on all
