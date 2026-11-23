@@ -22,4 +22,5 @@ public import Rubik.StripRAM
 public import Rubik.Solver61
 public import Rubik.OrbitRAM
 public import Rubik.TwoFace
+public import Rubik.Physical96
 public import Rubik.StripWidths
