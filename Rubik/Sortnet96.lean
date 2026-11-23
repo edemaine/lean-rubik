@@ -20,6 +20,11 @@ def faceComparators : List (Fin 6 × Fin 6) :=
   [(0, 3), (1, 4), (2, 5), (0, 2), (1, 2), (0, 1),
    (3, 5), (4, 5), (3, 4), (2, 3), (1, 2), (3, 4)]
 
+/-- Compare each face, in order, with all faces that follow it (§4.6). -/
+def allFaceComparators : List (Fin 6 × Fin 6) :=
+  [(0, 1), (0, 2), (0, 3), (0, 4), (0, 5), (1, 2), (1, 3), (1, 4),
+   (1, 5), (2, 3), (2, 4), (2, 5), (3, 4), (3, 5), (4, 5)]
+
 /-- Route as many of the stickers below a threshold as possible to the lower face. -/
 def compareCounts (x : Fin 6 → Fin 5) (p : Fin 6 × Fin 6) : Fin 6 → Fin 5 :=
   let total := (x p.1).val + (x p.2).val
@@ -45,18 +50,26 @@ private theorem runCounts_eq (ps : List (Fin 6 × Fin 6)) (x : Fin 6 → Fin 5) 
     funext f
     simp [f.isLt]
 
-private def countsSort (x : Fin 6 → Fin 5) : Bool :=
-  let y := runCounts faceComparators x
+private def countsSort (ps : List (Fin 6 × Fin 6)) (x : Fin 6 → Fin 5) : Bool :=
+  let y := runCounts ps x
   let total := ((List.finRange 6).map fun f => (x f).val).sum
   (List.finRange 6).all fun f => (y f).val == min 4 (total - 4 * f.val)
 
 private theorem countsSort_check :
     (List.finRange (5 ^ 6)).all (fun i =>
-      countsSort (fun f => ⟨i.val / 5 ^ f.val % 5, Nat.mod_lt _ (by decide)⟩)) = true := by
+      countsSort faceComparators (fun f => ⟨i.val / 5 ^ f.val % 5, Nat.mod_lt _ (by decide)⟩)) = true := by
   decide +native
 
-theorem faceComparators_saturate (x : Fin 6 → Fin 5) (f : Fin 6) :
-    (faceComparators.foldl compareCounts x f).val =
+private theorem allCountsSort_check :
+    (List.finRange (5 ^ 6)).all (fun i =>
+      countsSort allFaceComparators (fun f => ⟨i.val / 5 ^ f.val % 5, Nat.mod_lt _ (by decide)⟩)) = true := by
+  decide +native
+
+private theorem comparators_saturate (ps : List (Fin 6 × Fin 6))
+    (ht : (List.finRange (5 ^ 6)).all (fun i =>
+      countsSort ps (fun f => ⟨i.val / 5 ^ f.val % 5, Nat.mod_lt _ (by decide)⟩)) = true)
+    (x : Fin 6 → Fin 5) (f : Fin 6) :
+    (ps.foldl compareCounts x f).val =
       min 4 (((List.finRange 6).map fun i => (x i).val).sum - 4 * f.val) := by
   let n := (x 0).val + 5 * (x 1).val + 25 * (x 2).val + 125 * (x 3).val +
     625 * (x 4).val + 3125 * (x 5).val
@@ -71,12 +84,17 @@ theorem faceComparators_saturate (x : Fin 6 → Fin 5) (f : Fin 6) :
     funext j
     apply Fin.ext
     fin_cases j <;> dsimp [i, n] <;> omega
-  have h := List.all_eq_true.mp countsSort_check i (List.mem_finRange i)
-  change countsSort _ = true at h
+  have h := List.all_eq_true.mp ht i (List.mem_finRange i)
+  change countsSort ps _ = true at h
   rw [he] at h
   have hc := beq_iff_eq.mp (List.all_eq_true.mp h f (List.mem_finRange f))
   rw [runCounts_eq] at hc
   exact hc
+
+theorem faceComparators_saturate (x : Fin 6 → Fin 5) (f : Fin 6) :
+    (faceComparators.foldl compareCounts x f).val =
+      min 4 (((List.finRange 6).map fun i => (x i).val).sum - 4 * f.val) :=
+  comparators_saturate _ countsSort_check x f
 
 private theorem eval_colorNetwork_comp {n : ℕ} {A B : Type*} (f : A → B)
     (stages : List (List (Fin n × Fin n))) (q : Fin n → A) :
@@ -355,13 +373,16 @@ private theorem belowCount_forces_color (v : Fin 4 → Color) (f : Fin 6)
     simp [hhi] at h
   omega
 
-theorem sortnet96_sorts (q : Fin 24 → Color) (hq : Reorders orbitTarget q) :
-    CanSolve (colorNetwork sortnet96Swaps) orbitTarget q := by
-  have hd : faceComparators.all (fun p => decide (p.1 ≠ p.2)) = true := by decide
+private theorem comparators_sort (ps : List (Fin 6 × Fin 6))
+    (hd : ps.all (fun p => decide (p.1 ≠ p.2)) = true)
+    (hs : ∀ (x : Fin 6 → Fin 5) (f : Fin 6), (ps.foldl compareCounts x f).val =
+      min 4 (((List.finRange 6).map fun i => (x i).val).sum - 4 * f.val))
+    (q : Fin 24 → Color) (hq : Reorders orbitTarget q) :
+    CanSolve (colorNetwork (ps.flatMap comparisonSwaps)) orbitTarget q := by
   obtain ⟨r, hr, hcounts⟩ :=
-    routeComparators faceComparators (fun p hp => of_decide_eq_true (List.all_eq_true.mp hd p hp)) q
+    routeComparators ps (fun p hp => of_decide_eq_true (List.all_eq_true.mp hd p hp)) q
   have hc (k : Fin 7) (f : Fin 6) : (faceCounts r k.val f).val = min 4 (4 * k.val - 4 * f.val) := by
-    rw [hcounts, faceComparators_saturate, belowCount_faces, belowCount_reorders hq, belowCount_orbitTarget]
+    rw [hcounts, hs, belowCount_faces, belowCount_reorders hq, belowCount_orbitTarget]
   have he (f : Fin 6) (i : Fin 4) : r (faceWire f i) = f := by
     have h₀ := hc (⟨f.val, by have := f.isLt; omega⟩ : Fin 7) f
     have h₁ := hc (⟨f.val + 1, by have := f.isLt; omega⟩ : Fin 7) f
@@ -374,5 +395,13 @@ theorem sortnet96_sorts (q : Fin 24 → Color) (hq : Reorders orbitTarget q) :
     obtain ⟨⟨f, i⟩, rfl⟩ := (finProdFinEquiv (m := 6) (n := 4)).surjective w
     exact (he f i).trans (htarget f i).symm
   exact hgoal ▸ hr
+
+theorem sortnet96_sorts (q : Fin 24 → Color) (hq : Reorders orbitTarget q) :
+    CanSolve (colorNetwork sortnet96Swaps) orbitTarget q :=
+  comparators_sort faceComparators (by decide) faceComparators_saturate q hq
+
+theorem allFaceComparators_sorts (q : Fin 24 → Color) (hq : Reorders orbitTarget q) :
+    CanSolve (colorNetwork (allFaceComparators.flatMap comparisonSwaps)) orbitTarget q :=
+  comparators_sort allFaceComparators (by decide) (comparators_saturate _ allCountsSort_check) q hq
 
 end Rubik.Network
