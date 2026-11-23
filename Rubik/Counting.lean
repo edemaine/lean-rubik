@@ -42,21 +42,30 @@ def orbitColorCount : ℕ := Nat.factorial 24 / (Nat.factorial 4 ^ 6)
 
 noncomputable def cubeCountingConstant : ℝ := lg orbitColorCount / 4
 
+/-- A rational enclosure for the leading constant of the counting lower bound. -/
+theorem cubeCountingConstant_bounds :
+    (1288 / 100 : ℝ) < cubeCountingConstant ∧ cubeCountingConstant < 1289 / 100 := by
+  have hcount : orbitColorCount = 3246670537110000 := by decide
+  have hlow : (2 : ℝ) ^ (1288 : ℕ) < (orbitColorCount : ℝ) ^ (25 : ℕ) := by
+    rw [hcount, show (1288 : ℕ) = 8 * 161 by decide, pow_mul]
+    norm_num
+  have hhigh : (orbitColorCount : ℝ) ^ (25 : ℕ) < (2 : ℝ) ^ (1289 : ℕ) := by
+    rw [hcount, pow_succ (2 : ℝ) 1288,
+      show (1288 : ℕ) = 8 * 161 by decide, pow_mul]
+    norm_num
+  have hl := Real.logb_lt_logb (b := 2) (by norm_num) (by positivity) hlow
+  have hr := Real.logb_lt_logb (b := 2) (by norm_num)
+    (by rw [hcount]; positivity) hhigh
+  rw [Real.logb_pow, Real.logb_pow, Real.logb_self_eq_one (by norm_num)] at hl hr
+  norm_num at hl hr
+  unfold cubeCountingConstant lg
+  constructor <;> linarith
+
 /-- The two asymptotic coefficients in the paper give a ratio strictly below 2.37. -/
 theorem coefficient_ratio_lt : (61 / 2 : ℝ) / cubeCountingConstant < 237 / 100 := by
-  have hcount : orbitColorCount = 3246670537110000 := by decide
-  have hpow : (2 : ℝ) ^ (103 : ℕ) < (orbitColorCount : ℝ) ^ (2 : ℕ) := by
-    rw [hcount]
-    norm_num
-  have hpos : (orbitColorCount : ℝ) ≠ 0 := by rw [hcount]; norm_num
-  have hlog := Real.logb_lt_logb (b := 2) (by norm_num) (by positivity) hpow
-  rw [Real.logb_pow, Real.logb_pow, Real.logb_self_eq_one (by norm_num)] at hlog
-  norm_num at hlog
-  have hc : 0 < cubeCountingConstant := by
-    unfold cubeCountingConstant lg
-    linarith
+  have hl := cubeCountingConstant_bounds.1
+  have hc : 0 < cubeCountingConstant := by linarith
   apply (div_lt_iff₀ hc).mpr
-  unfold cubeCountingConstant lg
   linarith
 
 end Rubik
