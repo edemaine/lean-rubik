@@ -19,6 +19,7 @@ public import Rubik.Physical72
 public import Rubik.Physical62
 public import Rubik.CenterCycles
 public import Rubik.CenterGreedy
+public import Rubik.CenterUniversal
 public import Rubik.CenterQuadratic
 public import Rubik.WingCycles
 public import Rubik.StripRAM

@@ -128,20 +128,21 @@ private theorem wrong_decrease {target state next : P → C} {a b : P}
 
 /-- A single usable cycle corrects at least two positions and preserves
 every position which already has the right color. -/
-theorem greedy_step_with {target state : P → C} (h : Balanced target state)
-    (allowed : Equiv.Perm P → Prop)
-    (helper : ∀ a b, target a ≠ target b →
+theorem greedy_step_at {target state : P → C} (h : Balanced target state)
+    (a : P) (ha : state a ≠ target a) (allowed : Equiv.Perm P → Prop)
+    (helper : ∀ b, target a ≠ target b → state b ≠ target b →
       ∃ d, d ≠ b ∧ target d = target b ∧ allowed (cycle a d b))
-    (distinct : ∀ a b c, target a ≠ target b → target a ≠ target c → target b ≠ target c →
-      allowed (cycle a b c)) (a : P) (ha : state a ≠ target a) :
+    (distinct : ∀ b c, target a ≠ target b → target a ≠ target c → target b ≠ target c →
+      state b ≠ target b → state c ≠ target c → allowed (cycle a b c)) :
     ∃ p, UsableCycle target p ∧ allowed p ∧
-      (wrong target (permute p state)).card + 2 ≤ (wrong target state).card := by
+      (wrong target (permute p state)).card + 2 ≤ (wrong target state).card ∧
+      wrong target (permute p state) ⊆ wrong target state ∧ permute p state a = target a := by
   obtain ⟨c, hc, hcw⟩ := can_supply h a ha
   have hacolor : target a ≠ target c := fun e => hcw (hc.trans e)
   have hac : a ≠ c := fun e => ha (e ▸ hc)
   -- An exchange between two faces can use a helper on the receiving face.
   by_cases hsame : target c = state a
-  · obtain ⟨d, hdc, hdcolor, hdallowed⟩ := helper a c hacolor
+  · obtain ⟨d, hdc, hdcolor, hdallowed⟩ := helper c hacolor hcw
     have had : a ≠ d := fun e => hacolor (e ▸ hdcolor)
     let next := permute (cycle a d c) state
     have hna : next a = target a := (permute_cycle_a state hac hdc).trans hc
@@ -161,7 +162,7 @@ theorem greedy_step_with {target state : P → C} (h : Balanced target state)
         exact hcw
       exact fun he => hx ((permute_cycle_of_ne state hxa hxd hxc).trans he)
     refine ⟨cycle a d c, ⟨a, d, c, had, hac, hdc,
-      fun e => hacolor (e.trans hdcolor), rfl⟩, hdallowed, ?_⟩
+      fun e => hacolor (e.trans hdcolor), rfl⟩, hdallowed, ?_, hs, hna⟩
     by_cases hdw : state d = target d
     · have hnc : next c = target c := (permute_cycle_c state).trans (hdw.trans hdcolor)
       exact wrong_decrease hac ha hcw hna hnc hs
@@ -188,8 +189,20 @@ theorem greedy_step_with {target state : P → C} (h : Balanced target state)
         exact hcw
       exact fun he => hx ((permute_cycle_of_ne state hxa hxb hxc).trans he)
     exact ⟨cycle a b c, ⟨a, b, c, hab, hac, hbc, habcolor, rfl⟩,
-      distinct a b c habcolor hacolor hbccolor,
-      wrong_decrease hab ha hbw hna hnb hs⟩
+      distinct b c habcolor hacolor hbccolor hbw hcw,
+      wrong_decrease hab ha hbw hna hnb hs, hs, hna⟩
+
+theorem greedy_step_with {target state : P → C} (h : Balanced target state)
+    (allowed : Equiv.Perm P → Prop)
+    (helper : ∀ a b, target a ≠ target b →
+      ∃ d, d ≠ b ∧ target d = target b ∧ allowed (cycle a d b))
+    (distinct : ∀ a b c, target a ≠ target b → target a ≠ target c → target b ≠ target c →
+      allowed (cycle a b c)) (a : P) (ha : state a ≠ target a) :
+    ∃ p, UsableCycle target p ∧ allowed p ∧
+      (wrong target (permute p state)).card + 2 ≤ (wrong target state).card := by
+  obtain ⟨p, hp, hall, hcard, _, _⟩ := greedy_step_at h a ha allowed
+    (fun b hdiff _ => helper a b hdiff) (fun b c hab hac hbc _ _ => distinct a b c hab hac hbc)
+  exact ⟨p, hp, hall, hcard⟩
 
 private theorem helper_of_fiber {target : P → C} (hsize : ∀ c, 2 ≤ (fiber target c).card)
     (b : P) : ∃ d, d ≠ b ∧ target d = target b := by
