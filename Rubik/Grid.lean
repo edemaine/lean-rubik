@@ -69,22 +69,26 @@ private theorem execute_unique {K : Type*} (indices : List K)
         exact (List.nodup_cons.mp hnodup).1 (heq ▸ hl)
       simp [h, hnone]
 
-/-- Execute one stage on a strip, grouping the columns which have equal patterns. -/
+/-- Execute one stage on a strip using the supplied enumeration of row patterns. -/
+def stripWordUsing (stage : RectangleStage grid) (hit : I → J → Bool)
+    (strip : Finset I) (allColumns : Finset J) (patterns : List (Finset I)) : List M :=
+  patterns.flatMap fun rows => stage.word rows (columns hit strip allColumns rows)
+
 noncomputable def stripWord (stage : RectangleStage grid) (hit : I → J → Bool)
     (strip : Finset I) (allColumns : Finset J) : List M :=
-  strip.powerset.toList.flatMap fun rows =>
-    stage.word rows (columns hit strip allColumns rows)
+  stripWordUsing stage hit strip allColumns strip.powerset.toList
 
-theorem execute_stripWord (stage : RectangleStage grid) (hit : I → J → Bool) (strip : Finset I)
-    (allColumns : Finset J) (q : Q) (i : I) (j : J) :
-    grid.cell (grid.execute (stripWord stage hit strip allColumns) q) i j =
+theorem execute_stripWordUsing (stage : RectangleStage grid) (hit : I → J → Bool) (strip : Finset I)
+    (allColumns : Finset J) (q : Q) (i : I) (j : J) (patterns : List (Finset I))
+    (hpatterns : patterns.Perm strip.powerset.toList) :
+    grid.cell (grid.execute (stripWordUsing stage hit strip allColumns patterns) q) i j =
       if i ∈ strip ∧ j ∈ allColumns ∧ hit i j = true
       then stage.action (grid.cell q i j) else grid.cell q i j := by
   let active := fun rows : Finset I => decide (i ∈ rows ∧ j ∈ columns hit strip allColumns rows)
-  have ha : strip.powerset.toList.any active = true ↔
+  have ha : patterns.any active = true ↔
       i ∈ strip ∧ j ∈ allColumns ∧ hit i j = true := by
     rw [List.any_eq_true]
-    simp only [active, mem_toList, decide_eq_true_eq]
+    simp only [active, hpatterns.mem_iff, mem_toList, decide_eq_true_eq]
     constructor
     · rintro ⟨rows, _, hir, hjr⟩
       obtain ⟨hj, heq⟩ := mem_filter.mp hjr
@@ -93,23 +97,32 @@ theorem execute_stripWord (stage : RectangleStage grid) (hit : I → J → Bool)
     · rintro ⟨hi, hj, hb⟩
       exact ⟨pattern hit strip j, pattern_mem_powerset _ _ _, mem_filter.mpr ⟨hi, hb⟩,
         mem_filter.mpr ⟨hj, rfl⟩⟩
-  have hword (rows : Finset I) (_ : rows ∈ strip.powerset.toList) (q' : Q) :
+  have hword (rows : Finset I) (_ : rows ∈ patterns) (q' : Q) :
       grid.cell (grid.execute (stage.word rows (columns hit strip allColumns rows)) q') i j =
         if active rows then stage.action (grid.cell q' i j) else grid.cell q' i j := by
     simpa [active] using stage.effect rows (columns hit strip allColumns rows) q' i j
-  have hunique (rows : Finset I) (_ : rows ∈ strip.powerset.toList) (rows' : Finset I)
-      (_ : rows' ∈ strip.powerset.toList) (hr : active rows = true) (hr' : active rows' = true) :
+  have hunique (rows : Finset I) (_ : rows ∈ patterns) (rows' : Finset I)
+      (_ : rows' ∈ patterns) (hr : active rows = true) (hr' : active rows' = true) :
       rows = rows' := by
     have h₁ := (mem_filter.mp ((of_decide_eq_true hr).2)).2
     have h₂ := (mem_filter.mp ((of_decide_eq_true hr').2)).2
     exact h₁.symm.trans h₂
-  unfold stripWord
-  rw [execute_unique _ _ active (stage.action) i j hword strip.powerset.nodup_toList hunique]
+  unfold stripWordUsing
+  rw [execute_unique _ _ active (stage.action) i j hword
+    (hpatterns.symm.nodup strip.powerset.nodup_toList) hunique]
   simp only [ha]
 
-theorem stripWord_length_le (stage : RectangleStage grid) (hit : I → J → Bool)
-    (strip : Finset I) (allColumns : Finset J) :
-    (stripWord stage hit strip allColumns).length ≤
+theorem execute_stripWord (stage : RectangleStage grid) (hit : I → J → Bool) (strip : Finset I)
+    (allColumns : Finset J) (q : Q) (i : I) (j : J) :
+    grid.cell (grid.execute (stripWord stage hit strip allColumns) q) i j =
+      if i ∈ strip ∧ j ∈ allColumns ∧ hit i j = true
+      then stage.action (grid.cell q i j) else grid.cell q i j :=
+  execute_stripWordUsing stage hit strip allColumns q i j _ (.refl _)
+
+theorem stripWordUsing_length_le (stage : RectangleStage grid) (hit : I → J → Bool)
+    (strip : Finset I) (allColumns : Finset J) (patterns : List (Finset I))
+    (hpatterns : patterns.Perm strip.powerset.toList) :
+    (stripWordUsing stage hit strip allColumns patterns).length ≤
       stage.columnCost * allColumns.card + (stage.fixed + stage.rowCost * strip.card) * 2 ^ strip.card := by
   let rect := fun rows => stage.word rows (columns hit strip allColumns rows)
   let cost := fun rows => stage.fixed + stage.rowCost * rows.card +
@@ -118,11 +131,17 @@ theorem stripWord_length_le (stage : RectangleStage grid) (hit : I → J → Boo
     induction l with
     | nil => rfl
     | cons rows l ih => exact Nat.add_le_add (stage.length_le _ _) ih
-  change (strip.powerset.toList.flatMap rect).length ≤ _
+  change (patterns.flatMap rect).length ≤ _
   rw [List.length_flatMap]
   refine (h _).trans ?_
-  rw [Finset.sum_map_toList]
+  rw [(hpatterns.map cost).sum_eq, Finset.sum_map_toList]
   exact strip_cost_le hit strip allColumns _ _ _
+
+theorem stripWord_length_le (stage : RectangleStage grid) (hit : I → J → Bool)
+    (strip : Finset I) (allColumns : Finset J) :
+    (stripWord stage hit strip allColumns).length ≤
+      stage.columnCost * allColumns.card + (stage.fixed + stage.rowCost * strip.card) * 2 ^ strip.card :=
+  stripWordUsing_length_le stage hit strip allColumns _ (.refl _)
 
 /-- The rows with a common quotient by the strip width. -/
 def stripRows (m w t : ℕ) : Finset (Fin m) :=
@@ -146,19 +165,29 @@ theorem stripRows_card_le (m w t : ℕ) (hw : 0 < w) : (stripRows m w t).card �
       _ = j.val := Nat.div_add_mod _ _
 
 /-- Execute one stage on the whole square, strip by strip. -/
-noncomputable def stageWord {m : ℕ} {grid : Grid M Q C (Fin m) (Fin m)} (stage : RectangleStage grid) (hit : Fin m → Fin m → Bool)
-    (w : ℕ) : List M :=
-  (List.range (m / w + 1)).flatMap fun t => stripWord stage hit (stripRows m w t) univ
+def stageWordUsing {m : ℕ} {grid : Grid M Q C (Fin m) (Fin m)}
+    (stage : RectangleStage grid) (hit : Fin m → Fin m → Bool) (w : ℕ)
+    (patterns : Finset (Fin m) → List (Finset (Fin m))) : List M :=
+  (List.range (m / w + 1)).flatMap fun t =>
+    let rows := stripRows m w t
+    stripWordUsing stage hit rows univ (patterns rows)
 
-theorem execute_stageWord {m : ℕ} {grid : Grid M Q C (Fin m) (Fin m)} (stage : RectangleStage grid) (hit : Fin m → Fin m → Bool)
-    (w : ℕ) (q : Q) (i j : Fin m) :
-    grid.cell (grid.execute (stageWord stage hit w) q) i j =
+noncomputable def stageWord {m : ℕ} {grid : Grid M Q C (Fin m) (Fin m)}
+    (stage : RectangleStage grid) (hit : Fin m → Fin m → Bool) (w : ℕ) : List M :=
+  stageWordUsing stage hit w (fun rows => rows.powerset.toList)
+
+theorem execute_stageWordUsing {m : ℕ} {grid : Grid M Q C (Fin m) (Fin m)}
+    (stage : RectangleStage grid) (hit : Fin m → Fin m → Bool) (w : ℕ) (q : Q) (i j : Fin m)
+    (patterns : Finset (Fin m) → List (Finset (Fin m)))
+    (hpatterns : ∀ rows, (patterns rows).Perm rows.powerset.toList) :
+    grid.cell (grid.execute (stageWordUsing stage hit w patterns) q) i j =
       if hit i j then stage.action (grid.cell q i j) else grid.cell q i j := by
   let active := fun t => decide (i.val / w = t) && hit i j
   have hword (t : ℕ) (_ : t ∈ List.range (m / w + 1)) (q' : Q) :
-      grid.cell (grid.execute (stripWord stage hit (stripRows m w t) univ) q') i j =
+      grid.cell (grid.execute (stripWordUsing stage hit (stripRows m w t) univ
+        (patterns (stripRows m w t))) q') i j =
         if active t then stage.action (grid.cell q' i j) else grid.cell q' i j := by
-    rw [execute_stripWord]
+    rw [execute_stripWordUsing _ _ _ _ _ _ _ _ (hpatterns _)]
     simp [stripRows, active]
   have hu (t : ℕ) (_ : t ∈ List.range (m / w + 1)) (u : ℕ)
       (_ : u ∈ List.range (m / w + 1)) (ht : active t = true) (hu : active u = true) :
@@ -170,22 +199,37 @@ theorem execute_stageWord {m : ℕ} {grid : Grid M Q C (Fin m) (Fin m)} (stage :
   have ha : (List.range (m / w + 1)).any active = true ↔ hit i j = true := by
     simp only [List.any_eq_true, List.mem_range, active, Bool.and_eq_true, decide_eq_true_eq]
     exact ⟨fun ⟨_, _, _, hh⟩ => hh, fun hh => ⟨_, hi, rfl, hh⟩⟩
-  unfold stageWord
+  unfold stageWordUsing
   rw [execute_unique _ _ active stage.action i j hword List.nodup_range hu]
   simp only [ha]
 
-theorem stageWord_length_le {m : ℕ} {grid : Grid M Q C (Fin m) (Fin m)} (stage : RectangleStage grid) (hit : Fin m → Fin m → Bool)
-    (w : ℕ) (hw : 0 < w) :
-    (stageWord stage hit w).length ≤ (m / w + 1) * (stage.columnCost * m + (stage.fixed + stage.rowCost * w) * 2 ^ w) := by
-  simp only [stageWord, List.length_flatMap]
+theorem execute_stageWord {m : ℕ} {grid : Grid M Q C (Fin m) (Fin m)}
+    (stage : RectangleStage grid) (hit : Fin m → Fin m → Bool) (w : ℕ) (q : Q) (i j : Fin m) :
+    grid.cell (grid.execute (stageWord stage hit w) q) i j =
+      if hit i j then stage.action (grid.cell q i j) else grid.cell q i j :=
+  execute_stageWordUsing stage hit w q i j _ (fun _ => .refl _)
+
+theorem stageWordUsing_length_le {m : ℕ} {grid : Grid M Q C (Fin m) (Fin m)}
+    (stage : RectangleStage grid) (hit : Fin m → Fin m → Bool) (w : ℕ) (hw : 0 < w)
+    (patterns : Finset (Fin m) → List (Finset (Fin m)))
+    (hpatterns : ∀ rows, (patterns rows).Perm rows.powerset.toList) :
+    (stageWordUsing stage hit w patterns).length ≤
+      (m / w + 1) * (stage.columnCost * m + (stage.fixed + stage.rowCost * w) * 2 ^ w) := by
+  simp only [stageWordUsing, List.length_flatMap]
   refine (List.sum_le_length_nsmul _ (stage.columnCost * m + (stage.fixed + stage.rowCost * w) * 2 ^ w) ?_).trans ?_
   · intro d hd
     obtain ⟨t, _, rfl⟩ := List.mem_map.mp hd
-    refine (stripWord_length_le _ _ _ _).trans ?_
+    refine (stripWordUsing_length_le _ _ _ _ _ (hpatterns _)).trans ?_
     simp only [card_univ, Fintype.card_fin]
     have hs := stripRows_card_le m w t hw
     gcongr
   · simp
+
+theorem stageWord_length_le {m : ℕ} {grid : Grid M Q C (Fin m) (Fin m)}
+    (stage : RectangleStage grid) (hit : Fin m → Fin m → Bool) (w : ℕ) (hw : 0 < w) :
+    (stageWord stage hit w).length ≤
+      (m / w + 1) * (stage.columnCost * m + (stage.fixed + stage.rowCost * w) * 2 ^ w) :=
+  stageWordUsing_length_le stage hit w hw _ (fun _ => .refl _)
 
 end RectangleStage
 

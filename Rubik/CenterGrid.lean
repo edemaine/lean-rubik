@@ -2,6 +2,7 @@ module
 
 public import Rubik.BatchCertificate
 public import Rubik.Grid
+public import Mathlib.Data.Finset.Sort
 import Mathlib.Tactic
 
 /-! A certificate for a reference stage yields a rectangle stage on all
@@ -23,12 +24,12 @@ def centerGrid {C : Type*} (m : ℕ) (label : Face → C) :
     rfl
   cell q i j := if i = j then none else some (label ∘ orbitColor i.succ j.succ q)
 
-noncomputable def depthList {m : ℕ} (s : Finset (Fin m)) : List (Fin (m + 1)) :=
-  s.toList.map Fin.succ
+def depthList {m : ℕ} (s : Finset (Fin m)) : List (Fin (m + 1)) :=
+  s.sort.map Fin.succ
 
 theorem depthList_nodup {m : ℕ} (s : Finset (Fin m)) :
     (depthList s).Nodup :=
-  s.nodup_toList.map (Fin.succ_injective m)
+  (s.sort_nodup _).map (Fin.succ_injective m)
 
 theorem depthList_nonzero {m : ℕ} (s : Finset (Fin m)) :
     0 ∉ depthList s := by simp [depthList, Fin.succ_ne_zero]
@@ -38,7 +39,7 @@ theorem mem_depthList {m : ℕ} (s : Finset (Fin m)) (i : Fin m) :
 
 /-- Lift one checked reference template to a rectangle move on all
 off-diagonal orbits at arbitrary cube size. -/
-noncomputable def certifiedRectangleStage {C : Type*} (m : ℕ) (label : Face → C)
+def certifiedRectangleStage {C : Type*} (m : ℕ) (label : Face → C)
     (word : List (Move 2)) (p : Equiv.Perm (Fin 24)) (hc : checkBatch word p = true) :
     RectangleStage (centerGrid m label) where
   action := Option.map (permute p)

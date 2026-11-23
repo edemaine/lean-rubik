@@ -28,8 +28,8 @@ theorem singletonBatch_length {m : ℕ} (w : List (Move 2)) (d e : Fin (m + 1)) 
     (repairWord w i).length = w.length := by
   rw [repairWord, undo_length, singletonBatch_length]
 
-noncomputable def correctedBatch {m : ℕ} (rows cols : Finset (Fin m)) (w : List (Move 2)) : List (Move m) :=
-  batchWord (depthList rows) (depthList cols) w ++ (rows ∩ cols).toList.flatMap (repairWord w)
+def correctedBatch {m : ℕ} (rows cols : Finset (Fin m)) (w : List (Move 2)) : List (Move m) :=
+  batchWord (depthList rows) (depthList cols) w ++ (rows ∩ cols).sort.flatMap (repairWord w)
 
 theorem eval_projectCorrectedBatch {m : ℕ} (i : Fin m) (rows cols : Finset (Fin m)) (w : List (Move 2))
     (hq : checkQuiet w = true) :
@@ -41,15 +41,16 @@ theorem eval_projectCorrectedBatch {m : ℕ} (i : Fin m) (rows cols : Finset (Fi
       eval_projectBatch_quiet hd _ _ (by simp) (by simp)
         (by simp [Ne.symm (Fin.succ_ne_zero j)]) (by simp [Ne.symm (Fin.succ_ne_zero j)]) w hq (by simp [hne]), inv_one]
   rw [correctedBatch, eval_append,
-    eval_single_block _ _ _ _ (rows ∩ cols).nodup_toList hoff]
+    eval_single_block _ _ _ _ ((rows ∩ cols).sort_nodup _) hoff]
   by_cases h : i ∈ rows ∩ cols
   · obtain ⟨hr, hc⟩ := Finset.mem_inter.mp h
-    rw [ite_eq_left (Finset.mem_toList.mpr h),
+    have hmem : i ∈ (rows ∩ cols).sort := by simpa using h
+    rw [ite_eq_left hmem,
       eval_projectBatch_shared hd _ _ (depthList_nodup _) (depthList_nodup _)
         (depthList_nonzero _) (depthList_nonzero _) w
         ((mem_depthList _ _).mpr hr) ((mem_depthList _ _).mpr hc),
       repairWord, eval_undo _ _ (projectMove_inverse _), inv_mul_cancel]
-  · rw [ite_eq_right (fun hm => h (Finset.mem_toList.mp hm)), one_mul]
+  · rw [ite_eq_right (fun hm => h (by simpa using hm)), one_mul]
     apply eval_projectBatch_quiet hd _ _ (depthList_nodup _) (depthList_nodup _)
       (depthList_nonzero _) (depthList_nonzero _) w hq
     simpa [mem_depthList] using h
@@ -80,7 +81,7 @@ private theorem repairs_fix_orbit {m : ℕ} {i j : Fin m} (hij : i ≠ j)
 
 /-- A corrected rectangle gives the original center action while preserving
 each exceptional projection. -/
-noncomputable def correctedStage {C : Type*} (m : ℕ) (label : Face → C)
+def correctedStage {C : Type*} (m : ℕ) (label : Face → C)
     (w : List (Move 2)) (p : Equiv.Perm (Fin 24)) (hc : checkBatch w p = true) :
     RectangleStage (centerGrid m label) where
   action := Option.map (permute p)
@@ -97,7 +98,7 @@ noncomputable def correctedStage {C : Type*} (m : ℕ) (label : Face → C)
           Nat.succ_mul, Nat.add_comm]
     unfold correctedBatch
     rw [List.length_append, batchWord_length, hp]
-    simp only [depthList, List.length_map, Finset.length_toList]
+    simp only [depthList, List.length_map, Finset.length_sort]
     have hi : (rows ∩ cols).card ≤ rows.card := Finset.card_le_card Finset.inter_subset_left
     rw [Nat.add_mul]
     exact (Nat.add_le_add_left (Nat.mul_le_mul_right w.length hi) _).trans_eq (by ring)
@@ -114,8 +115,8 @@ noncomputable def correctedStage {C : Type*} (m : ℕ) (label : Face → C)
         label (q ((eval permutation (batchWord (depthList rows) (depthList cols) w)).symm
           (speffz i.succ j.succ k)))
       rw [correctedBatch, eval_append]
-      have hp := repairs_fix_orbit hij w p hc (rows ∩ cols).toList k
-      have hi : (eval permutation ((rows ∩ cols).toList.flatMap (repairWord w))).symm
+      have hp := repairs_fix_orbit hij w p hc (rows ∩ cols).sort k
+      have hi : (eval permutation ((rows ∩ cols).sort.flatMap (repairWord w))).symm
           (speffz i.succ j.succ k) = speffz i.succ j.succ k :=
         (Equiv.symm_apply_eq _).mpr hp.symm
       have he (a b : Equiv.Perm (Sticker m)) (s : Sticker m) :

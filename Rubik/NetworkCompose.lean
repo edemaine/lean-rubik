@@ -120,7 +120,7 @@ theorem CanSolve.onRight {n m : ℕ} {C : Type*} {stages : List (Equiv.Perm (Fin
     (fun p q' => by simp [Network.onRight])
 
 
-private theorem Reorders.restrict {n m : ℕ} {C : Type*} {left : Fin n → C} {right : Fin m → C}
+theorem Reorders.restrict {n m : ℕ} {C : Type*} {left : Fin n → C} {right : Fin m → C}
     {q : Fin (n + m) → C} (h : Reorders (Fin.addCases left right) q)
     (flag : C → Bool) (hl : ∀ i, flag (left i) = true)
     (hr : ∀ i, flag (right i) = false) (hflag : flag ∘ q = flag ∘ Fin.addCases left right) :

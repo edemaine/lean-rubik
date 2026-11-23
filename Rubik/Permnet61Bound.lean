@@ -29,13 +29,13 @@ theorem StageTemplate.facts (t : StageTemplate) (h : t.check = true) :
   simp only [StageTemplate.check, Bool.and_eq_true_iff, decide_eq_true_eq] at h
   tauto
 
-noncomputable def realize61 (m : ℕ) (t : {t : StageTemplate // t ∈ physical61Templates}) :
+def realize61 (m : ℕ) (t : {t : StageTemplate // t ∈ physical61Templates}) :
     RectangleStage (centerGrid m faceIndex) :=
   certifiedRectangleStage m faceIndex t.val.word (wirePermutation t.val.swaps)
     (t.val.facts (List.all_eq_true.mp physical61Templates_check t.val t.property)).2.2.2
 
 /-- The checked 61-stage schedule as a list of executable slice-turn actions. -/
-noncomputable def physical61Stages (m : ℕ) : List (RectangleStage (centerGrid m faceIndex)) :=
+def physical61Stages (m : ℕ) : List (RectangleStage (centerGrid m faceIndex)) :=
   physical61Templates.attach.map (realize61 m)
 
 private theorem physical61Stages_length (m : ℕ) : (physical61Stages m).length = 61 := by

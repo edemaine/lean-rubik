@@ -43,7 +43,7 @@ theorem pack_colorSwap {n : ℕ} {C : Type*} (flag : C → Bool)
   rw [getLsbD_swapBits, getLsbD_pack, getLsbD_pack]
   rfl
 
-private theorem packing_commutes {n : ℕ} {C : Type*} (flag : C → Bool)
+theorem packing_commutes {n : ℕ} {C : Type*} (flag : C → Bool)
     (swaps : List (Fin n × Fin n)) (q : Fin n → C) :
     pack (flag ∘ eval colorSwap swaps q) = eval bitSwap swaps (pack (flag ∘ q)) := by
   induction swaps generalizing q with

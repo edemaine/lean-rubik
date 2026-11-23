@@ -19,3 +19,4 @@ public import Rubik.Physical62
 public import Rubik.CenterCycles
 public import Rubik.CenterGreedy
 public import Rubik.StripRAM
+public import Rubik.Solver61

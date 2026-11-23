@@ -32,12 +32,12 @@ def certified61 : CertifiedSchedule where
 
 namespace CertifiedSchedule
 
-noncomputable def realize (net : CertifiedSchedule) (m : ℕ)
+def realize (net : CertifiedSchedule) (m : ℕ)
     (t : {t : StageTemplate // t ∈ net.templates}) : RectangleStage (centerGrid m faceIndex) :=
   correctedStage m faceIndex t.val.word (wirePermutation t.val.swaps)
     (t.val.facts (List.all_eq_true.mp net.geometry t.val t.property)).2.2.2
 
-noncomputable def stages (net : CertifiedSchedule) (m : ℕ) : List (RectangleStage (centerGrid m faceIndex)) :=
+def stages (net : CertifiedSchedule) (m : ℕ) : List (RectangleStage (centerGrid m faceIndex)) :=
   net.templates.attach.map (net.realize m)
 
 @[simp] theorem stages_length (net : CertifiedSchedule) (m : ℕ) :
@@ -102,33 +102,40 @@ private theorem eval_flatMap_one {A M G : Type*} [Monoid G] (f : M → G)
     rw [List.flatMap_cons, eval_append, h i (by simp),
       ih (fun j hj => h j (by simp [hj])), one_mul]
 
-private theorem plan_preserves {m : ℕ} (i : Fin m)
+private theorem planUsing_preserves {m : ℕ} (i : Fin m)
+    (patterns : Finset (Fin m) → List (Finset (Fin m)))
     (stages : List (RectangleStage (centerGrid m faceIndex))) (w : ℕ)
     (masks : ℕ → Fin m → Fin m → Bool)
     (h : ∀ s ∈ stages, ∀ rows cols, eval (projectMove i.succ) (s.word rows cols) = 1) :
-    eval (projectMove i.succ) (plan w stages masks) = 1 := by
+    eval (projectMove i.succ) (planUsing w patterns stages masks) = 1 := by
   induction stages generalizing masks with
   | nil => rfl
   | cons s tail ih =>
-    rw [plan, eval_append, ih _ (fun t ht => h t (by simp [ht])), one_mul]
+    rw [planUsing, eval_append, ih _ (fun t ht => h t (by simp [ht])), one_mul]
     apply eval_flatMap_one
     intro j _
     apply eval_flatMap_one
     intro rows _
     exact h s (by simp) _ _
 
-private theorem correctedPlan_fixes (net : CertifiedSchedule) {m : ℕ} (i : Fin m) (w : ℕ)
+theorem correctedPlanUsing_fixes (net : CertifiedSchedule) {m : ℕ} (i : Fin m) (w : ℕ)
+    (patterns : Finset (Fin m) → List (Finset (Fin m)))
     (masks : ℕ → Fin m → Fin m → Bool) (p : Sticker m)
     (hp : OneDepth i.succ p) :
-    eval permutation (plan w (net.stages m) masks) p = p := by
+    eval permutation (planUsing w patterns (net.stages m) masks) p = p := by
   obtain ⟨r, rfl⟩ := liftOne_surjective_on i.succ p hp
-  rw [← liftOne_projectWord (Fin.succ_ne_zero i), plan_preserves, Equiv.Perm.one_apply]
+  rw [← liftOne_projectWord (Fin.succ_ne_zero i), planUsing_preserves, Equiv.Perm.one_apply]
   intro stage hs rows cols
   obtain ⟨t, _, rfl⟩ := List.mem_map.mp hs
   exact eval_projectCorrectedBatch i rows cols t.val.word
     (List.all_eq_true.mp net.quiet t.val t.property)
 
-private theorem linear_negligible (c ε : ℝ) (hε : 0 < ε) :
+theorem correctedPlan_fixes (net : CertifiedSchedule) {m : ℕ} (i : Fin m) (w : ℕ)
+    (masks : ℕ → Fin m → Fin m → Bool) (p : Sticker m) (hp : OneDepth i.succ p) :
+    eval permutation (plan w (net.stages m) masks) p = p :=
+  correctedPlanUsing_fixes net i w _ masks p hp
+
+theorem linear_negligible (c ε : ℝ) (hε : 0 < ε) :
     ∀ᶠ x : ℕ in atTop, c * x ≤ ε * (2 * (x : ℝ)) ^ 2 / lg (2 * (x : ℝ)) := by
   have hscale : Tendsto (fun x : ℝ => 2 * x) atTop atTop :=
     (tendsto_const_mul_atTop_of_pos (by norm_num)).2 tendsto_id
