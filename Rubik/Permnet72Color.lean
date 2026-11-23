@@ -29,9 +29,12 @@ private theorem tripleTarget_colors (a b c : Color) (i : Fin 12) :
     tripleTarget a b c i = a ∨ tripleTarget a b c i = b ∨ tripleTarget a b c i = c := by
   fin_cases i <;> first | exact Or.inl rfl | exact Or.inr (Or.inl rfl) | exact Or.inr (Or.inr rfl)
 
-private theorem tripleSorter_correct (a b c : Color) (hab : a ≠ b) (hac : a ≠ c)
+theorem tripleNetwork_correct (stages : List (List (Fin 12 × Fin 12)))
+    (hcorrect : ∀ x y : BitVec 12, x.cpop.toNat = 4 → y.cpop.toNat = 4 →
+      x &&& y = 0 → CanSolve (pairNetwork stages) ((15 : BitVec 12), (240 : BitVec 12)) (x, y))
+    (a b c : Color) (hab : a ≠ b) (hac : a ≠ c)
     (hbc : b ≠ c) (q : Fin 12 → Color) (hq : Reorders (tripleTarget a b c) q) :
-    CanSolve tripleSorter (tripleTarget a b c) q := by
+    CanSolve (colorNetwork stages) (tripleTarget a b c) q := by
   let first := fun x : Color => decide (x = a)
   let second := fun x : Color => decide (x = b)
   have hf : pack (first ∘ tripleTarget a b c) = (15 : BitVec 12) := by
@@ -59,9 +62,9 @@ private theorem tripleSorter_correct (a b c : Color) (hab : a ≠ b) (hac : a �
     · simp [first, second, h, hab]
     · simp [first, h]
   obtain ⟨r, hroute, hfirst, hsecond⟩ :=
-    lift_ternary_routing first second split12to4 q _
-      (split12to4_correct _ _ hfa hsa hdisj)
-  obtain ⟨p, hp⟩ := hq.trans (color_routing_reorders split12to4 hroute)
+    lift_ternary_routing first second stages q _
+      (hcorrect _ _ hfa hsa hdisj)
+  obtain ⟨p, hp⟩ := hq.trans (color_routing_reorders stages hroute)
   have hr : r = tripleTarget a b c := by
     funext i
     have ha' : first (r i) = first (tripleTarget a b c i) := by
@@ -76,7 +79,7 @@ private theorem tripleSorter_correct (a b c : Color) (hab : a ≠ b) (hac : a �
     rcases tripleTarget_colors a b c (p i) with h₁ | h₁ | h₁ <;>
       rcases tripleTarget_colors a b c i with h₂ | h₂ | h₂ <;>
       simp_all [first, second]
-  simpa only [tripleSorter, hr] using hroute
+  simpa only [hr] using hroute
 
 /-- The 72-stage schedule selectively sorts every rearrangement of four
 stickers of each of six colors. -/
@@ -97,7 +100,7 @@ theorem permnet72_sorts (q : Fin 24 → Color) (hq : Reorders permnet72Target q)
     rw [hm]
     exact split24to12_correct
   exact sort_of_split _ _ flag hl hr split24to12 tripleSorter tripleSorter hc
-    (tripleSorter_correct 0 1 2 (by decide) (by decide) (by decide))
-    (tripleSorter_correct 3 4 5 (by decide) (by decide) (by decide)) q hq
+    (tripleNetwork_correct _ split12to4_correct 0 1 2 (by decide) (by decide) (by decide))
+    (tripleNetwork_correct _ split12to4_correct 3 4 5 (by decide) (by decide) (by decide)) q hq
 
 end Rubik.Network

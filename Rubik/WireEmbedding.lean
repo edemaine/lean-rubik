@@ -121,4 +121,42 @@ theorem colorNetwork_onRight {n m : ℕ} {C : Type*} (stages : List (List (Fin m
       (colorNetwork stages).map onRight := by
   simp [colorNetwork, List.map_map, Function.comp_def, colorSwaps_onRight]
 
+
+/-- Change the numbering of every wire in a selective network. -/
+theorem CanSolve.relabelWires {n : ℕ} {C : Type*}
+    {stages : List (List (Fin n × Fin n))} {q t : Fin n → C}
+    (h : CanSolve (colorNetwork stages) t q) (e : Equiv.Perm (Fin n)) :
+    CanSolve (colorNetwork (stages.map (liftSwaps e))) (t ∘ e.symm) (q ∘ e.symm) := by
+  let relabel : Equiv.Perm (Fin n → C) := {
+    toFun := fun x => x ∘ e.symm
+    invFun := fun x => x ∘ e
+    left_inv := fun x => funext fun i => congrArg x (e.symm_apply_apply i)
+    right_inv := fun x => funext fun i => congrArg x (e.apply_symm_apply i) }
+  let lift (p : Equiv.Perm (Fin n → C)) := relabel.symm.trans (p.trans relabel)
+  have hswap (a b : Fin n) (x : Fin n → C) :
+      relabel (colorSwap (a, b) x) = colorSwap (e a, e b) (relabel x) := by
+    funext j
+    obtain ⟨i, rfl⟩ := e.surjective j
+    change x (Equiv.swap a b (e.symm (e i))) =
+      x (e.symm (Equiv.swap (e a) (e b) (e i)))
+    rw [swap_natural e e.injective, e.symm_apply_apply, e.symm_apply_apply]
+  have hword (w : List (Fin n × Fin n)) (x : Fin n → C) :
+      relabel (eval colorSwap w x) = eval colorSwap (liftSwaps e w) (relabel x) := by
+    induction w generalizing x with
+    | nil => rfl
+    | cons p w ih =>
+      rcases p with ⟨a, b⟩
+      rw [eval_cons, Equiv.Perm.mul_apply, ih (colorSwap (a, b) x), hswap]
+      simp [liftSwaps, eval_cons, Equiv.Perm.mul_apply]
+  have hnet : (colorNetwork stages).map lift = colorNetwork (stages.map (liftSwaps e)) := by
+    simp only [colorNetwork, List.map_map]
+    congr 1
+    funext w
+    apply Equiv.ext
+    intro x
+    exact (hword w (relabel.symm x)).trans (by rw [relabel.apply_symm_apply]; rfl)
+  have hh := h.map_action relabel lift (by intro p x; simp [lift])
+  rw [hnet] at hh
+  exact hh
+
 end Rubik.Network
