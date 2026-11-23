@@ -2,6 +2,7 @@ module
 
 public import Rubik.Cube
 public import Rubik.FlatAsymptotics
+public import Rubik.FlatFive
 public import Rubik.FlatOdd
 public import Rubik.Greedy
 public import Rubik.CenterLocality
