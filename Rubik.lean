@@ -10,3 +10,4 @@ public import Rubik.Permnet72Color
 public import Rubik.ReferenceNetwork
 public import Rubik.UniversalAsymptotics
 public import Rubik.Permnet61Bound
+public import Rubik.ExceptionalBound
