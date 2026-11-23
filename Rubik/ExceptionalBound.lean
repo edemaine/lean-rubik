@@ -1,7 +1,7 @@
 module
 
 public import Rubik.Exceptional
-public import Rubik.ShortWords
+public import Rubik.ShortenWord
 public import Mathlib.Data.Fintype.Perm
 import Mathlib.Tactic
 
@@ -74,11 +74,15 @@ private theorem eval_pair {M G H : Type*} [Monoid G] [Monoid H]
   | nil => rfl
   | cons a w ih => rw [eval_cons, eval_cons, eval_cons, ih]; rfl
 
+def localCorrectionWord {m : ℕ} (d : Fin (m + 1)) (w : List (Move m)) : List (Move m) :=
+  shortenWord (fun t => (projectMove 0 t, projectMove d t))
+    (undo inverse (relevantPart 0 w) ++ relevantPart d w)
+
 private theorem localCorrection {m : ℕ} (d : Fin (m + 1)) (w : List (Move m)) :
-    ∃ u : List (Move m), u.length ≤ exceptionalConstant ∧
+    let u := localCorrectionWord d w
+    u.length ≤ exceptionalConstant ∧
       eval (projectMove d) u = eval (projectMove d) w * (eval (projectMove 0) w)⁻¹ ∧
       ∀ e : Fin (m + 1), e ≠ d → eval (projectMove e) u = 1 := by
-  classical
   let outer := relevantPart 0 w
   let initial := undo inverse outer ++ relevantPart d w
   have hOuter (e : Fin (m + 1)) :
@@ -89,13 +93,18 @@ private theorem localCorrection {m : ℕ} (d : Fin (m + 1)) (w : List (Move m)) 
     have h := (List.mem_filter.mp ht).2
     have h₀ : t.2.1.1 = 0 := by simpa using h
     exact move_eq_outer _ _ (Or.inr h₀)
-  obtain ⟨u, hu, hlen, hmem⟩ := shorten (fun t => (projectMove 0 t, projectMove d t)) initial
+  let u := localCorrectionWord d w
+  obtain ⟨hu, hlen, hmem⟩ := shortenWord_spec (fun t => (projectMove 0 t, projectMove d t)) initial
+  change eval (fun t => (projectMove 0 t, projectMove d t)) u = _ at hu
   rw [eval_pair, eval_pair, eval_append, eval_append, eval_undo _ _ (projectMove_inverse 0),
     eval_undo _ _ (projectMove_inverse d), hOuter 0, hOuter d,
     eval_outer_relevant, eval_relevantPart, mul_inv_cancel] at hu
-  refine ⟨u, ?_, congrArg Prod.snd hu, ?_⟩
-  · rw [Fintype.card_prod] at hlen
-    simpa only [exceptionalConstant, pow_two] using hlen.le
+  refine ⟨?_, congrArg Prod.snd hu, ?_⟩
+  · change u.length < Fintype.card (LocalPermutation × LocalPermutation) at hlen
+    rw [Fintype.card_prod] at hlen
+    change u.length ≤ exceptionalConstant
+    rw [exceptionalConstant, pow_two]
+    exact hlen.le
   · intro e he
     have hzero : eval (projectMove 0) u = 1 := congrArg Prod.fst hu
     rw [← hzero]
@@ -128,24 +137,30 @@ theorem eval_single_block {I M G : Type*} [DecidableEq I] [Monoid G]
       simp [(List.nodup_cons.mp hd).1]
     · simp [Ne.symm h, hfix i h]
 
-/-- Every word has an equivalent action on the exceptional stickers using at
-most a constant number of moves per depth, plus a constant for the outer turns. -/
-theorem exceptional_short {m : ℕ} (w : List (Move m)) :
-    ∃ u : List (Move m), u.length ≤ exceptionalConstant * (m + 1) ∧
+/-- Compress the action of a word on the exceptional stickers. -/
+def exceptionalShorten {m : ℕ} (w : List (Move m)) : List (Move m) :=
+  shortenWord (projectMove 0) (relevantPart 0 w) ++
+    (List.finRange m).flatMap (fun i => localCorrectionWord i.succ w)
+
+theorem exceptionalShorten_spec {m : ℕ} (w : List (Move m)) :
+    let u := exceptionalShorten w
+    u.length ≤ exceptionalConstant * (m + 1) ∧
       ∀ i : Fin m, eval (projectMove i.succ) u = eval (projectMove i.succ) w := by
-  classical
   let outer := relevantPart 0 w
-  obtain ⟨p, hproj, hp, hp'⟩ := shorten (projectMove 0) outer
+  let p := shortenWord (projectMove 0) outer
+  obtain ⟨hproj, hp, hp'⟩ := shortenWord_spec (projectMove 0) outer
   have hpEval (i : Fin m) : eval (projectMove i.succ) p = eval (projectMove 0) w := by
     rw [← eval_relevantPart 0 w, ← hproj]
     apply eval_congr_letters
     intro t ht
     have h₀ : t.2.1.1 = 0 := by simpa using (List.mem_filter.mp (hp' t ht)).2
     exact move_eq_outer _ _ (Or.inr h₀)
-  have localExists (i : Fin m) := localCorrection i.succ w
-  choose block hblock using localExists
+  let block (i : Fin m) := localCorrectionWord i.succ w
+  have hblock (i : Fin m) := localCorrection i.succ w
   let indices := List.finRange m
-  refine ⟨p ++ indices.flatMap block, ?_, ?_⟩
+  change (p ++ indices.flatMap block).length ≤ _ ∧
+    ∀ i : Fin m, eval (projectMove i.succ) (p ++ indices.flatMap block) = eval (projectMove i.succ) w
+  refine ⟨?_, ?_⟩
   · have hpLen : p.length ≤ exceptionalConstant := by
       have hc : 1 ≤ Fintype.card LocalPermutation := Fintype.card_pos
       exact hp.le.trans (by
@@ -157,7 +172,7 @@ theorem exceptional_short {m : ℕ} (w : List (Move m)) :
       | nil => simp
       | cons i indices ih =>
         simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.succ_mul]
-        have hi := (hblock i).1
+        have hi : (block i).length ≤ exceptionalConstant := (hblock i).1
         omega
     simp only [List.length_append]
     have hm : indices.length = m := List.length_finRange
@@ -171,12 +186,26 @@ theorem exceptional_short {m : ℕ} (w : List (Move m)) :
       ite_eq_left (List.mem_finRange i), (hblock i).2.1, hpEval]
     simp [mul_assoc]
 
-theorem exceptional_preprocess {m : ℕ} (scramble : List (Move m)) :
+/-- Every word has an equivalent action on the exceptional stickers using at
+most a constant number of moves per depth, plus a constant for the outer turns. -/
+theorem exceptional_short {m : ℕ} (w : List (Move m)) :
     ∃ u : List (Move m), u.length ≤ exceptionalConstant * (m + 1) ∧
+      ∀ i : Fin m, eval (projectMove i.succ) u = eval (projectMove i.succ) w :=
+  ⟨exceptionalShorten w, exceptionalShorten_spec w⟩
+
+def exceptionalPrep {m : ℕ} (scramble : List (Move m)) : List (Move m) :=
+  exceptionalShorten (undo inverse scramble)
+
+theorem exceptionalPrep_spec {m : ℕ} (scramble : List (Move m)) :
+    let u := exceptionalPrep scramble
+    u.length ≤ exceptionalConstant * (m + 1) ∧
       ∀ (i : Fin m) (p : Sticker m), OneDepth i.succ p →
         execute u (execute scramble solved) p = solved p := by
-  obtain ⟨u, hu, hp⟩ := exceptional_short (undo inverse scramble)
-  refine ⟨u, hu, ?_⟩
+  let u := exceptionalPrep scramble
+  obtain ⟨hu, hp⟩ := exceptionalShorten_spec (undo inverse scramble)
+  change ∀ i : Fin m, eval (projectMove i.succ) u =
+    eval (projectMove i.succ) (undo inverse scramble) at hp
+  refine ⟨hu, ?_⟩
   intro i p hp'
   obtain ⟨s, rfl⟩ := liftOne_surjective_on i.succ p hp'
   have hrev : eval (projectMove i.succ) (undo inverse u) = eval (projectMove i.succ) scramble := by
@@ -185,5 +214,11 @@ theorem exceptional_preprocess {m : ℕ} (scramble : List (Move m)) :
   rw [hrev, liftOne_projectWord (Fin.succ_ne_zero i), eval_undo _ _ inverse_perm] at h
   change solved ((eval permutation scramble).symm ((eval permutation u)⁻¹ (liftOne i.succ s))) = _
   rw [← h, Equiv.symm_apply_apply]
+
+theorem exceptional_preprocess {m : ℕ} (scramble : List (Move m)) :
+    ∃ u : List (Move m), u.length ≤ exceptionalConstant * (m + 1) ∧
+      ∀ (i : Fin m) (p : Sticker m), OneDepth i.succ p →
+        execute u (execute scramble solved) p = solved p :=
+  ⟨exceptionalPrep scramble, exceptionalPrep_spec scramble⟩
 
 end Rubik.Cube
