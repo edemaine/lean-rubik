@@ -12,3 +12,4 @@ public import Rubik.UniversalAsymptotics
 public import Rubik.Permnet61Bound
 public import Rubik.ExceptionalBound
 public import Rubik.WholeCube
+public import Rubik.Independence
