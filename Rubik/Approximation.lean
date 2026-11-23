@@ -26,21 +26,30 @@ private theorem countingConstant_pos : 0 < cubeCountingConstant := by
   have h : (1 : ℝ) < (orbitColorCount : ℝ) := by exact_mod_cast (show 1 < orbitColorCount by decide)
   exact div_pos (Real.logb_pos (by norm_num) h) (by norm_num)
 
-/-- There is an exceptional set of vanishing relative size outside which
-a solution uses at most 2.37 times the length of any solution. -/
-theorem approximation_almost_all :
+/-- Each factor strictly above the limiting ratio works outside an exceptional
+set of vanishing relative size. -/
+theorem approximation_almost_all_of_ratio (ratio : ℝ)
+    (hRatio : (61 / 2 : ℝ) / cubeCountingConstant < ratio) :
     ∃ cutoff : ℕ → ℕ, Tendsto (fun m => shortFraction m (cutoff m)) atTop (𝓝 0) ∧
       ∀ᶠ m : ℕ in atTop, ∀ q : ReachableState m, ¬ Within (cutoff m) q.val →
         ∃ word : List (Move m), Solves word q.val ∧
           ∀ other : List (Move m), Solves other q.val →
-            (word.length : ℝ) ≤ (237 / 100 : ℝ) * other.length := by
-  let ε := ((237 / 100 : ℝ) * cubeCountingConstant - 61 / 2) / 10
-  have hgap := (div_lt_iff₀ countingConstant_pos).mp coefficient_ratio_lt
-  have hε : 0 < ε := div_pos (sub_pos.mpr hgap) (by norm_num)
-  have hcompare : 61 / 2 + ε ≤ (237 / 100 : ℝ) * (cubeCountingConstant - ε) := by
-    dsimp [ε]
+            (word.length : ℝ) ≤ ratio * other.length := by
+  have hpos : 0 < ratio := (div_pos (by norm_num) countingConstant_pos).trans hRatio
+  let gap := ratio * cubeCountingConstant - 61 / 2
+  have hgap : 0 < gap := sub_pos.mpr ((div_lt_iff₀ countingConstant_pos).mp hRatio)
+  let ε := gap / (2 * (ratio + 1))
+  have hden : 0 < 2 * (ratio + 1) := by positivity
+  have hε : 0 < ε := div_pos hgap hden
+  have he : ε * (2 * (ratio + 1)) = gap := div_mul_cancel₀ _ hden.ne'
+  have hcompare : 61 / 2 + ε ≤ ratio * (cubeCountingConstant - ε) := by
+    change 0 < ratio * cubeCountingConstant - 61 / 2 at hgap
+    change ε * (2 * (ratio + 1)) = ratio * cubeCountingConstant - 61 / 2 at he
+    nlinarith only [he, hgap]
+  have hc : 0 ≤ cubeCountingConstant - ε := by
+    by_contra! h
+    have hp := mul_neg_of_pos_of_neg hpos h
     linarith
-  have hc : 0 ≤ cubeCountingConstant - ε := by linarith
   let cutoff (m : ℕ) : ℕ := ⌊(cubeCountingConstant - ε) * side m ^ 2 / lg (side m)⌋₊
   have hside (m : ℕ) : 0 < lg (side m) :=
     Real.logb_pos (by norm_num) (by unfold side; linarith [Nat.cast_nonneg (α := ℝ) m])
@@ -60,10 +69,19 @@ theorem approximation_almost_all :
     exact ⟨undo inverse other, by rw [undo_length]; exact Nat.le_floor hle, scramble_of_solution hother⟩
   calc
     _ ≤ (61 / 2 + ε) * side m ^ 2 / lg (side m) := hlen
-    _ ≤ ((237 / 100 : ℝ) * (cubeCountingConstant - ε)) * side m ^ 2 / lg (side m) :=
+    _ ≤ (ratio * (cubeCountingConstant - ε)) * side m ^ 2 / lg (side m) :=
       div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_right hcompare (sq_nonneg _)) (hside m).le
     _ ≤ _ := by
       rw [mul_assoc, mul_div_assoc]
-      exact mul_le_mul_of_nonneg_left hout.le (by norm_num)
+      exact mul_le_mul_of_nonneg_left hout.le hpos.le
+
+/-- The advertised factor 2.37 holds for all but a vanishing fraction of states. -/
+theorem approximation_almost_all :
+    ∃ cutoff : ℕ → ℕ, Tendsto (fun m => shortFraction m (cutoff m)) atTop (𝓝 0) ∧
+      ∀ᶠ m : ℕ in atTop, ∀ q : ReachableState m, ¬ Within (cutoff m) q.val →
+        ∃ word : List (Move m), Solves word q.val ∧
+          ∀ other : List (Move m), Solves other q.val →
+            (word.length : ℝ) ≤ (237 / 100 : ℝ) * other.length :=
+  approximation_almost_all_of_ratio _ coefficient_ratio_lt
 
 end Rubik.Cube
