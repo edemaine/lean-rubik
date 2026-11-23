@@ -1,0 +1,62 @@
+module
+
+public import Rubik.Asymptotics
+public import Mathlib.Data.Fintype.BigOperators
+import Mathlib.Tactic
+
+/-! Counting bounded-length move words and comparing the constants in §4.9–§4.10. -/
+
+@[expose] public section
+
+namespace Rubik
+
+/-- Padding a move word with an extra symbol records words of every length up to L. -/
+def padWord {M : Type*} (L : ℕ) (word : {l : List M // l.length ≤ L}) :
+    Fin L → Option M :=
+  fun i => word.val[i.val]?
+
+theorem padWord_injective {M : Type*} (L : ℕ) :
+    Function.Injective (padWord (M := M) L) := by
+  intro a b hab
+  apply Subtype.ext
+  apply List.ext_getElem?
+  intro i
+  by_cases hi : i < L
+  · exact congrFun hab ⟨i, hi⟩
+  · rw [List.getElem?_eq_none (by omega : a.val.length ≤ i),
+      List.getElem?_eq_none (by omega : b.val.length ≤ i)]
+
+/-- A set of states with distinct move words of length at most L has at most
+`(alphabet size + 1)^L` elements. This count includes the empty word. -/
+theorem card_le_of_short_words {M S : Type*} [Fintype M] [Fintype S] (L : ℕ)
+    (encode : S → List M) (hinj : Function.Injective encode) (hlen : ∀ s, (encode s).length ≤ L) :
+    Fintype.card S ≤ (Fintype.card M + 1) ^ L := by
+  let code : S → Fin L → Option M := fun s => padWord L ⟨encode s, hlen s⟩
+  have hcode : Function.Injective code := by
+    intro s t h
+    exact hinj (congrArg Subtype.val (padWord_injective L h))
+  simpa [Fintype.card_fun] using Fintype.card_le_of_injective code hcode
+
+/-- The state count used for a center orbit with six colors, four pieces each. -/
+def orbitColorCount : ℕ := Nat.factorial 24 / (Nat.factorial 4 ^ 6)
+
+noncomputable def cubeCountingConstant : ℝ := lg orbitColorCount / 4
+
+/-- The two asymptotic coefficients in the paper give a ratio strictly below 2.37. -/
+theorem coefficient_ratio_lt : (61 / 2 : ℝ) / cubeCountingConstant < 237 / 100 := by
+  have hcount : orbitColorCount = 3246670537110000 := by decide
+  have hpow : (2 : ℝ) ^ (103 : ℕ) < (orbitColorCount : ℝ) ^ (2 : ℕ) := by
+    rw [hcount]
+    norm_num
+  have hpos : (orbitColorCount : ℝ) ≠ 0 := by rw [hcount]; norm_num
+  have hlog := Real.logb_lt_logb (b := 2) (by norm_num) (by positivity) hpow
+  rw [Real.logb_pow, Real.logb_pow, Real.logb_self_eq_one (by norm_num)] at hlog
+  norm_num at hlog
+  have hc : 0 < cubeCountingConstant := by
+    unfold cubeCountingConstant lg
+    linarith
+  apply (div_lt_iff₀ hc).mpr
+  unfold cubeCountingConstant lg
+  linarith
+
+end Rubik

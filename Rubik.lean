@@ -3,3 +3,9 @@ module
 public import Rubik.Cube
 public import Rubik.FlatAsymptotics
 public import Rubik.Greedy
+public import Rubik.CenterLocality
+public import Rubik.CenterOrbit
+public import Rubik.Counting
+public import Rubik.Permnet72Color
+public import Rubik.ReferenceNetwork
+public import Rubik.UniversalAsymptotics
