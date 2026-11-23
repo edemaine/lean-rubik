@@ -1,6 +1,6 @@
 module
 
-public import Rubik.CenterMoves
+public import Rubik.CenterOrbit
 import Mathlib.Tactic
 
 /-! Locality of the six center commutators on every even cube. -/
@@ -112,13 +112,12 @@ private theorem centerCommutators_reference_fixes (w : List (Move 4))
     simpa using hmem
   exact fixes_of_moved_filter_empty w (fun p => ¬centerAt 1 2 p) hc s hs
 
-/-- The representative commutators fix every sticker outside the specified
-pair of interior depths, uniformly in the size of the even cube. -/
-theorem centerCommutators_fixes_off_depths {m : ℕ} {d e : Fin (m + 1)}
-    (hd : d ≠ 0) (he : e ≠ 0) (hde : d ≠ e) (w : List (Move m))
-    (hw : w ∈ centerCommutators d e) (s : Sticker m) (hs : ¬centerAt d e s) :
-    eval permutation w s = s := by
-  obtain ⟨template, ht, rfl⟩ := List.mem_map.mp hw
+private theorem lift_reference_fix {m : ℕ} {d e : Fin (m + 1)}
+    (hd : d ≠ 0) (he : e ≠ 0) (hde : d ≠ e) (template : List (Move 2)) (s : Sticker m)
+    (href : let tag := tagDepth d e (freeDepths s).1
+      let q := mapSticker tag (tagDepth_zero _ _ _) s
+      eval permutation (template.map (mapMove (instantiateDepth (m := 4) 1 2))) q = q) :
+    eval permutation (template.map (mapMove (instantiateDepth d e))) s = s := by
   let l := (freeDepths s).1
   let r := (freeDepths s).2
   let tag := tagDepth d e l
@@ -134,11 +133,42 @@ theorem centerCommutators_fixes_off_depths {m : ℕ} {d e : Fin (m + 1)}
     (fun turn hturn u hu => by
       obtain ⟨t, _, rfl⟩ := List.mem_map.mp hturn
       exact tagDepth_separates hd he hde l u t.2.1.1 hu) s
-  rw [hmap, centerCommutators_reference_fixes _ (List.mem_map_of_mem ht)] at hword
-  · have h := congrArg (mapSticker (recoverDepth d e l r) rfl) hword
-    rw [recover_sticker d e l r _ (word_depthsIn _ _ (sticker_depthsIn s)),
-      recover_sticker d e l r _ (sticker_depthsIn s)] at h
-    exact h
-  · exact fun h => hs (centerAt_of_tag d e l s h)
+  rw [hmap, href] at hword
+  have h := congrArg (mapSticker (recoverDepth d e l r) rfl) hword
+  rw [recover_sticker d e l r _ (word_depthsIn _ _ (sticker_depthsIn s)),
+    recover_sticker d e l r _ (sticker_depthsIn s)] at h
+  exact h
+
+/-- The representative commutators fix every sticker outside the specified
+pair of interior depths, uniformly in the size of the even cube. -/
+theorem centerCommutators_fixes_off_depths {m : ℕ} {d e : Fin (m + 1)}
+    (hd : d ≠ 0) (he : e ≠ 0) (hde : d ≠ e) (w : List (Move m))
+    (hw : w ∈ centerCommutators d e) (s : Sticker m) (hs : ¬centerAt d e s) :
+    eval permutation w s = s := by
+  obtain ⟨template, ht, rfl⟩ := List.mem_map.mp hw
+  apply lift_reference_fix hd he hde
+  exact centerCommutators_reference_fixes _ (List.mem_map_of_mem ht) _
+    (fun h => hs (centerAt_of_tag d e (freeDepths s).1 s h))
+
+/-- A reference word verified to fix stickers off its Speffz orbit at size ten
+fixes them after instantiation at any two distinct interior depths. -/
+theorem instantiate_fixes_off_orbit {m : ℕ} {d e : Fin (m + 1)}
+    (hd : d ≠ 0) (he : e ≠ 0) (hde : d ≠ e) (w : List (Move 2))
+    (hw : ∀ s : Sticker 4, (∀ k, speffz 1 2 k ≠ s) →
+      eval permutation (w.map (mapMove (instantiateDepth 1 2))) s = s)
+    (s : Sticker m) (hs : ∀ k, speffz d e k ≠ s) :
+    eval permutation (w.map (mapMove (instantiateDepth d e))) s = s := by
+  apply lift_reference_fix hd he hde
+  apply hw
+  intro k hk
+  let l := (freeDepths s).1
+  let r := (freeDepths s).2
+  have hrecover : mapSticker (recoverDepth d e l r) rfl (speffz (m := 4) 1 2 k) =
+      speffz d e k := by
+    fin_cases k <;> rfl
+  apply hs k
+  have h := congrArg (mapSticker (recoverDepth d e l r) rfl) hk
+  rw [hrecover, recover_sticker d e l r _ (sticker_depthsIn s)] at h
+  exact h
 
 end Rubik.Cube

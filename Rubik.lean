@@ -16,3 +16,4 @@ public import Rubik.Independence
 public import Rubik.Approximation
 public import Rubik.Physical72
 public import Rubik.Physical62
+public import Rubik.CenterCycles
