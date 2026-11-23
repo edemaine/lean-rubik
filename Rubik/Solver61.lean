@@ -73,12 +73,28 @@ theorem rowPatterns_perm {m : ℕ} (rows : Finset (Fin m)) :
     simp [rowPatterns, Finset.mem_sort]
   · exact (Finset.sort_nodup _ _).map ofColex.injective
 
+/-- Compute each off-diagonal orbit's route once and share it across stages. -/
+def cached61Mask {m : ℕ} (q : State m) : ℕ → Fin m → Fin m → Bool :=
+  let table := Array.ofFn fun i : Fin m => Array.ofFn fun j : Fin m =>
+    if i = j then [] else physical61Mask (faceIndex ∘ orbitColor i.succ j.succ q)
+  fun t i j => (((table[i.val]?.getD #[])[j.val]?.getD [])[t]?).getD false
+
+theorem cached61Mask_eq {m : ℕ} (q : State m) : cached61Mask q = permnet61Mask q := by
+  funext t i j
+  simp only [cached61Mask, Array.getElem?_ofFn, i.isLt, j.isLt, dite_true, Option.getD_some, Fin.eta]
+  by_cases hij : i = j <;> simp [permnet61Mask, hij]
+
 /-- The executable center-solving move plan using the per-orbit routing function. -/
 def permnet61Plan {m : ℕ} (w : ℕ) (q : State m) : List (Move m) :=
-  planUsing w rowPatterns (certified61.stages m) (permnet61Mask q)
+  planUsing w rowPatterns (certified61.stages m) (cached61Mask q)
+
+theorem permnet61Plan_eq {m : ℕ} (w : ℕ) (q : State m) :
+    permnet61Plan w q = planUsing w rowPatterns (certified61.stages m) (permnet61Mask q) := by
+  rw [permnet61Plan, cached61Mask_eq]
 
 theorem permnet61Plan_length {m w : ℕ} (hw : 0 < w) (q : State m) :
     (permnet61Plan w q).length ≤ 61 * ((m / w + 1) * (2 * m + (30 + 48 * w) * 2 ^ w)) := by
+  rw [permnet61Plan_eq]
   have h := planUsing_length_le (certified61.stages m) w hw (permnet61Mask q) 30 48 2
     (certified61.stages_cost m) rowPatterns rowPatterns_perm
   rw [certified61.stages_length] at h
@@ -93,11 +109,12 @@ theorem permnet61Plan_correct {m w : ℕ} (scramble : List (Move m)) (p : Sticke
         execute scramble solved p) ∧
     ((∃ (i j : Fin m) (k : Fin 24), i ≠ j ∧ speffz i.succ j.succ k = p) →
       execute (permnet61Plan w (execute scramble solved)) (execute scramble solved) p = solved p) := by
+  rw [permnet61Plan_eq]
   constructor
   · rintro ⟨i, hi⟩
     have h := correctedPlanUsing_fixes certified61 i w rowPatterns (permnet61Mask (execute scramble solved)) p hi
-    have hf : (eval permutation (permnet61Plan w (execute scramble solved))).symm p = p :=
-      (Equiv.symm_apply_eq _).mpr h.symm
+    have hf := (Equiv.symm_apply_eq (eval permutation
+      (planUsing w rowPatterns (certified61.stages m) (permnet61Mask (execute scramble solved))))).mpr h.symm
     exact congrArg (execute scramble solved) hf
   · rintro ⟨i, j, k, hij, rfl⟩
     have h := execute_planUsing (certified61.stages m) w (permnet61Mask (execute scramble solved))

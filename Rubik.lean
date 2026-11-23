@@ -20,3 +20,4 @@ public import Rubik.CenterCycles
 public import Rubik.CenterGreedy
 public import Rubik.StripRAM
 public import Rubik.Solver61
+public import Rubik.OrbitRAM
