@@ -31,6 +31,7 @@ public import Rubik.OddHTMJobCount
 public import Rubik.OddHTMFastSearch
 public import Rubik.OddHTMDensePhaseTwo
 public import Rubik.OddHTMDenseTransitions
+public import Rubik.OddHTMPairedPhaseTwo
 public import Rubik.OddHTMDenseBitmap
 public import Rubik.OddHTMDenseSearch
 public import Rubik.OddHTMDenseVerify
