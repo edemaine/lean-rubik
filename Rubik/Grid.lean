@@ -40,7 +40,7 @@ variable {M Q C I J : Type*} [DecidableEq I] [DecidableEq J]
 variable {grid : Grid M Q C I J}
 
 omit [DecidableEq I] [DecidableEq J] in
-private theorem execute_unique {K : Type*} (indices : List K)
+theorem execute_unique {K : Type*} (indices : List K)
     (words : K → List M) (hit : K → Bool) (action : C → C)
     (i : I) (j : J) (hword : ∀ k ∈ indices, ∀ q : Q,
       grid.cell (grid.execute (words k) q) i j = if hit k then action (grid.cell q i j) else grid.cell q i j)
