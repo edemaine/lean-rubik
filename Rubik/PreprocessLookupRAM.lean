@@ -60,12 +60,12 @@ def packet (l : Layout) (x : Data 10) (i : ℕ) : ℕ :=
 
 /-- Test a candidate's reference table row. Zero denotes a missing packet.
 All input memory is preserved, and one packet identifier is written per depth. -/
-theorem exec {W : ℕ} (l : Layout) (x : Data 10) (hr : Registers l x)
+theorem exec_with_registers {W : ℕ} (l : Layout) (x : Data 10) (hr : Registers l x)
     (hc : x.regs cursor = 0) (hl : x.regs live = 1)
     (hkeys : l.keys + l.count ≤ l.dest) (htable : l.table + l.tableSize ≤ l.dest)
     (hfit : Fits W (l.dest + l.count))
     (hvalid : ∀ i < l.count, x.mem (l.keys + i) < l.tableSize) :
-    ∃ y, ExecWithin W code x y (12 * l.count + 2) ∧
+    ∃ y, ExecWithin W code x y (12 * l.count + 2) ∧ Registers l y ∧
       (y.regs live = 1 ↔ ∀ i < l.count, packet l x i ≠ 0) ∧
       (∀ i < l.count, y.mem (l.dest + i) = packet l x i) ∧
       ∀ a, a < l.dest ∨ l.dest + l.count ≤ a → y.mem a = x.mem a := by
@@ -156,8 +156,20 @@ theorem exec {W : ℕ} (l : Layout) (x : Data 10) (hr : Registers l x)
   obtain ⟨y, hy, hInv, _⟩ := ExecWithin.loop_count I (fun _ h => h.1.count) hbody (by omega) hi
   have hbound : ExecWithin W code x y (12 * l.count + 2) := by
     simpa only [code, hc, Nat.sub_zero, Nat.mul_comm] using hy
-  exact ⟨y, hbound, hInv.2⟩
+  exact ⟨y, hbound, hInv⟩
 
+
+theorem exec {W : ℕ} (l : Layout) (x : Data 10) (hr : Registers l x)
+    (hc : x.regs cursor = 0) (hl : x.regs live = 1)
+    (hkeys : l.keys + l.count ≤ l.dest) (htable : l.table + l.tableSize ≤ l.dest)
+    (hfit : Fits W (l.dest + l.count))
+    (hvalid : ∀ i < l.count, x.mem (l.keys + i) < l.tableSize) :
+    ∃ y, ExecWithin W code x y (12 * l.count + 2) ∧
+      (y.regs live = 1 ↔ ∀ i < l.count, packet l x i ≠ 0) ∧
+      (∀ i < l.count, y.mem (l.dest + i) = packet l x i) ∧
+      ∀ a, a < l.dest ∨ l.dest + l.count ≤ a → y.mem a = x.mem a := by
+  obtain ⟨y, hy, _, hs⟩ := exec_with_registers l x hr hc hl hkeys htable hfit hvalid
+  exact ⟨y, hy, hs⟩
 
 /-- Index a witness in the fixed list of reference words. Identifier zero
 is reserved for a local coloring with no admissible word. -/
