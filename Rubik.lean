@@ -57,6 +57,7 @@ public import Rubik.OddHTMTranslatedCosets
 public import Rubik.OddHTMCompactPhase
 public import Rubik.OddHTMTranslationStep
 public import Rubik.OddHTMShallowJobs
+public import Rubik.OddHTMMeetInMiddle
 public import Rubik.OddHTMShallowPatch
 public import Rubik.OddHTMDepthThree
 public import Rubik.OddHTMShiftTable
