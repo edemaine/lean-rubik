@@ -160,6 +160,34 @@ private theorem group_hit {w m : ℕ} (rows : Fin w ↪ Fin m) (hit : Fin w → 
     rw [← runs_homogeneous hr hv, hquot]
     exact hb
 
+/-- A strip that excludes all diagonal cells gives disjoint row and column
+sets in every run, including the run for the empty mask. -/
+theorem run_disjoint {w m : ℕ} (rows : Fin w ↪ Fin m) (hit : Fin w → Fin m → Bool)
+    (hdiag : ∀ a, hit a (rows a) = false) {l : List ℕ} (hp : l.Perm (stripRecords hit))
+    {r : Run} (hr : r ∈ runs m l) :
+    Disjoint (maskRows rows (r.first / m)) (r.columns m) := by
+  rw [Finset.disjoint_left]
+  intro j hj hk
+  obtain ⟨_, a, heq, ha⟩ := (group_hit rows hit hp hr j j).mp ⟨hj, hk⟩
+  rw [← heq, hdiag a] at ha
+  exact Bool.false_ne_true ha
+
+/-- The physical center planner's diagonal exclusion makes repair words
+unnecessary for its actual sorted batches. -/
+theorem emit_eq_batch_of_no_diagonal {m w : ℕ} (net : CertifiedSchedule)
+    (t : {t : StageTemplate // t ∈ net.templates}) (rows : Fin w ↪ Fin m)
+    (hit : Fin w → Fin m → Bool) (hdiag : ∀ a, hit a (rows a) = false)
+    (l : List ℕ) (hp : l.Perm (stripRecords hit)) :
+    emit (net.realize m t) rows l =
+      (runs m l).flatMap fun r => batchWord
+        (depthList (maskRows rows (r.first / m))) (depthList (r.columns m)) t.val.word := by
+  unfold emit
+  apply List.flatMap_congr
+  intro r hr
+  change correctedBatch (maskRows rows (r.first / m)) (r.columns m) t.val.word = _
+  have hd := Finset.disjoint_iff_inter_eq_empty.mp (run_disjoint rows hit hdiag hp hr)
+  simp [correctedBatch, hd]
+
 /-- Emitting every run applies exactly one rectangle action to each selected
 orbit in the strip, with the same batch words as the geometric certificate. -/
 theorem execute_emit {M Q C : Type*} {m w : ℕ} {g : Grid M Q C (Fin m) (Fin m)}
