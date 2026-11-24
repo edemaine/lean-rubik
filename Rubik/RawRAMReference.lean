@@ -27,10 +27,10 @@ def referenceStickers : List (Sticker 1) :=
   refSlots.filterMap fun s => if h : OnSurface s then some ⟨s, h⟩ else none
 
 theorem referenceStickers_length : referenceStickers.length = 96 := by
-  decide +native
+  decide +kernel
 
 theorem referenceStickers_nodup : referenceStickers.Nodup := by
-  decide +native
+  decide +kernel
 
 private theorem referenceStickers_complete (s : Sticker 1) : s ∈ referenceStickers := by
   rcases s with ⟨⟨⟨x, y, z⟩, a, sign⟩, hs⟩
