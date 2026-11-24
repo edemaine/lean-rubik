@@ -51,12 +51,14 @@ public import Rubik.OddHTMTranslationStep
 public import Rubik.OddHTMShallowJobs
 public import Rubik.OddHTMShallowPatch
 public import Rubik.OddHTMDepthThree
+public import Rubik.OddHTMShiftTable
 public import Rubik.OddHTMShortJobs
 public import Rubik.OddHTMThreeMoveJob
 public import Rubik.OddHTMEntryDepth
 public import Rubik.OddHTMEdgeCoverCheck
 public import Rubik.OddHTMPublishedCover
 public import Rubik.OddHTMJobCanon
+public import Rubik.OddHTMJobReachable
 public import Rubik.OddWholeCube
 public import Rubik.FlatAsymptotics
 public import Rubik.FlatCounting
