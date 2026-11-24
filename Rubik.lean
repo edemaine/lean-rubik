@@ -32,6 +32,7 @@ public import Rubik.CenterPairReplay
 public import Rubik.CenterReferenceReplay
 public import Rubik.PreprocessReference
 public import Rubik.PreprocessSearch
+public import Rubik.PreprocessLookupRAM
 public import Rubik.EvenFinite
 public import Rubik.DiscreteBounds
 public import Rubik.CenterUniversal
