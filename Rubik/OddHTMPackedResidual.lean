@@ -16,7 +16,11 @@ open CosetBitmap
 abbrev Rows := Array Nat
 
 @[inline] def encode (r : MissingRow) : Nat :=
-  r.corner.val * 4294967296 + r.edge.val * 65536 + r.mask.toNat
+  (r.corner.val <<< 32) + (r.edge.val <<< 16) + r.mask.toNat
+
+private theorem encode_eq (r : MissingRow) :
+    encode r = r.corner.val * 4294967296 + r.edge.val * 65536 + r.mask.toNat := by
+  simp only [encode, Nat.shiftLeft_eq]
 
 @[inline] def decode (n : Nat) : MissingRow :=
   ⟨Fin.ofNat 40320 (n / 4294967296), Fin.ofNat 40320 (n / 65536 % 65536),
@@ -27,7 +31,7 @@ theorem encode_lt (r : MissingRow) : encode r < 2 ^ 48 := by
   have he := r.edge.isLt
   have hm := r.mask.toNat_lt
   change r.mask.toNat < 65536 at hm
-  unfold encode
+  rw [encode_eq]
   omega
 
 @[simp] theorem decode_encode (r : MissingRow) : decode (encode r) = r := by
@@ -42,7 +46,7 @@ theorem encode_lt (r : MissingRow) : encode r < 2 ^ 48 := by
     omega
   have hmask : (c.val * 4294967296 + e.val * 65536 + mask.toNat) % 65536 = mask.toNat := by
     omega
-  simp only [decode, encode, hcorner, hedge]
+  simp only [decode, encode_eq, hcorner, hedge]
   congr 1
   · apply Fin.ext
     exact Nat.mod_eq_of_lt hc
