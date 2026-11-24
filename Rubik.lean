@@ -52,6 +52,7 @@ public import Rubik.OddHTMTranslationMemo
 public import Rubik.OddHTMPackedCoset
 public import Rubik.OddHTMPackedJob
 public import Rubik.OddHTMPackedWindow
+public import Rubik.OddHTMSparsePhaseTwo
 public import Rubik.OddHTMCornerRowCheck
 public import Rubik.OddHTMCompactWindow
 public import Rubik.OddHTMBatchedWindow
