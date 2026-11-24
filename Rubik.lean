@@ -41,6 +41,7 @@ public import Rubik.OddHTMPhaseDecode
 public import Rubik.OddHTMPhaseEdge
 public import Rubik.OddHTMEdgeDistances
 public import Rubik.OddHTMEdgePruning
+public import Rubik.OddHTMCornerPruning
 public import Rubik.OddHTMPhaseTwoBound
 public import Rubik.OddHTMPhaseTwo18
 public import Rubik.OddHTMRowExceptions
