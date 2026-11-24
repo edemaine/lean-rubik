@@ -2,6 +2,8 @@ module
 
 public import Rubik.BatchCertificate
 public import Rubik.CenterLocality
+public import Rubik.MergeSliceTurns
+public meta import Rubik.MergeSliceTurns
 public import Rubik.Physical61Data
 public meta import Rubik.Physical61Data
 public meta import Rubik.BatchCertificate
@@ -27,8 +29,10 @@ def usableCenterTriples : List CenterTriple := do
   let t := (a, b, c)
   if usableTriple t then [t] else []
 
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 0 in
 theorem usableCenterTriples_length : usableCenterTriples.length = 4000 := by
-  decide +native
+  decide +kernel
 
 def canonicalTriple (a b c : Fin 24) : CenterTriple :=
   if a ≤ b ∧ a ≤ c then (a, b, c)
@@ -83,29 +87,6 @@ def centerSetups : List (List (Move 2)) :=
 def referenceAction (p : Equiv.Perm (Sticker 2)) (i : Fin 24) : Fin 24 :=
   let s := p (speffz 1 2 i)
   ((List.finRange 24).find? (fun j => (speffz 1 2 j).val == s.val)).getD i
-
-def quarterCount : Angle → ℕ
-  | .positive => 1
-  | .half => 2
-  | .negative => 3
-
-def mergeAngles (a b : Angle) : Option Angle :=
-  match (quarterCount a + quarterCount b) % 4 with
-  | 1 => some .positive
-  | 2 => some .half
-  | 3 => some .negative
-  | _ => none
-
-/-- Merge successive turns of the same slice before checking the word. -/
-def mergeSliceTurns (w : List (Move 2)) : List (Move 2) :=
-  (w.foldl (fun acc move => match acc with
-    | [] => [move]
-    | head :: rest =>
-      if move.1 = head.1 ∧ move.2.1 = head.2.1 then
-        match mergeAngles head.2.2 move.2.2 with
-        | some angle => (move.1, move.2.1, angle) :: rest
-        | none => rest
-      else move :: acc) []).reverse
 
 def isTargetOrbit (s : Sticker 4) : Bool :=
   (List.finRange 24).any (fun i => s.val == (speffz 1 2 i).val)
