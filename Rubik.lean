@@ -22,6 +22,10 @@ public import Rubik.OddHTMEdgeProjection
 public import Rubik.OddHTMPackedEdges
 public import Rubik.OddHTMCornerModel
 public import Rubik.OddHTMJobKey
+public import Rubik.OddHTMCoverView
+public import Rubik.OddHTMCoverTable
+public import Rubik.OddHTMAxialCorners
+public import Rubik.OddHTMJobCover
 public import Rubik.OddWholeCube
 public import Rubik.FlatAsymptotics
 public import Rubik.FlatCounting
