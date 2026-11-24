@@ -28,6 +28,10 @@ public import Rubik.OddHTMAxialCorners
 public import Rubik.OddHTMJobCover
 public import Rubik.OddHTMFastSearch
 public import Rubik.OddHTMDensePhaseTwo
+public import Rubik.OddHTMDenseTransitions
+public import Rubik.OddHTMDenseBitmap
+public import Rubik.OddHTMDenseSearch
+public import Rubik.OddHTMDenseVerify
 public import Rubik.OddHTMEdgeCoverCheck
 public import Rubik.OddHTMPublishedCover
 public import Rubik.OddWholeCube
