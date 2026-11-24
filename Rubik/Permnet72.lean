@@ -3,6 +3,9 @@ module
 public import Rubik.Network
 public meta import Rubik.Network
 import Rubik.NetworkBitmap
+import Rubik.Permnet72Witnesses
+import Rubik.TernaryWitness
+import Mathlib.Tactic
 
 /-! The 24-to-12 and 12-to-4 stages of permnet72, from §4.8. -/
 
@@ -76,10 +79,23 @@ theorem split24to12_correct (x : BitVec 24) (hx : x.cpop.toNat = 12) :
   apply canSolve_of_bitmap_eq ?_ hx
   decide +kernel
 
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 0 in
+private theorem permnet72TernaryWitnessMasks :
+    keysBitmap (permnet72TernaryWitnesses.toList.flatten.map (fun r => BitVec.ofNat 12 r.1)) =
+      weightBitmap 12 4 := by
+  decide +kernel
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 0 in
+private theorem permnet72TernaryWitnessBatch (i : Fin 33) :
+    (permnet72TernaryWitnesses[i].all (verifyTernaryRow split12to4 (15, 240) 4 70)) = true := by
+  fin_cases i <;> decide +kernel
+
 theorem split12to4_correct (x y : BitVec 12) (hx : x.cpop.toNat = 4)
     (hy : y.cpop.toNat = 4) (hxy : x &&& y = 0) :
-    CanSolve (pairNetwork split12to4) ((15 : BitVec 12), (240 : BitVec 12)) (x, y) := by
-  apply checkTernary_correct _ _ _ _ ?_ x y hx hy hxy
-  decide +native
+    CanSolve (pairNetwork split12to4) ((15 : BitVec 12), (240 : BitVec 12)) (x, y) :=
+  ternaryWitnessGroups_correct split12to4 (15, 240) 4 4 70 permnet72TernaryWitnesses
+    permnet72TernaryWitnessMasks permnet72TernaryWitnessBatch x y hx hy hxy
 
 end Rubik.Network
