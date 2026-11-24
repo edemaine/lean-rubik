@@ -74,6 +74,7 @@ public import Rubik.OddHTMDepthFourEightChecked
 public import Rubik.OddHTMDepthFourNineChecked
 public import Rubik.OddHTMShallowCoverage
 public import Rubik.OddHTMCanonicalCover
+public import Rubik.OddHTMCanonicalSelection
 public import Rubik.OddHTMDepthFiveNineChecked
 public import Rubik.OddHTMDepthFivePatchedChecked
 public import Rubik.OddHTMDepthFiveProfileChecked
