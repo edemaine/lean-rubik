@@ -64,6 +64,7 @@ public import Rubik.OddHTMShiftTable
 public import Rubik.OddHTMDepthThreeFast
 public import Rubik.OddHTMDepthFourChecked
 public import Rubik.OddHTMDepthFourSixChecked
+public import Rubik.OddHTMDepthFourSevenChecked
 public import Rubik.OddHTMShortJobs
 public import Rubik.OddHTMThreeMoveJob
 public import Rubik.OddHTMEntryDepth
