@@ -1,7 +1,7 @@
 module
 
 public import Rubik.Network
-public meta import Rubik.Network
+import Rubik.NetworkBitmap
 import Mathlib.Tactic
 
 /-! The eight-stage two-face sorter of §4.6 and its six-use bound. -/
@@ -62,38 +62,60 @@ def twoFaceSwaps : List (List (Fin 8 × Fin 8)) :=
 
 theorem twoFace_length : twoFaceSwaps.length = 8 := by decide
 
+private def coverageBitmapWithin {n : Nat} :
+    List (List (Fin n × Fin n)) → BitVec n → Nat → Nat
+  | [], target, _ => 1 <<< target.toNat
+  | _ :: rest, target, 0 => coverageBitmapWithin rest target 0
+  | stage :: rest, target, k + 1 =>
+    coverageBitmapWithin rest target (k + 1) |||
+      stagePreimageBitmap stage (coverageBitmapWithin rest target k)
+
+private theorem coverageBitmapWithin_spec {n : Nat} (stages : List (List (Fin n × Fin n)))
+    (target x : BitVec n) (budget : Nat) :
+    (coverageBitmapWithin stages target budget).testBit x.toNat = true ↔
+      x ∈ coverageWithin (bitNetwork stages) target budget := by
+  induction stages generalizing x budget with
+  | nil =>
+    simp [coverageBitmapWithin, Nat.shiftLeft_eq, Nat.testBit_two_pow, bitNetwork, coverageWithin]
+    exact ⟨BitVec.eq_of_toNat_eq, congrArg BitVec.toNat⟩
+  | cons stage rest ih =>
+    cases budget with
+    | zero => simpa only [coverageBitmapWithin, bitNetwork, List.map_cons, coverageWithin] using ih x 0
+    | succ k =>
+      simp only [coverageBitmapWithin, Nat.testBit_or, Bool.or_eq_true, stagePreimageBitmap_testBit,
+        ih, bitNetwork, List.map_cons, coverageWithin, Std.HashSet.mem_insertMany_list,
+        List.contains_iff_mem, List.mem_map, Std.HashSet.mem_toList, Equiv.symm_apply_eq]
+      constructor
+      · rintro (h | h)
+        · exact Or.inl h
+        · exact Or.inr ⟨_, h, rfl⟩
+      · rintro (h | ⟨y, h, rfl⟩)
+        · exact Or.inl h
+        · exact Or.inr h
+
 private theorem twoFace_check :
-    (List.finRange 256).all (fun i =>
-      let q := BitVec.ofNat 8 i.val
-      if q.cpop.toNat = 4 then
-        (coverageWithin (bitNetwork twoFaceSwaps) (15 : BitVec 8) 6).contains q
-      else true) = true := by
-  decide +native
+    coverageBitmapWithin twoFaceSwaps (15 : BitVec 8) 6 = weightBitmap 8 4 := by
+  decide +kernel
 
 /-- Every placement of four selected stickers among eight wires is routed
 to the first face with at most six of the eight stages. -/
 theorem twoFace_six (q : BitVec 8) (hq : q.cpop.toNat = 4) :
     CanSolveWithin (bitNetwork twoFaceSwaps) (15 : BitVec 8) q 6 := by
   apply (mem_coverageWithin _ _ _ _).mp
-  let i : Fin 256 := ⟨q.toNat, q.isLt⟩
-  have hc := List.all_eq_true.mp twoFace_check i (List.mem_finRange i)
-  change (if (BitVec.ofNat 8 q.toNat).cpop.toNat = 4 then
-    (coverageWithin (bitNetwork twoFaceSwaps) (15 : BitVec 8) 6).contains (BitVec.ofNat 8 q.toNat)
-    else true) = true at hc
-  simpa only [BitVec.ofNat_toNat, BitVec.setWidth_eq, hq, ite_true, Std.HashSet.contains_iff_mem] using hc
-
+  apply (coverageBitmapWithin_spec _ _ _ _).mp
+  rw [twoFace_check, weightBitmap_testBit, decide_eq_true_eq]
+  exact hq
 
 /-- Six applications are needed in the worst case for this eight-stage list. -/
 theorem twoFace_six_sharp :
     ∃ q : BitVec 8, q.cpop.toNat = 4 ∧
       ¬ CanSolveWithin (bitNetwork twoFaceSwaps) (15 : BitVec 8) q 5 := by
   refine ⟨228, by decide, ?_⟩
-  have hc : (coverageWithin (bitNetwork twoFaceSwaps) (15 : BitVec 8) 5).contains 228 =
-      false := by decide +native
+  have hc : (coverageBitmapWithin twoFaceSwaps (15 : BitVec 8) 5).testBit 228 = false := by
+    decide +kernel
   intro h
-  have ht : (coverageWithin (bitNetwork twoFaceSwaps) (15 : BitVec 8) 5).contains 228 = true :=
-    Std.HashSet.contains_iff_mem.mpr ((mem_coverageWithin _ _ _ _).mpr h)
-  have hf : false = true := hc.symm.trans ht
-  cases hf
+  have ht := (coverageBitmapWithin_spec _ _ _ _).mpr ((mem_coverageWithin _ _ _ _).mpr h)
+  exact Bool.false_ne_true (hc.symm.trans ht)
+
 
 end Rubik.Network
