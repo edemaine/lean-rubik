@@ -1,0 +1,95 @@
+module
+
+public import Rubik.ExceptionalBound
+public meta import Rubik.ExceptionalBound
+import Mathlib.Tactic
+
+/-! A 24-wire model of the corner stickers, including their oriented triples. -/
+
+@[expose] public section
+
+namespace Rubik.Cube
+
+def cornerWire (i : Fin 24) : Sticker 0 :=
+  let x := (i.val / 3).testBit 2
+  let y := (i.val / 3).testBit 1
+  let z := (i.val / 3).testBit 0
+  let a : Axis := if i.val % 3 = 0 then .y
+    else if decide (i.val % 3 = 1) ^^ x ^^ y ^^ z then .x else .z
+  let p : Position 0 := ((0, x), (0, y), (0, z))
+  ⟨(p, (a, (coordinate a p).2)), by cases a <;> rfl⟩
+
+def cornerIndex (s : Sticker 0) : Fin 24 :=
+  ((List.finRange 24).find? fun i => (cornerWire i).val == s.val).getD 0
+
+theorem cornerIndex_wire (i : Fin 24) : cornerIndex (cornerWire i) = i := by
+  suffices h : ∀ k : Fin 24, cornerIndex (cornerWire k) = k by exact h i
+  decide +native
+
+theorem cornerWire_index (s : Sticker 0) : cornerWire (cornerIndex s) = s := by
+  suffices h : ∀ p : Sticker 0, cornerWire (cornerIndex p) = p by exact h s
+  decide +native
+
+def cornerWires : Fin 24 ≃ Sticker 0 where
+  toFun := cornerWire
+  invFun := cornerIndex
+  left_inv := cornerIndex_wire
+  right_inv := cornerWire_index
+
+def cornerTurn (t : Move 0) : Equiv.Perm (Fin 24) :=
+  cornerWires.trans ((permutation t).trans cornerWires.symm)
+
+theorem cornerTurn_action (t : Move 0) (i : Fin 24) :
+    cornerWires (cornerTurn t i) = permutation t (cornerWires i) := by
+  change cornerWires (cornerWires.symm (permutation t (cornerWires i))) = _
+  rw [Equiv.apply_symm_apply]
+
+theorem eval_cornerTurn (w : List (Move 0)) (i : Fin 24) :
+    cornerWires (eval cornerTurn w i) = eval permutation w (cornerWires i) := by
+  induction w generalizing i with
+  | nil => rfl
+  | cons t w ih =>
+    rw [eval_cons, eval_cons, Equiv.Perm.mul_apply, Equiv.Perm.mul_apply, ih, cornerTurn_action]
+
+def cornerPeer (i : Fin 24) : Fin 24 :=
+  ⟨3 * (i.val / 3) + (i.val % 3 + 1) % 3, by have := i.isLt; omega⟩
+
+def cornerMarkers : List (Fin 24) :=
+  (List.finRange 24).filter fun i => i.val % 3 == 0
+
+theorem cornerMarkers_mem (i : Fin 24) : i ∈ cornerMarkers ↔ i.val % 3 = 0 := by
+  simp [cornerMarkers, List.mem_filter]
+
+theorem cornerMarkers_nodup : cornerMarkers.Nodup :=
+  (List.nodup_finRange 24).filter _
+
+theorem cornerPeer_turn (t : Move 0) (i : Fin 24) :
+    cornerTurn t (cornerPeer i) = cornerPeer (cornerTurn t i) := by
+  suffices h : ∀ (v : Move 0) (k : Fin 24),
+      cornerTurn v (cornerPeer k) = cornerPeer (cornerTurn v k) by exact h t i
+  decide +native
+
+theorem cornerPeer_word (w : List (Move 0)) (i : Fin 24) :
+    eval cornerTurn w (cornerPeer i) = cornerPeer (eval cornerTurn w i) := by
+  induction w generalizing i with
+  | nil => rfl
+  | cons t w ih =>
+    simp only [eval_cons, Equiv.Perm.mul_apply, cornerPeer_turn, ih]
+
+theorem cornerMarkers_cover (i : Fin 24) :
+    ∃ k ∈ cornerMarkers, i = k ∨ i = cornerPeer k ∨ i = cornerPeer (cornerPeer k) := by
+  suffices h : ∀ i : Fin 24,
+      ∃ k ∈ cornerMarkers, i = k ∨ i = cornerPeer k ∨ i = cornerPeer (cornerPeer k) by exact h i
+  decide +native
+
+theorem corner_fixed_of_markers (w : List (Move 0))
+    (hw : ∀ i ∈ cornerMarkers, eval cornerTurn w i = i) :
+    eval cornerTurn w = 1 := by
+  apply Equiv.ext
+  intro i
+  obtain ⟨k, hk, rfl | rfl | rfl⟩ := cornerMarkers_cover i
+  · exact hw _ hk
+  · rw [cornerPeer_word, hw k hk, Equiv.Perm.one_apply]
+  · rw [cornerPeer_word, cornerPeer_word, hw k hk, Equiv.Perm.one_apply]
+
+end Rubik.Cube
