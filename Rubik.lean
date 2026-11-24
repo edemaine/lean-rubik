@@ -45,6 +45,11 @@ public import Rubik.OddHTMPhaseTwoBound
 public import Rubik.OddHTMPhaseTwo18
 public import Rubik.OddHTMRowExceptions
 public import Rubik.OddHTMRowMissing
+public import Rubik.OddHTMVectorRank
+public import Rubik.OddHTMFastRowPull
+public import Rubik.OddHTMTranslationMemo
+public import Rubik.OddHTMPackedCoset
+public import Rubik.OddHTMPackedJob
 public import Rubik.OddHTMPhaseTwo17
 public import Rubik.OddHTMTranslatedCosets
 public import Rubik.OddHTMCompactPhase
@@ -60,6 +65,7 @@ public import Rubik.OddHTMEntryDepth
 public import Rubik.OddHTMEdgeCoverCheck
 public import Rubik.OddHTMPublishedCover
 public import Rubik.OddHTMJobCanon
+public import Rubik.OddHTMAxialSolves
 public import Rubik.OddHTMJobReachable
 public import Rubik.OddWholeCube
 public import Rubik.FlatAsymptotics
