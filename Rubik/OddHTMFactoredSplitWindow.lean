@@ -1,6 +1,7 @@
 module
 
 public import Rubik.OddHTMFactoredPull
+public import Rubik.OddHTMPackedResidual
 public import Rubik.OddHTMSplitWindow
 import Mathlib.Tactic
 
@@ -33,43 +34,43 @@ private theorem sparseSubtract_eq (a : preservedPhase) (layer : ByteArray) (r : 
   rw [he]
   simp only [CompactRowPull.subtract, compactRowPull, Vector.getElem_ofFn, Fin.eta, bits, source, p]
 
-abbrev Residual := Memo × Array MissingRow
+abbrev Residual := Memo × PackedResidual.Rows
 
 def subtractOne (prior : Residual) (c : PackedShiftCheck) : Residual :=
   if prior.2.size ≤ 8192 then
     let masks := prior.1.masks.get (List.ofFn (denseMiddleStep c.shift))
     let pull := compactRowPull c.shift
-    let rows := prior.2.filterMap fun r =>
-      let rest := sparseSubtract pull masks.1.val c.layer r
-      if rest.mask == 0 then none else some rest
+    let rows := PackedResidual.subtract (sparseSubtract pull masks.1.val c.layer) prior.2
     (⟨prior.1.ranks, masks.2⟩, rows)
   else
     let pull := prior.1.get c.shift
-    (pull.2, pull.1.val.subtractRows c.layer prior.2)
+    (pull.2, PackedResidual.subtract (pull.1.val.subtract c.layer) prior.2)
 
-private theorem subtractOne_eq (prior : Residual) (c : PackedShiftCheck) :
-    (subtractOne prior c).2 = SplitWindow.subtract [c] prior.2 := by
+private theorem subtractOne_eq (memo : Memo) (rows : Array MissingRow) (c : PackedShiftCheck) :
+    (subtractOne (memo, rows.map PackedResidual.encode) c).2 =
+      (SplitWindow.subtract [c] rows).map PackedResidual.encode := by
   unfold SplitWindow.subtract SharedPrefix.subtractAdaptive
-  simp only [List.foldl_cons, List.foldl_nil, subtractOne]
+  simp only [List.foldl_cons, List.foldl_nil, subtractOne, Array.size_map]
   split
-  · simp only [(prior.1.masks.get _).1.property]
-    congr 1
-    funext r
-    rw [← sparseSubtract_eq]
-    rfl
-  · simp only [(prior.1.get _).1.property, fresh_subtractRows_eq, fastRowPull_eq]
+  · have hm : (memo.masks.get (List.ofFn (denseMiddleStep c.shift))).1.val =
+        maskBytes (codes c.shift).mask := (memo.masks.get _).1.property
+    simp only [hm, PackedResidual.subtract_eq, sparseSubtract_eq]
+  · simp only [(memo.get _).1.property, PackedResidual.subtract_eq, fresh_subtract_eq,
+      CosetBitmap.subtractRows, fastRowPull_eq]
 
-def subtract (memo : Memo) (checks : List PackedShiftCheck) (rows : Array MissingRow) : Residual :=
+def subtract (memo : Memo) (checks : List PackedShiftCheck) (rows : PackedResidual.Rows) : Residual :=
   checks.foldl subtractOne (memo, rows)
 
 private theorem subtract_eq (memo : Memo) (checks : List PackedShiftCheck) (rows : Array MissingRow) :
-    (subtract memo checks rows).2 = SplitWindow.subtract checks rows := by
+    (subtract memo checks (rows.map PackedResidual.encode)).2 =
+      (SplitWindow.subtract checks rows).map PackedResidual.encode := by
   induction checks generalizing memo rows with
   | nil => rfl
   | cons c checks ih =>
-    let next := subtractOne (memo, rows) c
+    let next := subtractOne (memo, rows.map PackedResidual.encode) c
     change (subtract next.1 checks next.2).2 = _
-    rw [ih, show next.2 = SplitWindow.subtract [c] rows from subtractOne_eq (memo, rows) c]
+    rw [show next.2 = (SplitWindow.subtract [c] rows).map PackedResidual.encode from
+      subtractOne_eq memo rows c, ih]
     rfl
 
 /-- Compute the base coordinates once for all entries of one job. -/
@@ -83,33 +84,36 @@ private theorem probes_eq (job : PackedWindowJob) (window : PackedLayerWindow) :
     probes job window = job.probes window := by
   simp only [probes, PackedWindowJob.probes, entryShiftsThrough, FastPoints.preparedEntryShift_eq]
 
-def prepareJob (upper : PackedLayerWindow) (holes : Array MissingRow)
-    (memo : Memo) (certificate : PointPatchedJob) : Memo × Option (Array MissingRow) :=
+def prepareJob (upper : PackedLayerWindow) (holes : PackedResidual.Rows)
+    (memo : Memo) (certificate : PointPatchedJob) : Memo × Option PackedResidual.Rows :=
   let j := certificate.job
   if j.base.length ≤ upper.main.entryDepth ∧ j.primary.length ≤ upper.main.entryDepth then
     match entryShift j.base j.primary with
     | none => (memo, none)
     | some a =>
       let pull := memo.get a
-      let result := subtract pull.2 (probes j upper) (pull.1.val.subtractRows upper.main.bitmap holes)
+      let remaining := PackedResidual.subtract (pull.1.val.subtract upper.main.bitmap) holes
+      let result := subtract pull.2 (probes j upper) remaining
       (result.1, some result.2)
   else (memo, none)
 
 private theorem prepareJob_eq (upper : PackedLayerWindow) (holes : Array MissingRow)
     (memo : Memo) (certificate : PointPatchedJob) :
-    (prepareJob upper holes memo certificate).2 = SplitWindow.prepareJob upper holes certificate := by
+    (prepareJob upper (holes.map PackedResidual.encode) memo certificate).2 =
+      (SplitWindow.prepareJob upper holes certificate).map (Array.map PackedResidual.encode) := by
   unfold prepareJob SplitWindow.prepareJob
   dsimp only
   split
   · cases ha : entryShift certificate.job.base certificate.job.primary with
     | none => rfl
     | some a =>
-      simp only [Option.map_some, subtract_eq, probes_eq, (memo.get a).1.property, fresh_subtractRows_eq,
-        packedShiftResidual, fastRowPull_eq]
+      simp only [Option.map_some, (memo.get a).1.property, PackedResidual.subtract_eq,
+        fresh_subtract_eq, subtract_eq, probes_eq, packedShiftResidual, fastRowPull_eq,
+        CosetBitmap.subtractRows]
   · rfl
 
-def prepareJobs (upper : PackedLayerWindow) (holes : Array MissingRow) (memo : Memo) :
-    List PointPatchedJob → List (PointPatchedJob × Option (Array MissingRow))
+def prepareJobs (upper : PackedLayerWindow) (holes : PackedResidual.Rows) (memo : Memo) :
+    List PointPatchedJob → List (PointPatchedJob × Option PackedResidual.Rows)
   | [] => []
   | c :: cs =>
     let result := prepareJob upper holes memo c
@@ -117,41 +121,44 @@ def prepareJobs (upper : PackedLayerWindow) (holes : Array MissingRow) (memo : M
 
 private theorem prepareJobs_eq (upper : PackedLayerWindow) (holes : Array MissingRow)
     (memo : Memo) (certificates : List PointPatchedJob) :
-    prepareJobs upper holes memo certificates =
-      certificates.map (fun c => (c, SplitWindow.prepareJob upper holes c)) := by
+    prepareJobs upper (holes.map PackedResidual.encode) memo certificates =
+      certificates.map (fun c => (c,
+        (SplitWindow.prepareJob upper holes c).map (Array.map PackedResidual.encode))) := by
   induction certificates generalizing memo with
   | nil => rfl
   | cons c cs ih => simp only [prepareJobs, List.map_cons, ih, prepareJob_eq]
 
 @[noinline] def prepare (certificates : List PointPatchedJob) (upper : PackedLayerWindow) :
-    SplitWindow.Prepared :=
-  (upper.layers.length, prepareJobs upper (missingRows upper.main.bitmap) Memo.empty certificates)
+    Nat × List (PointPatchedJob × Option PackedResidual.Rows) :=
+  (upper.layers.length, prepareJobs upper (PackedResidual.missing upper.main.bitmap) Memo.empty certificates)
 
 def finishJob (lower : PackedLayerWindow) (n budget : Nat) (memo : Memo)
-    (certificate : PointPatchedJob) (remaining : Option (Array MissingRow)) : Memo × Bool :=
+    (certificate : PointPatchedJob) (remaining : Option PackedResidual.Rows) : Memo × Bool :=
   if certificate.job.groups.length == n + lower.layers.length then
     match remaining with
     | none => (memo, false)
     | some rows =>
       let result := subtract memo (probes (SplitWindow.lowerJob certificate.job n) lower) rows
-      (result.1, FastPoints.checkPatch result.2 certificate.job.base budget certificate.points)
+      (result.1, FastPoints.checkPatch (result.2.map PackedResidual.decode)
+        certificate.job.base budget certificate.points)
   else (memo, false)
 
 private theorem finishJob_eq (lower : PackedLayerWindow) (n budget : Nat) (memo : Memo)
     (certificate : PointPatchedJob) (remaining : Option (Array MissingRow)) :
-    (finishJob lower n budget memo certificate remaining).2 =
+    (finishJob lower n budget memo certificate (remaining.map (Array.map PackedResidual.encode))).2 =
       SplitWindow.finishJob lower n budget certificate remaining := by
   unfold finishJob SplitWindow.finishJob
   split
   · rename_i h
     simp only [h, Bool.true_and]
-    cases remaining <;> simp [subtract_eq, probes_eq]
+    cases remaining <;> simp only [Option.map_none, Option.map_some, subtract_eq, probes_eq,
+      PackedResidual.unpack]
   · rename_i h
     have he := Bool.eq_false_iff.mpr h
     simp only [he, Bool.false_and]
 
 def finishJobs (lower : PackedLayerWindow) (n budget : Nat) (memo : Memo) :
-    List (PointPatchedJob × Option (Array MissingRow)) → Bool
+    List (PointPatchedJob × Option PackedResidual.Rows) → Bool
   | [] => true
   | (c, rows) :: rest =>
     let result := finishJob lower n budget memo c rows
@@ -159,13 +166,14 @@ def finishJobs (lower : PackedLayerWindow) (n budget : Nat) (memo : Memo) :
 
 private theorem finishJobs_eq (lower : PackedLayerWindow) (n budget : Nat) (memo : Memo)
     (certificates : List (PointPatchedJob × Option (Array MissingRow))) :
-    finishJobs lower n budget memo certificates =
+    finishJobs lower n budget memo (certificates.map fun (c, rows) =>
+      (c, rows.map (Array.map PackedResidual.encode))) =
       certificates.all (fun (c, rows) => SplitWindow.finishJob lower n budget c rows) := by
   induction certificates generalizing memo with
   | nil => rfl
   | cons c cs ih =>
     obtain ⟨job, rows⟩ := c
-    simp only [finishJobs, List.all_cons, ih, finishJob_eq]
+    simp only [List.map_cons, finishJobs, List.all_cons, ih, finishJob_eq]
 
 /-- Cache translations within each stage and release all stage tables between windows. -/
 def jobsCheck (certificates : List PointPatchedJob) (budget : Nat)
@@ -176,7 +184,11 @@ def jobsCheck (certificates : List PointPatchedJob) (budget : Nat)
 theorem jobsCheck_eq (certificates : List PointPatchedJob) (budget : Nat)
     (upper lower : Unit → PackedLayerWindow) :
     jobsCheck certificates budget upper lower = SplitWindow.jobsCheck certificates budget upper lower := by
-  simp only [jobsCheck, SplitWindow.jobsCheck, prepare, SplitWindow.prepare, prepareJobs_eq, finishJobs_eq]
+  simp only [jobsCheck, SplitWindow.jobsCheck, prepare, SplitWindow.prepare, PackedResidual.missing_eq,
+    prepareJobs_eq]
+  simpa only [List.map_map, Function.comp_def] using
+    finishJobs_eq (lower ()) (upper ()).layers.length budget Memo.empty
+      (certificates.map fun c => (c, SplitWindow.prepareJob (upper ()) (missingRows (upper ()).main.bitmap) c))
 
 theorem jobsCheck_sound {certificates : List PointPatchedJob} {budget : Nat}
     {upper lower : Unit → PackedLayerWindow}
