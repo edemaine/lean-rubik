@@ -26,6 +26,7 @@ public import Rubik.OddHTMCoverView
 public import Rubik.OddHTMCoverTable
 public import Rubik.OddHTMAxialCorners
 public import Rubik.OddHTMJobCover
+public import Rubik.OddHTMJobCount
 public import Rubik.OddHTMFastSearch
 public import Rubik.OddHTMDensePhaseTwo
 public import Rubik.OddHTMDenseTransitions
