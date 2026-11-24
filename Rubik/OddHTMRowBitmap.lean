@@ -28,10 +28,47 @@ theorem RowSound.mono {p : PositionPerm} {k l : Nat} {bytes : ByteArray}
 def permuteRow (pull : Fin 12 → Fin 12) (bits : Nat) : UInt16 :=
   UInt16.ofNat (Network.pack fun i => bits.testBit (pull i).val).toNat
 
+/-- Cache the move itself before multiplying it by each of the 8! coordinate
+permutations. The cache retains both directions of the same permutation. -/
+def cachePerm {n : Nat} (p : Equiv.Perm (Fin n)) : Equiv.Perm (Fin n) :=
+  let forward := Vector.ofFn p
+  let backward := Vector.ofFn p.symm
+  { toFun := fun i => forward[i.val]
+    invFun := fun i => backward[i.val]
+    left_inv := by intro i; simp only [forward, backward, Vector.getElem_ofFn, Fin.eta,
+      Equiv.symm_apply_apply]
+    right_inv := by intro i; simp only [forward, backward, Vector.getElem_ofFn, Fin.eta,
+      Equiv.apply_symm_apply] }
+
+theorem cachePerm_eq {n : Nat} (p : Equiv.Perm (Fin n)) : cachePerm p = p := by
+  apply Equiv.ext
+  intro i
+  simp only [cachePerm, Equiv.coe_fn_mk, Vector.getElem_ofFn, Fin.eta]
+
 def rowPull (a : preservedPhase) : RowPull :=
-  ⟨Vector.ofFn fun c => (denseCornerStep a⁻¹ c).val * 40320,
-    Vector.ofFn fun e => (denseEdgeStep a⁻¹ e).val,
-    Vector.ofFn fun m : Fin 4096 => permuteRow (denseMiddleStep a⁻¹) m.val⟩
+  let undo := a⁻¹
+  let corners := cachePerm (phaseCornerIndex.permCongr (markedPermutation undo 3 .y))
+  let edges := cachePerm (phaseEdgeIndex.permCongr (markedPermutation undo 2 .y))
+  let middle := Vector.ofFn (denseMiddleStep undo)
+  let codec := permIndex 8
+  ⟨Vector.ofFn fun c => (codec (corners * codec.symm c)).val * 40320,
+    Vector.ofFn fun e => (codec (edges * codec.symm e)).val,
+    Vector.ofFn fun m : Fin 4096 => permuteRow (fun i => middle[i.val]) m.val⟩
+
+private theorem rank_mul_cache {A : Type} (e : A ≃ Fin 8) (a : Equiv.Perm A) (i : Fin 40320) :
+    (permIndex 8) (cachePerm (e.permCongr a) * (permIndex 8).symm i) =
+      (e.permCongr.trans (permIndex 8)) (a * ((e.permCongr.trans (permIndex 8)).symm i)) := by
+  rw [cachePerm_eq]
+  change _ = (permIndex 8) (e.permCongr (a * (e.permCongr).symm ((permIndex 8).symm i)))
+  rw [Equiv.permCongr_mul, Equiv.apply_symm_apply]
+
+theorem rowPull_formula (a : preservedPhase) : rowPull a =
+    ⟨Vector.ofFn fun c => (denseCornerStep a⁻¹ c).val * 40320,
+     Vector.ofFn fun e => (denseEdgeStep a⁻¹ e).val,
+     Vector.ofFn fun m : Fin 4096 => permuteRow (denseMiddleStep a⁻¹) m.val⟩ := by
+  simp only [rowPull, rank_mul_cache, denseCornerStep, cornerRankEquiv,
+    denseEdgeStep, edgeRankEquiv, Vector.getElem_ofFn, Fin.eta]
+  rfl
 
 theorem permuteRow_bit (pull : Fin 12 → Fin 12) (bits : Nat) (i : Fin 12) :
     (permuteRow pull bits).toNat.testBit i.val = bits.testBit (pull i).val := by
@@ -49,7 +86,7 @@ theorem rowPull_bits (a : preservedPhase) (bits : UInt16) (i : Fin 12) :
   let table := (rowPull a).mask
   change table[(bits &&& (4095 : UInt16)).toNat]!.toNat.testBit i.val = _
   rw [getElem!_pos table _ hb]
-  simp only [table, rowPull, Vector.getElem_ofFn, permuteRow_bit]
+  simp only [table, rowPull_formula, Vector.getElem_ofFn, permuteRow_bit]
   rw [UInt16.toNat_and, Nat.testBit_and, show (4095 : UInt16).toNat = 2 ^ 12 - 1 by decide,
     Nat.testBit_two_pow_sub_one, decide_eq_true (denseMiddleStep a⁻¹ i).isLt, Bool.and_true]
 
@@ -59,7 +96,7 @@ theorem rowPull_predecessor (a g : preservedPhase) (bytes : ByteArray) :
       rowMarked bytes (rowCoords (a⁻¹ * g)) := by
   dsimp only
   rw [rowPull_bits]
-  simp only [rowMarked, RowPull.sourceRow, rowPull, Vector.getElem_ofFn, Fin.eta]
+  simp only [rowMarked, RowPull.sourceRow, rowPull_formula, Vector.getElem_ofFn, Fin.eta]
   have h : denseStep a⁻¹ (rowCoords g) = rowCoords (a⁻¹ * g) := denseStep_correct _ _
   rw [← h]
   rfl

@@ -1,6 +1,6 @@
 module
 
-public import Rubik.OddHTMRowKernel
+public import RubikKernel.RowBitmap
 import Init.Data.ByteArray.Lemmas
 import Mathlib.Tactic
 import Std.Tactic.BVDecide
