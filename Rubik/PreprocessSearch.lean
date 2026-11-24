@@ -87,15 +87,6 @@ def preprocessColors {m : ℕ} (bound : ℕ) (q : State m) : Option (List (Move 
     (fun i => depthWord i.succ ((referenceFind candidates p (refColors i.succ q)).getD []))
 
 
-theorem depthWord_scope {m : ℕ} (d : Fin (m + 1)) (w : List (Move 1)) (t : Move m)
-    (ht : t ∈ depthWord d w) : t.2.1.1 = 0 ∨ t.2.1.1 = d := by
-  obtain ⟨v, _, rfl⟩ := List.mem_map.mp ht
-  change untagDepth d v.2.1.1 = 0 ∨ untagDepth d v.2.1.1 = d
-  generalize v.2.1.1 = a
-  fin_cases a
-  · exact Or.inl rfl
-  · exact Or.inr rfl
-
 set_option maxRecDepth 3000 in
 set_option maxHeartbeats 1200000 in
 theorem preprocessColors_correct {m bound : ℕ} (hb : exceptionalConstant ≤ bound)

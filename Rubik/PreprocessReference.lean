@@ -13,6 +13,15 @@ namespace Rubik.Cube
 def depthWord {m : ℕ} (d : Fin (m + 1)) (w : List (Move 1)) : List (Move m) :=
   w.map (mapMove (untagDepth d))
 
+theorem depthWord_scope {m : ℕ} (d : Fin (m + 1)) (w : List (Move 1)) (t : Move m)
+    (ht : t ∈ depthWord d w) : t.2.1.1 = 0 ∨ t.2.1.1 = d := by
+  obtain ⟨v, _, rfl⟩ := List.mem_map.mp ht
+  change untagDepth d v.2.1.1 = 0 ∨ untagDepth d v.2.1.1 = d
+  generalize v.2.1.1 = a
+  fin_cases a
+  · exact Or.inl rfl
+  · exact Or.inr rfl
+
 def refColors {m : ℕ} (d : Fin (m + 1)) (q : State m) : State 1 :=
   q ∘ liftOne d
 
