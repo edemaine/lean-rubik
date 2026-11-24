@@ -2,6 +2,8 @@ module
 
 public import Rubik.OddHTMRowExceptions
 public import Rubik.OddHTMDenseVerify
+public import Rubik.OddHTMTranslationStep
+import Std.Data.HashSet.Lemmas
 import Mathlib.Tactic
 
 /-! A phase-one hit translates the same checked phase-two ball into its
@@ -29,40 +31,60 @@ theorem cosetHit_of_translated_ball {p : PositionPerm} {depth radius : Nat}
     omega
   · rwa [eval_append, mul_assoc, hends]
 
-def checkTranslatedBalls (exceptions : List DensePhaseTwo) (hits : List preservedPhase) : Bool :=
+def checkTranslatedBallsWith (exceptions : List DensePhaseTwo) (hits : List preservedPhase)
+    (patch : preservedPhase → DensePhaseTwo → Bool) : Bool :=
   match hits with
   | [] => false
-  | a :: _ =>
-    let offsets := hits.map (fun b => b * a⁻¹)
-    exceptions.all (fun q => offsets.any (fun t => !(exceptions.contains (denseStep t q))))
+  | a :: rest =>
+    let excluded := Std.HashSet.ofList exceptions
+    let ranks := TranslationRanks.ofRows exceptions
+    let offsets := rest.map (fun b => cachedDenseStep ranks (b * a⁻¹))
+    let patchAt := patch a
+    exceptions.all fun q => offsets.any (fun step => !(excluded.contains (step q))) || patchAt q
 
-theorem checkTranslatedBalls_sound {exceptions : List DensePhaseTwo} {radius depth : Nat}
-    {hits : List preservedPhase} {p : PositionPerm}
+theorem checkTranslatedBallsWith_sound {exceptions : List DensePhaseTwo} {radius depth : Nat}
+    {hits : List preservedPhase} {p : PositionPerm} {patch : preservedPhase → DensePhaseTwo → Bool}
     (hball : checkPhaseTwoExcept radius exceptions = true)
     (hhits : ∀ a ∈ hits, CosetHit p depth a.val)
-    (hcover : checkTranslatedBalls exceptions hits = true) (g : preservedPhase) :
+    (hpatch : ∀ a ∈ hits, ∀ g : preservedPhase,
+      patch a (rowCoords (a * g⁻¹)) = true → CosetHit p (depth + radius) g.val)
+    (hcover : checkTranslatedBallsWith exceptions hits patch = true) (g : preservedPhase) :
     CosetHit p (depth + radius) g.val := by
   cases hits with
   | nil => contradiction
   | cons a rest =>
     let q := rowCoords (a * g⁻¹)
     by_cases hq : q ∈ exceptions
-    · unfold checkTranslatedBalls at hcover
-      obtain ⟨t, ht, hmiss⟩ := List.any_eq_true.mp (List.all_eq_true.mp hcover q hq)
-      obtain ⟨b, hb, rfl⟩ := List.mem_map.mp ht
-      have hnot : denseStep (b * a⁻¹) q ∉ exceptions := by
-        intro hmem
-        have htrue := List.contains_iff_mem.mpr hmem
-        simp only [htrue, Bool.not_true, Bool.false_eq_true] at hmiss
-      have hstep : denseStep (b * a⁻¹) q = rowCoords (b * g⁻¹) := by
-        change denseStep (b * a⁻¹) (rowCoords (a * g⁻¹)) = _
-        rw [show denseStep (b * a⁻¹) (rowCoords (a * g⁻¹)) =
-          rowCoords ((b * a⁻¹) * (a * g⁻¹)) from denseStep_correct _ _]
-        rw [show (b * a⁻¹) * (a * g⁻¹) = b * g⁻¹ by group]
-      exact cosetHit_of_translated_ball (hhits b hb)
-        (checkPhaseTwoExcept_sound hball _ (hstep ▸ hnot))
+    · unfold checkTranslatedBallsWith at hcover
+      rcases Bool.or_eq_true_iff.mp (List.all_eq_true.mp hcover q hq) with hshift | hpatched
+      · obtain ⟨t, ht, hmiss⟩ := List.any_eq_true.mp hshift
+        obtain ⟨b, hb, rfl⟩ := List.mem_map.mp ht
+        rw [cachedDenseStep_eq] at hmiss
+        have hnot : denseStep (b * a⁻¹) q ∉ exceptions := by
+          intro hmem
+          have htrue := List.contains_iff_mem.mpr hmem
+          simp only [Std.HashSet.contains_ofList, htrue, Bool.not_true, Bool.false_eq_true] at hmiss
+        have hstep : denseStep (b * a⁻¹) q = rowCoords (b * g⁻¹) := by
+          change denseStep (b * a⁻¹) (rowCoords (a * g⁻¹)) = _
+          rw [show denseStep (b * a⁻¹) (rowCoords (a * g⁻¹)) =
+            rowCoords ((b * a⁻¹) * (a * g⁻¹)) from denseStep_correct _ _]
+          rw [show (b * a⁻¹) * (a * g⁻¹) = b * g⁻¹ by group]
+        exact cosetHit_of_translated_ball (hhits b (List.mem_cons_of_mem _ hb))
+          (checkPhaseTwoExcept_sound hball _ (hstep ▸ hnot))
+      · exact hpatch a (by simp) g hpatched
     · exact cosetHit_of_translated_ball (hhits a (by simp))
         (checkPhaseTwoExcept_sound hball _ hq)
+
+def checkTranslatedBalls (exceptions : List DensePhaseTwo) (hits : List preservedPhase) : Bool :=
+  checkTranslatedBallsWith exceptions hits (fun _ _ => false)
+
+theorem checkTranslatedBalls_sound {exceptions : List DensePhaseTwo} {radius depth : Nat}
+    {hits : List preservedPhase} {p : PositionPerm}
+    (hball : checkPhaseTwoExcept radius exceptions = true)
+    (hhits : ∀ a ∈ hits, CosetHit p depth a.val)
+    (hcover : checkTranslatedBalls exceptions hits = true) (g : preservedPhase) :
+    CosetHit p (depth + radius) g.val :=
+  checkTranslatedBallsWith_sound hball hhits (fun _ _ _ h => Bool.false_ne_true h |>.elim) hcover g
 
 /-- Collect the bounded phase-one hits without allocating a coset bitmap. -/
 def phaseHitsThrough (estimate : PhaseKey → ℕ) (p : cubeGroup) (depth : Nat) :
