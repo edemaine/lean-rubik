@@ -80,6 +80,7 @@ public import Rubik.OddHTMDepthFiveProfileChecked
 public import Rubik.OddHTMDepthFiveExtendedChecked
 public import Rubik.OddHTMDepthFiveTenChecked
 public import Rubik.OddHTMDepthFiveFollowupChecked
+public import Rubik.OddHTMDepthSixSevenChecked
 public import Rubik.OddHTMVerifiedCover
 public import Rubik.OddHTMDepthFiveRemaining
 public import Rubik.OddHTMShortJobs

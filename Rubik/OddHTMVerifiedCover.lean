@@ -7,6 +7,7 @@ public import Rubik.OddHTMDepthFiveProfileChecked
 public import Rubik.OddHTMDepthFiveExtendedChecked
 public import Rubik.OddHTMDepthFiveTenChecked
 public import Rubik.OddHTMDepthFiveFollowupChecked
+public import Rubik.OddHTMDepthSixSevenChecked
 public meta import Rubik.OddHTMShallowCoverage
 public meta import Rubik.OddHTMDepthFiveNineChecked
 public meta import Rubik.OddHTMDepthFivePatchedChecked
@@ -14,6 +15,7 @@ public meta import Rubik.OddHTMDepthFiveProfileChecked
 public meta import Rubik.OddHTMDepthFiveExtendedChecked
 public meta import Rubik.OddHTMDepthFiveTenChecked
 public meta import Rubik.OddHTMDepthFiveFollowupChecked
+public meta import Rubik.OddHTMDepthSixSevenChecked
 import Std.Data.HashSet.Lemmas
 import Mathlib.Tactic
 
@@ -25,17 +27,17 @@ namespace Rubik.Cube.Odd.HTM
 
 def verifiedDiameterKeys : Std.HashSet JobIndex :=
   verifiedShallowKeys ∪ depthFiveNineKeys ∪ depthFivePatchedKeys ∪ depthFiveProfileKeys ∪
-    depthFiveExtendedKeys ∪ depthFiveTenKeys ∪ depthFiveFollowupKeys
+    depthFiveExtendedKeys ∪ depthFiveTenKeys ∪ depthFiveFollowupKeys ∪ depthSixSevenKeys
 
 set_option maxRecDepth 8192 in
-theorem verifiedDiameterKeys_count : verifiedDiameterKeys.size = 15751 := by
+theorem verifiedDiameterKeys_count : verifiedDiameterKeys.size = 15776 := by
   decide +native
 
 theorem solvedBy_of_verifiedDiameterKeys (w : List Turn)
     (h : verifiedDiameterKeys.contains (jobIndex (jobKey w)) = true) :
     SolvedBy 20 (eval action w) := by
   simp only [verifiedDiameterKeys, Std.HashSet.contains_union, Bool.or_eq_true_iff] at h
-  rcases h with (((((hshallow | hfive) | hpatch) | hprofile) | hextended) | hten) | hfollowup
+  rcases h with ((((((hshallow | hfive) | hpatch) | hprofile) | hextended) | hten) | hfollowup) | hsix
   · exact solvedBy_of_verifiedShallowKeys w hshallow
   · exact depthFiveNine_key_solved w hfive
   · exact depthFivePatched_key_solved w hpatch
@@ -43,6 +45,7 @@ theorem solvedBy_of_verifiedDiameterKeys (w : List Turn)
   · exact depthFiveExtended_key_solved w hextended
   · exact depthFiveTen_key_solved w hten
   · exact depthFiveFollowup_key_solved w hfollowup
+  · exact depthSixSeven_key_solved w hsix
 
 theorem diameter20_of_unverified_canonical_cosets
     (hremaining : ∀ w : List Turn, publishedCover.selected (jobKey w).1 = true →
