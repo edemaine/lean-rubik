@@ -95,4 +95,30 @@ theorem phaseTwoIndex : (phaseTwoGroup.subgroupOf cubeGroup).index = 2217093120 
     Nat.finite_of_card_ne_zero (by rw [h]; decide)
   rw [Subgroup.index_eq_card_div, h, cubeGroup_order]
 
+private def keyOfCoset : (cubeGroup ⧸ phaseTwoGroup.subgroupOf cubeGroup) →
+    (Set.range fun p : cubeGroup => phaseOne p.val) :=
+  Quotient.lift (fun p : cubeGroup => ⟨phaseOne p.val, p, rfl⟩) (by
+    intro p q hpq
+    have he := (QuotientGroup.leftRel_apply (s := phaseTwoGroup.subgroupOf cubeGroup)).mp hpq
+    change p.val⁻¹ * q.val ∈ phaseTwoGroup at he
+    exact Subtype.ext ((phaseOne_eq_iff_phaseTwo q.property p.property).mpr he).symm)
+
+private theorem keyOfCoset_bijective : Function.Bijective keyOfCoset := by
+  constructor
+  · intro a b
+    refine Quotient.inductionOn₂ a b ?_
+    intro p q hpq
+    have he : phaseOne p.val = phaseOne q.val := congrArg Subtype.val hpq
+    have hm := (phaseOne_eq_iff_phaseTwo q.property p.property).mp he.symm
+    apply Quotient.sound
+    exact (QuotientGroup.leftRel_apply (s := phaseTwoGroup.subgroupOf cubeGroup)).mpr hm
+  · rintro ⟨key, p, rfl⟩
+    exact ⟨Quotient.mk _ p, rfl⟩
+
+theorem reachablePhaseKeys_card :
+    Nat.card (Set.range fun p : cubeGroup => phaseOne p.val) = 2217093120 := by
+  rw [← Nat.card_congr (Equiv.ofBijective keyOfCoset keyOfCoset_bijective),
+    ← Subgroup.index_eq_card]
+  exact phaseTwoIndex
+
 end Rubik.Cube.Odd.HTM.WordCertificate
