@@ -92,6 +92,7 @@ public import Rubik.OddHTMDepthFiveTenFollowupChecked
 public import Rubik.OddHTMRowMaskCheck
 public import Rubik.OddHTMSplitWindow
 public import Rubik.OddHTMFactoredSplitWindow
+public import Rubik.OddHTMStreamedUpper
 public import Rubik.OddHTMDepthSixSevenChecked
 public import Rubik.OddHTMVerifiedCover
 public import Rubik.OddHTMDepthFiveRemaining
