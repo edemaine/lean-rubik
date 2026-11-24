@@ -139,8 +139,10 @@ def StageTemplate.check (stage : StageTemplate) : Bool :=
   (stage.word.countP (fun t => t.2.1.1 == 2) = 2) &&
   checkBatch stage.word (Network.wirePermutation stage.swaps)
 
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 0 in
 theorem physical61Templates_check : physical61Templates.all StageTemplate.check = true := by
-  decide +native
+  decide +kernel
 
 theorem physical61Templates_length : physical61Templates.length = 61 := by decide
 
