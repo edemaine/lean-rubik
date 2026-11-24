@@ -1,6 +1,8 @@
 module
 
 public import Rubik.WingParity
+public import Rubik.WingCycleRecipes
+public meta import Rubik.WingCycleRecipes
 public import Rubik.CenterCycles
 public import Rubik.ExceptionalBatch
 public import Rubik.StickerCoverage
@@ -32,13 +34,16 @@ def wingSticker {m : ℕ} (d : Fin (m + 1)) (p : WingPosition) (b : Bool) : Stic
 def wingWire (i : Fin 24) : WingPosition :=
   (numberAxis (i.val / 8), i.val.testBit 2, i.val.testBit 1, i.val.testBit 0)
 
-def wingTriples : List CenterTriple := do
-  let a ← List.finRange 24
+def wingTriplesAt (a : Fin 24) : List CenterTriple := do
   let b ← List.finRange 24
   let c ← List.finRange 24
   if a < b ∧ a < c ∧ b ≠ c then [(a, b, c)] else []
 
-theorem wingTriples_length : wingTriples.length = 4048 := by decide +native
+def wingTriples : List CenterTriple := (List.finRange 24).flatMap wingTriplesAt
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 0 in
+theorem wingTriples_length : wingTriples.length = 4048 := by decide +kernel
 
 /-- Table D.2 of arXiv:2611.11018, in table order. -/
 def wingBaseTexts : List String := [
@@ -130,9 +135,23 @@ def wingBaseTexts : List String := [
    "F D L' F 2U F' L D' F L' 2U' L F2",
    "F' L' D F' 2R' F D' L F' D 2R D' F2"]
 
-def wingBaseWords : List (List (Move 2)) := wingBaseTexts.filterMap parseReferenceWord
+def wingBaseWord (i : Fin 87) : List (Move 2) :=
+  unpackReferenceWord (wingRecipeBaseLength i) wingRecipeBaseCodes[i]
 
-theorem wingBaseWords_length : wingBaseWords.length = 87 := by decide +native
+def wingBaseWords : List (List (Move 2)) := (List.finRange 87).map wingBaseWord
+
+theorem wingBaseWords_length : wingBaseWords.length = 87 := by simp [wingBaseWords]
+
+private theorem unpackReferenceWord_length (n code : Nat) :
+    (unpackReferenceWord n code).length = n := by
+  induction n generalizing code with
+  | zero => rfl
+  | succ n ih =>
+    simp only [unpackReferenceWord, List.length_cons, ih]
+
+private theorem wingBaseWord_length (i : Fin 87) :
+    (wingBaseWord i).length = wingRecipeBaseLength i :=
+  unpackReferenceWord_length _ _
 
 def wingRotations : List (Array ℕ) := do
   let axes ← ([0, 1, 2] : List ℕ).permutations
@@ -160,19 +179,30 @@ def wingAction (p : Equiv.Perm (Sticker 1)) (i : Fin 24) : Fin 24 :=
   let dest := (p (refWing i)).val.1
   ((List.finRange 24).find? fun j => (refWing j).val.1 == dest).getD i
 
-def wingCycleWords : Std.HashMap CenterTriple (List (Move 2)) := Id.run do
-  let mut table : Std.HashMap CenterTriple (List (Move 2)) := ∅
-  for w in wingVariants do
-    let p := eval permutation (batchWord [1] [] w)
-    let action := wingAction p
-    let shifted := (List.finRange 24).filter fun i => action i != i
-    if let [a, _, _] := shifted then
-      let t := (a, action a, action (action a))
-      if !table.contains t then
-        table := table.insert t w
-  return table
+def wingCycleWord (t : CenterTriple) : List (Move 2) :=
+  let code := wingRecipeCode t.1 t.2.1 t.2.2
+  if code = 0 then []
+  else
+    let index := code - 1
+    let base := wingBaseWord (wingRecipeBase code)
+    let faces := wingRotations[index / 2 % 24]?.getD #[]
+    let word := base.map (reorient faces)
+    if index % 2 = 0 then word else undo inverse word
 
-def wingCycleWord (t : CenterTriple) : List (Move 2) := wingCycleWords[t]?.getD []
+def wingCycleWords : Std.HashMap CenterTriple (List (Move 2)) :=
+  wingTriples.foldl (fun table t => table.insert t (wingCycleWord t)) ∅
+
+def wingRecordedLength (t : CenterTriple) : Nat :=
+  let code := wingRecipeCode t.1 t.2.1 t.2.2
+  if code = 0 then 0 else wingRecipeBaseLength (wingRecipeBase code)
+
+theorem wingCycleWord_length_eq (t : CenterTriple) :
+    (wingCycleWord t).length = wingRecordedLength t := by
+  unfold wingCycleWord wingRecordedLength
+  dsimp only
+  split
+  · rfl
+  · split <;> simp only [undo_length, List.length_map, wingBaseWord_length]
 
 def wingSpot (s : Sticker 1) : Bool :=
   (List.finRange 24).any fun i =>

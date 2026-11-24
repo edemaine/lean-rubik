@@ -22,10 +22,69 @@ def wingScheduleWord {m : ℕ} (selected : CenterTriple → List (Fin m)) : List
 def wingScheduleExcess (slope : ℕ) : ℕ :=
   (wingTriples.map fun t => (wingCycleWord t).length - slope).sum
 
+private def wingExcessSlopes : Vector Nat 6 := #v[13, 12, 10, 9, 8, 2]
+
+private def wingExcessRows : Vector (Vector Nat 6) 24 := #v[
+  #v[0, 24, 168, 296, 538, 3574],
+  #v[0, 24, 160, 284, 518, 3290],
+  #v[0, 24, 144, 260, 484, 3004],
+  #v[0, 24, 136, 248, 468, 2748],
+  #v[0, 8, 40, 96, 218, 2270],
+  #v[0, 8, 40, 96, 214, 2050],
+  #v[0, 8, 40, 96, 212, 1844],
+  #v[0, 8, 40, 96, 212, 1652],
+  #v[0, 12, 108, 168, 270, 1530],
+  #v[0, 12, 100, 156, 250, 1342],
+  #v[0, 4, 32, 50, 102, 1038],
+  #v[0, 4, 32, 50, 98, 890],
+  #v[0, 12, 72, 114, 176, 836],
+  #v[0, 12, 64, 102, 160, 700],
+  #v[0, 4, 20, 32, 56, 488],
+  #v[0, 4, 20, 32, 56, 392],
+  #v[0, 0, 48, 72, 102, 354],
+  #v[0, 0, 24, 36, 54, 234],
+  #v[0, 0, 28, 42, 58, 178],
+  #v[0, 0, 12, 18, 26, 98],
+  #v[0, 0, 12, 18, 24, 60],
+  #v[0, 0, 4, 6, 8, 20],
+  #v[0, 0, 0, 0, 0, 0],
+  #v[0, 0, 0, 0, 0, 0]
+]
+
+private def wingRecordedExcess (slope : Nat) (a : Fin 24) : Nat :=
+  ((wingTriplesAt a).map fun t => wingRecordedLength t - slope).sum
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 0 in
+private theorem wingExcessRows_check (a : Fin 24) :
+    wingExcessSlopes.map (fun slope => wingRecordedExcess slope a) = wingExcessRows[a] := by
+  fin_cases a <;> decide +kernel
+
+private theorem wingScheduleExcess_by_row (slope : Nat) :
+    wingScheduleExcess slope = ((List.finRange 24).map (wingRecordedExcess slope)).sum := by
+  simp only [wingScheduleExcess, wingTriples, wingCycleWord_length_eq]
+  generalize List.finRange 24 = rows
+  induction rows with
+  | nil => rfl
+  | cons a rows ih =>
+    simp only [List.flatMap_cons, List.map_append, List.sum_append, ih, List.map_cons,
+      List.sum_cons, wingRecordedExcess]
+
+set_option maxRecDepth 8192 in
 theorem wingScheduleExcess_eq :
     ([13, 12, 10, 9, 8, 2] : List ℕ).map wingScheduleExcess =
       [0, 192, 1344, 2368, 4304, 28592] := by
-  decide +native
+  have h (i : Fin 6) : wingScheduleExcess wingExcessSlopes[i] =
+      ((List.finRange 24).map (fun a => (wingExcessRows[a])[i])).sum := by
+    rw [wingScheduleExcess_by_row]
+    apply congrArg List.sum
+    apply List.map_congr_left
+    intro a _
+    change wingRecordedExcess wingExcessSlopes[i.val] a = wingExcessRows[a][i.val]
+    rw [← wingExcessRows_check a, Vector.getElem_map]
+  change (List.finRange 6).map (fun i => wingScheduleExcess wingExcessSlopes[i]) = _
+  simp only [h]
+  decide +kernel
 
 theorem wingScheduleWord_length_le {m slope : ℕ}
     (hslope : 2 ≤ slope) (selected : CenterTriple → List (Fin m)) :

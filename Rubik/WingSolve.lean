@@ -15,7 +15,7 @@ open Equiv.Perm
 
 private theorem mem_wingTriples (a b c : Fin 24) :
     (a, b, c) ∈ wingTriples ↔ a < b ∧ a < c ∧ b ≠ c := by
-  simp [wingTriples, List.bind_eq_flatMap, and_assoc]
+  simp [wingTriples, wingTriplesAt, List.bind_eq_flatMap, and_assoc]
 
 def wingTripleCycle (t : CenterTriple) : Equiv.Perm (Fin 24) := cycle t.1 t.2.1 t.2.2
 
