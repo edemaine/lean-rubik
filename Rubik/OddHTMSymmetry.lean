@@ -49,6 +49,16 @@ private def symmetryCheck : Bool :=
 set_option maxRecDepth 4096 in
 private theorem symmetryCheck_correct : symmetryCheck = true := by decide +native
 
+set_option maxRecDepth 4096 in
+private theorem symmetryInverseCheck :
+    (symmetries.all fun s => symmetries.any
+      fun r => stickerSignature r == stickerSignature s⁻¹) = true := by
+  decide +native
+
+theorem symmetries_inv {s : PositionPerm} (hs : s ∈ symmetries) : s⁻¹ ∈ symmetries := by
+  obtain ⟨r, hr, he⟩ := List.any_eq_true.mp (List.all_eq_true.mp symmetryInverseCheck s hs)
+  exact (stickerSignature_inj (beq_iff_eq.mp he)) ▸ hr
+
 theorem action_conjugate {s : PositionPerm} (hs : s ∈ symmetries) (t : Turn) :
     ∃ u : Turn, action u = s * action t * s⁻¹ := by
   have h := List.all_eq_true.mp (List.all_eq_true.mp symmetryCheck_correct s hs) t (mem_turns t)
