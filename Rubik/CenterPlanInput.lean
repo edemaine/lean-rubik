@@ -12,8 +12,61 @@ namespace Rubik.Cube.CenterPlanRAM
 
 open Network Cslib.WordRAM
 
+private theorem maskFromLayers_target {S : Type*} [BEq S] [LawfulBEq S] [Hashable S]
+    (stages : List (Equiv.Perm S)) (target : S) :
+    maskFromLayers stages (coverageLayers stages target) target =
+      List.replicate stages.length false := by
+  induction stages with
+  | nil => rfl
+  | cons stage stages ih =>
+    have h : target ∈ coverage stages target :=
+      (mem_coverage stages target target).mpr ⟨[], List.nil_sublist stages, rfl⟩
+    have htest : ((coverageLayers stages target).headD ∅).contains target = true := by
+      rw [coverageLayers_head]
+      exact Std.HashSet.contains_iff_mem.mpr h
+    simp only [maskFromLayers, coverageLayers, List.drop_succ_cons, List.drop_zero, htest,
+      Bool.not_true, Bool.false_eq_true, ite_false, ih, List.length_cons, List.replicate_succ]
+
+private theorem runMask_skip_all {S : Type*} (stages : List (Equiv.Perm S)) (q : S) :
+    runMask stages (List.replicate stages.length false) q = q := by
+  induction stages with
+  | nil => rfl
+  | cons stage stages ih =>
+    simp only [runMask, List.length_cons, List.replicate_succ, List.drop_succ_cons, List.drop_zero,
+      List.headD_cons, Bool.false_eq_true, ite_false, ih]
+
+private theorem splitMask_target {n m : ℕ} {C : Type*} (target : Fin (n + m) → C)
+    (flag : C → Bool) (stages : List (List (Fin (n + m) × Fin (n + m))))
+    (leftMask : (Fin n → C) → List Bool) (rightMask : (Fin m → C) → List Bool) :
+    splitMask target flag stages leftMask rightMask target =
+      List.replicate stages.length false ++ leftMask (target ∘ Fin.castAdd m) ++
+        rightMask (target ∘ Fin.natAdd n) := by
+  have hbits : binaryMask flag stages (pack (flag ∘ target)) target =
+      List.replicate stages.length false := by
+    simp only [binaryMask, maskFromLayers_target, bitNetwork, List.length_map]
+  have hrun : runMask (colorNetwork stages) (List.replicate stages.length false) target =
+      target := by
+    have hlen : (colorNetwork (C := C) stages).length = stages.length := List.length_map _
+    rw [← hlen, runMask_skip_all]
+  simp only [splitMask, hbits, hrun]
+
 theorem solved_mask (t : ℕ) : (physical61Mask orbitTarget)[t]?.getD false = false := by
-  have h : physical61Mask orbitTarget = List.replicate 61 false := by decide +native
+  have hol : orbitTarget ∘ Fin.castAdd 16 = pairTarget 0 1 := by
+    funext i
+    simp [orbitTarget]
+  have hor : orbitTarget ∘ Fin.natAdd 8 = tailTarget := by
+    funext i
+    simp [orbitTarget]
+  have htl : tailTarget ∘ Fin.castAdd 8 = pairTarget 2 3 := by
+    funext i
+    simp [tailTarget]
+  have htr : tailTarget ∘ Fin.natAdd 8 = pairTarget 4 5 := by
+    funext i
+    rw [Function.comp_apply, tailTarget, Fin.addCases_right]
+  have h : physical61Mask orbitTarget = List.replicate 61 false := by
+    simp only [physical61Mask, physical61TailMask, pairMask, splitMask_target, hol, hor, htl, htr,
+      List.append_nil, List.replicate_append_replicate]
+    rfl
   rw [h, List.getElem?_replicate]
   split <;> rfl
 
