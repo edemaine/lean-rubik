@@ -22,5 +22,5 @@ name = "Rubik"
 
 [[lean_lib]]
 name = "RubikKernel"
-roots = ["RubikKernel.RowBitmap", "RubikKernel.RowParallel"]
+roots = ["RubikKernel.RowBitmap", "RubikKernel.RowParallel", "RubikKernel.RowMissing"]
 precompileModules = true
