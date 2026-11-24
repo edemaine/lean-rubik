@@ -46,6 +46,11 @@ public import Rubik.OddHTMPhaseTwo18
 public import Rubik.OddHTMRowExceptions
 public import Rubik.OddHTMPhaseTwo17
 public import Rubik.OddHTMTranslatedCosets
+public import Rubik.OddHTMCompactPhase
+public import Rubik.OddHTMTranslationStep
+public import Rubik.OddHTMShallowJobs
+public import Rubik.OddHTMShallowPatch
+public import Rubik.OddHTMDepthThree
 public import Rubik.OddHTMShortJobs
 public import Rubik.OddHTMThreeMoveJob
 public import Rubik.OddHTMEntryDepth
