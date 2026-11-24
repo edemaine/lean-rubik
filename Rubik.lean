@@ -54,6 +54,7 @@ public import Rubik.OddHTMPackedJob
 public import Rubik.OddHTMPackedWindow
 public import Rubik.OddHTMCompactWindow
 public import Rubik.OddHTMBatchedWindow
+public import Rubik.OddHTMPointWindow
 public import Rubik.OddHTMPhaseTwo17
 public import Rubik.OddHTMTranslatedCosets
 public import Rubik.OddHTMCompactPhase
@@ -72,6 +73,8 @@ public import Rubik.OddHTMDepthFourNineChecked
 public import Rubik.OddHTMShallowCoverage
 public import Rubik.OddHTMCanonicalCover
 public import Rubik.OddHTMDepthFiveNineChecked
+public import Rubik.OddHTMDepthFivePatchedChecked
+public import Rubik.OddHTMVerifiedCover
 public import Rubik.OddHTMShortJobs
 public import Rubik.OddHTMThreeMoveJob
 public import Rubik.OddHTMEntryDepth
