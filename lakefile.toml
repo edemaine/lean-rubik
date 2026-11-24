@@ -19,3 +19,8 @@ rev = "d6a1c9b2677881b89c46b77548e740c95c97a3ae"
 
 [[lean_lib]]
 name = "Rubik"
+
+[[lean_lib]]
+name = "RubikKernel"
+roots = ["RubikKernel.RowBitmap", "RubikKernel.RowParallel"]
+precompileModules = true
