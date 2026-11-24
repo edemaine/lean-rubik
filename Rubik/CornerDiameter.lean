@@ -30,14 +30,14 @@ private theorem include_corner (s : Sticker 0) :
     cornerSticker (cornerCode (Odd.includeSticker s)) = Odd.includeSticker s := by
   suffices h : ∀ p : Sticker 0,
       cornerSticker (cornerCode (Odd.includeSticker p)) = Odd.includeSticker p by exact h s
-  decide +native
+  decide +kernel
 
 private theorem include_corner_turn (t : Turn) (s : Sticker 0) :
     action t (Odd.includeSticker s) = Odd.includeSticker (permutation (cornerReferenceMove t) s) := by
   suffices h : ∀ (v : Turn) (p : Sticker 0),
       action v (Odd.includeSticker p) = Odd.includeSticker (permutation (cornerReferenceMove v) p) by
     exact h t s
-  decide +native
+  decide +kernel
 
 private theorem include_corner_word (w : List Turn) (s : Sticker 0) :
     eval action w (Odd.includeSticker s) =
