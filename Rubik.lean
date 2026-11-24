@@ -41,6 +41,7 @@ public import Rubik.OddHTMPhaseDecode
 public import Rubik.OddHTMPhaseTwoBound
 public import Rubik.OddHTMPhaseTwo18
 public import Rubik.OddHTMShortJobs
+public import Rubik.OddHTMThreeMoveJob
 public import Rubik.OddHTMEdgeCoverCheck
 public import Rubik.OddHTMPublishedCover
 public import Rubik.OddHTMJobCanon
