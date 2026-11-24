@@ -30,6 +30,7 @@ public import Rubik.WingParity
 public import Rubik.StripRAM
 public import Rubik.StripMaskRAM
 public import Rubik.StripRecordsRAM
+public import Rubik.StripEmission
 public import Rubik.Solver61
 public import Rubik.OrbitRAM
 public import Rubik.OrbitInputRAM
