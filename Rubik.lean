@@ -18,6 +18,7 @@ public import Rubik.OddHTMPhaseCount
 public import Rubik.OddHTMBitmap
 public import Rubik.OddHTMVerify
 public import Rubik.OddHTMEdgeModel
+public import Rubik.OddHTMEdgeEleven
 public import Rubik.OddHTMEdgeProjection
 public import Rubik.OddHTMPackedEdges
 public import Rubik.OddHTMCornerModel
