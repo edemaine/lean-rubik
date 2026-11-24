@@ -44,6 +44,7 @@ public import Rubik.OddHTMEdgePruning
 public import Rubik.OddHTMPhaseTwoBound
 public import Rubik.OddHTMPhaseTwo18
 public import Rubik.OddHTMRowExceptions
+public import Rubik.OddHTMRowMissing
 public import Rubik.OddHTMPhaseTwo17
 public import Rubik.OddHTMTranslatedCosets
 public import Rubik.OddHTMCompactPhase
