@@ -24,6 +24,8 @@ public import Rubik.Physical72
 public import Rubik.Physical62
 public import Rubik.CenterCycles
 public import Rubik.CenterGreedy
+public import Rubik.DiagonalCycles
+public import Rubik.EvenFinite
 public import Rubik.CenterUniversal
 public import Rubik.CenterQuadratic
 public import Rubik.WingCycles

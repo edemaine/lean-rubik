@@ -13,7 +13,7 @@ namespace Rubik.Cube
 
 open Finset
 
-private theorem speffz_eq_parameters {m : ℕ} {d e a b : Fin (m + 1)} {i j : Fin 24}
+theorem speffz_eq_parameters {m : ℕ} {d e a b : Fin (m + 1)} {i j : Fin 24}
     (h : speffz d e i = speffz a b j) : d = a ∧ e = b := by
   have collapse (x y : Fin (m + 1)) (k : Fin 24) :
       mapSticker (fun _ => (0 : Fin 1)) rfl (speffz x y k) = speffz 0 0 k := by
@@ -41,11 +41,11 @@ private theorem speffz_not_oneDepth {m : ℕ} {d e a : Fin (m + 1)}
     fin_cases i <;> first | exact hx | exact hy | exact hz
   exact hne ((hd'.resolve_left hd).trans (he'.resolve_left he).symm)
 
-private theorem execute_of_fixed {m : ℕ} (word : List (Move m)) (q : State m) (p : Sticker m)
+theorem execute_of_fixed {m : ℕ} (word : List (Move m)) (q : State m) (p : Sticker m)
     (h : eval permutation word p = p) : execute word q p = q p :=
   congrArg q ((Equiv.symm_apply_eq _).mpr h.symm)
 
-private theorem eval_flatMap_on {m : ℕ} {A : Type*} [DecidableEq A]
+theorem eval_flatMap_on {m : ℕ} {A : Type*} [DecidableEq A]
     (words : A → List (Move m)) (indices : List A) (S : Sticker m → Prop) (i : A)
     (hn : indices.Nodup)
     (hclosed : ∀ s, S s → S (eval permutation (words i) s))
