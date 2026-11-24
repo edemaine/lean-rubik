@@ -327,7 +327,7 @@ private theorem cross_negligible (η : ℝ) (hη : 0 < η) :
     _ ≤ n * (η * n) := mul_le_mul_of_nonneg_left hle (by linarith)
     _ = _ := by ring
 
-private theorem shift_side (δ : ℝ) (hδ : 0 < δ) :
+theorem shift_side (δ : ℝ) (hδ : 0 < δ) :
     ∀ᶠ m : ℕ in atTop,
       (2 * (m : ℝ)) ^ 2 / lg (2 * (m : ℝ)) ≤
         (1 + δ) * (2 * (m : ℝ) + 1) ^ 2 / lg (2 * (m : ℝ) + 1) := by
