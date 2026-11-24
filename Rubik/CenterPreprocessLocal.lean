@@ -175,4 +175,95 @@ theorem exceptionalPrep_center {m : ℕ} (scramble : List (Move m)) (i j : Fin m
     (fun a => (localCorrectionWord_scope a.succ u).2.1)
     (fun a => (localCorrectionWord_scope a.succ u).2.2) pre (List.finRange m) k
 
+
+private theorem scopes_agree_away {m : ℕ} {a d : Fin (m + 1)} (h : d ≠ a)
+    (word : List (Move m)) (hword : ∀ t ∈ word, t.2.1.1 = 0 ∨ t.2.1.1 = a) :
+    eval (projectMove d) word = eval (projectMove 0) word := by
+  induction word with
+  | nil => rfl
+  | cons t v ih =>
+    rw [eval_cons, eval_cons, ih (fun x hx => hword x (List.mem_cons_of_mem _ hx))]
+    have ht := hword t (by simp)
+    by_cases h₀ : t.2.1.1 = 0
+    · simp [projectMove, h₀]
+    · have h₁ := ht.resolve_left h₀
+      have hn : t.2.1.1 ≠ d := by rw [h₁]; exact Ne.symm h
+      simp [projectMove, h₀, hn]
+
+def localPreprocess {m : ℕ} (pre : List (Move m)) (blocks : Fin m → List (Move m)) :
+    List (Move m) :=
+  pre ++ (List.finRange m).flatMap blocks
+
+private theorem localPreprocess_proj {m : ℕ} (i : Fin m) (pre : List (Move m))
+    (blocks : Fin m → List (Move m)) (hdepth : ∀ j t, t ∈ blocks j → t.2.1.1 = 0 ∨ t.2.1.1 = j.succ)
+    (hzero : ∀ j, eval (projectMove 0) (blocks j) = 1) :
+    eval (projectMove i.succ) (localPreprocess pre blocks) =
+      eval (projectMove i.succ) (pre ++ blocks i) := by
+  unfold localPreprocess
+  rw [eval_append, eval_append, eval_single_block _ _ _ _ (List.nodup_finRange m)]
+  · rw [ite_eq_left (List.mem_finRange i)]
+  · intro j h
+    rw [scopes_agree_away (fun he => h ((Fin.succ_injective _ he).symm)) _ (hdepth j), hzero]
+
+/-- An input-based check of the exceptional-piece solution needs only the
+colors of each local reference cube. -/
+def LocalPrepCorrect {m : ℕ} (q : State m) (pre : List (Move m))
+    (blocks : Fin m → List (Move m)) : Prop :=
+  ∀ (i : Fin m) (s : Sticker 1), execute (pre ++ blocks i) q (liftOne i.succ s) =
+    solved (liftOne i.succ s)
+
+theorem localPreprocess_correct {m : ℕ} (q : State m) (pre : List (Move m))
+    (blocks : Fin m → List (Move m)) (hdepth : ∀ j t, t ∈ blocks j → t.2.1.1 = 0 ∨ t.2.1.1 = j.succ)
+    (hzero : ∀ j, eval (projectMove 0) (blocks j) = 1) :
+    LocalPrepCorrect q pre blocks ↔
+      ∀ (i : Fin m) (s : Sticker m), OneDepth i.succ s →
+        execute (localPreprocess pre blocks) q s = solved s := by
+  have hc (i : Fin m) (s : Sticker 1) :
+      execute (pre ++ blocks i) q (liftOne i.succ s) =
+        execute (localPreprocess pre blocks) q (liftOne i.succ s) := by
+    have hback (word : List (Move m)) :
+      (eval permutation word).symm (liftOne i.succ s) =
+        liftOne i.succ ((eval (projectMove i.succ) word).symm s) := by
+      apply (Equiv.symm_apply_eq _).mpr
+      rw [← liftOne_projectWord (Fin.succ_ne_zero i), Equiv.apply_symm_apply]
+    change q ((eval permutation (pre ++ blocks i)).symm (liftOne i.succ s)) = _
+    change _ = q ((eval permutation (localPreprocess pre blocks)).symm (liftOne i.succ s))
+    rw [hback, hback, localPreprocess_proj i pre blocks hdepth hzero]
+  constructor
+  · intro hl i s hs
+    obtain ⟨ref, rfl⟩ := liftOne_surjective_on i.succ s hs
+    rw [← hc]
+    exact hl i ref
+  · intro hl i ref
+    rw [hc]
+    exact hl i _ (liftOne_depths _ _)
+
+
+/-- Every reachable color state admits a common bounded outer word and
+one bounded correction per interior depth that pass the local checks. -/
+theorem localPreprocess_exists {m : ℕ} (scramble : List (Move m)) :
+    ∃ (pre : List (Move m)) (blocks : Fin m → List (Move m)),
+      pre.length ≤ exceptionalConstant ∧ (∀ t ∈ pre, t.2.1.1 = 0) ∧
+      (∀ i, (blocks i).length ≤ exceptionalConstant) ∧
+      (∀ i t, t ∈ blocks i → t.2.1.1 = 0 ∨ t.2.1.1 = i.succ) ∧
+      (∀ i, eval (projectMove 0) (blocks i) = 1) ∧
+      LocalPrepCorrect (execute scramble solved) pre blocks := by
+  let u := undo inverse scramble
+  let pre := shortenWord (projectMove 0) (relevantPart 0 u)
+  let blocks := fun i : Fin m => localCorrectionWord i.succ u
+  obtain ⟨_, hlen, hmem⟩ := shortenWord_spec (projectMove 0) (relevantPart 0 u)
+  have hpre : pre.length ≤ exceptionalConstant := by
+    have h : 1 ≤ Fintype.card LocalPermutation := Fintype.card_pos
+    rw [exceptionalConstant, pow_two]
+    exact hlen.le.trans (Nat.le_mul_of_pos_right _ h)
+  have hd : ∀ i t, t ∈ blocks i → t.2.1.1 = 0 ∨ t.2.1.1 = i.succ :=
+    fun i => (localCorrectionWord_scope i.succ u).2.1
+  have ho : ∀ i, eval (projectMove 0) (blocks i) = 1 :=
+    fun i => (localCorrectionWord_scope i.succ u).2.2
+  refine ⟨pre, blocks, hpre, ?_, fun i => (localCorrectionWord_scope i.succ u).1, hd, ho, ?_⟩
+  · intro t ht
+    simpa using (List.mem_filter.mp (hmem t ht)).2
+  · apply (localPreprocess_correct _ pre blocks hd ho).mpr
+    exact (exceptionalPrep_spec scramble).2
+
 end Rubik.Cube
