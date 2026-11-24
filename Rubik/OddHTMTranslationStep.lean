@@ -14,28 +14,32 @@ namespace Rubik.Cube.Odd.HTM
 
 open CosetBitmap
 
-def cachedPermutationStep {A : Type} (e : A ≃ Fin 8) (a : Equiv.Perm A) :
-    Fin 40320 → Fin 40320 :=
-  let move := cachePerm (e.permCongr a)
+def permutationRankStep (move : Equiv.Perm (Fin 8)) (i : Fin 40320) : Fin 40320 :=
   let codec := permIndex 8
-  fun i => codec (move * codec.symm i)
+  codec (move * codec.symm i)
 
-theorem cachedPermutationStep_eq {A : Type} (e : A ≃ Fin 8) (a : Equiv.Perm A) (i : Fin 40320) :
-    cachedPermutationStep e a i =
+theorem permutationRankStep_eq {A : Type} (e : A ≃ Fin 8) (a : Equiv.Perm A) (i : Fin 40320) :
+    permutationRankStep (cachePerm (e.permCongr a)) i =
       (e.permCongr.trans (permIndex 8)) (a * ((e.permCongr.trans (permIndex 8)).symm i)) := by
-  simp only [cachedPermutationStep, cachePerm_eq]
+  simp only [permutationRankStep, cachePerm_eq]
   change _ = (permIndex 8) (e.permCongr (a * (e.permCongr).symm ((permIndex 8).symm i)))
   rw [Equiv.permCongr_mul, Equiv.apply_symm_apply]
 
-def memoPermutationStep (keys : List (Fin 40320)) (f : Fin 40320 → Fin 40320) :
-    Fin 40320 → Fin 40320 :=
-  let cache := keys.foldl (fun (m : Std.HashMap (Fin 40320) (Fin 40320)) k => m.insert k (f k)) {}
-  fun i => match cache[i]? with
-    | some j => j
-    | none => f i
+structure MemoPermutationStep where
+  entries : Std.HashMap (Fin 40320) (Fin 40320)
+  fallback : Fin 40320 → Fin 40320
 
-theorem memoPermutationStep_eq (keys : List (Fin 40320)) (f : Fin 40320 → Fin 40320)
-    (i : Fin 40320) : memoPermutationStep keys f i = f i := by
+def MemoPermutationStep.build (keys : List (Fin 40320)) (f : Fin 40320 → Fin 40320) :
+    MemoPermutationStep :=
+  ⟨keys.foldl (fun m k => m.insert k (f k)) {}, f⟩
+
+def MemoPermutationStep.apply (step : MemoPermutationStep) (i : Fin 40320) : Fin 40320 :=
+  match step.entries[i]? with
+  | some j => j
+  | none => step.fallback i
+
+theorem MemoPermutationStep.build_apply (keys : List (Fin 40320)) (f : Fin 40320 → Fin 40320)
+    (i : Fin 40320) : (build keys f).apply i = f i := by
   let valid (m : Std.HashMap (Fin 40320) (Fin 40320)) := ∀ k j, m[k]? = some j → j = f k
   have h : valid (keys.foldl (fun (m : Std.HashMap (Fin 40320) (Fin 40320)) k =>
       m.insert k (f k)) {}) := by
@@ -48,7 +52,7 @@ theorem memoPermutationStep_eq (keys : List (Fin 40320)) (f : Fin 40320 → Fin 
       · rename_i hkey
         exact (Option.some.inj hj).symm.trans (congrArg f (beq_iff_eq.mp hkey))
       · exact hm k j hj
-  unfold memoPermutationStep
+  simp only [apply, build]
   split
   · exact h _ _ (by assumption)
   · rfl
@@ -61,18 +65,27 @@ def TranslationRanks.ofRows (q : List DensePhaseTwo) : TranslationRanks :=
   ⟨(Std.HashSet.ofList (q.map Prod.fst)).toList,
     (Std.HashSet.ofList (q.map (fun r => r.2.1))).toList⟩
 
-def cachedDenseStep (ranks : TranslationRanks) (a : preservedPhase) : DensePhaseTwo → DensePhaseTwo :=
-  let corners := memoPermutationStep ranks.corners
-    (cachedPermutationStep phaseCornerIndex (markedPermutation a 3 .y))
-  let edges := memoPermutationStep ranks.edges
-    (cachedPermutationStep phaseEdgeIndex (markedPermutation a 2 .y))
-  let middle := Vector.ofFn (denseMiddleStep a)
-  fun q => (corners q.1, edges q.2.1, middle[q.2.2.val])
+structure CachedDenseTranslation where
+  corners : MemoPermutationStep
+  edges : MemoPermutationStep
+  middle : Vector (Fin 12) 12
+
+/-- Materialize the tables before passing a translation to an exception scan. -/
+def cachedDenseStep (ranks : TranslationRanks) (a : preservedPhase) : CachedDenseTranslation :=
+  let c := cachePerm (phaseCornerIndex.permCongr (markedPermutation a 3 .y))
+  let e := cachePerm (phaseEdgeIndex.permCongr (markedPermutation a 2 .y))
+  ⟨MemoPermutationStep.build ranks.corners (permutationRankStep c),
+    MemoPermutationStep.build ranks.edges (permutationRankStep e),
+    Vector.ofFn (denseMiddleStep a)⟩
+
+def CachedDenseTranslation.apply (step : CachedDenseTranslation) (q : DensePhaseTwo) : DensePhaseTwo :=
+  (step.corners.apply q.1, step.edges.apply q.2.1, step.middle[q.2.2.val])
 
 theorem cachedDenseStep_eq (ranks : TranslationRanks) (a : preservedPhase) (q : DensePhaseTwo) :
-    cachedDenseStep ranks a q = denseStep a q := by
-  simp only [cachedDenseStep, memoPermutationStep_eq, cachedPermutationStep_eq, Vector.getElem_ofFn,
-    Fin.eta, denseStep, denseCornerStep, denseEdgeStep, cornerRankEquiv, edgeRankEquiv]
+    (cachedDenseStep ranks a).apply q = denseStep a q := by
+  simp only [CachedDenseTranslation.apply, cachedDenseStep, MemoPermutationStep.build_apply,
+    permutationRankStep_eq, Vector.getElem_ofFn, Fin.eta, denseStep, denseCornerStep, denseEdgeStep,
+    cornerRankEquiv, edgeRankEquiv]
   rfl
 
 end Rubik.Cube.Odd.HTM

@@ -16,7 +16,7 @@ open CosetBitmap
 def translationClears (exceptions : List DensePhaseTwo) (shift : preservedPhase) : Bool :=
   let excluded := Std.HashSet.ofList exceptions
   let step := cachedDenseStep (TranslationRanks.ofRows exceptions) shift
-  exceptions.all fun q => !(excluded.contains (step q))
+  exceptions.all fun q => !(excluded.contains (step.apply q))
 
 theorem translationClears_sound {exceptions : List DensePhaseTwo} {radius depth : Nat}
     {p : PositionPerm} {a b : preservedPhase}
