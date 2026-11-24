@@ -41,6 +41,7 @@ public import Rubik.RowTurnsRAM
 public import Rubik.RunTurnsRAM
 public import Rubik.RunGeometry
 public import Rubik.StripTurnsRAM
+public import Rubik.CenterStripRAM
 public import Rubik.ColumnRunsRAM
 public import Rubik.StripWorkspace
 public import Rubik.Solver61

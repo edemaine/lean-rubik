@@ -83,7 +83,7 @@ private theorem maskWidth {q : Fin 24 → Color} (hq : Reorders orbitTarget q) :
 /-- From row-major orbit colors and the fixed routing table, route a strip
 and return its sorted column records for the requested stage. The strip's
 mask buffer and the two radix arrays are the only writable memory. -/
-theorem exec {W : ℕ} (l : Layout) (x : Data 45) (q : ℕ → Fin 24 → Color)
+theorem exec_with_location {W : ℕ} (l : Layout) (x : Data 45) (q : ℕ → Fin 24 → Color)
     (hr : RoutingRegisters l (x.comap routeBank)) (hc : RecordRegisters l (x.comap recordsBank))
     (hcolorEnd : l.colors + 24 * l.count ≤ l.masks) (hspace : l.masks + l.workspace ≤ l.table)
     (htableFit : Fits W (l.table + 6 ^ 24)) (hwidth : Fits W (2 ^ l.rows))
@@ -96,6 +96,8 @@ theorem exec {W : ℕ} (l : Layout) (x : Data 45) (q : ℕ → Fin 24 → Color)
     ∃ y : Data 45, ExecWithin W code x y l.cost ∧
       Block.HoldsList (y.regs (recordsBank (sortBank src))) (passes l.keyBits records) y.mem ∧
       (passes l.keyBits records).Perm records ∧ (passes l.keyBits records).Pairwise (· ≤ ·) ∧
+      (y.regs (recordsBank (sortBank src)) = l.records ∨
+        y.regs (recordsBank (sortBank src)) = l.records + l.cols) ∧
       (∀ j < l.count, y.mem (l.masks + j) = orbitMaskWord (q j)) ∧
       ∀ a, a < l.masks ∨ l.masks + l.workspace ≤ a → y.mem a = x.mem a := by
   have hrecSpace : l.records + 2 * l.cols ≤ l.table := by
@@ -144,12 +146,12 @@ theorem exec {W : ℕ} (l : Layout) (x : Data 45) (q : ℕ → Fin 24 → Color)
     (StripRecordsRAM.Sorted.exec (u.comap recordsBank) hc₀ hc₁ hc₂ hc₃ hc₄ hc₅ hc₆ hc₇ hc₈ hc₉ hc₁₀
       (by rfl) hrow hout hwidth hkey hcompare hkeyBits htwo hread)
   rw [hh] at hyQ
-  obtain ⟨hym, hyp, hys, _, hyFrame⟩ := hyQ
+  obtain ⟨hym, hyp, hys, hyLocation, hyFrame⟩ := hyQ
   have haf (a : ℕ) (h : a < l.records ∨ l.records + 2 * l.cols ≤ a) : y.mem a = u.mem a := by
     apply hyFrame
     simp only [Block.mem_footprint, Block.Owns]
     omega
-  refine ⟨y, hu.seq hy, hym, hyp, hys, ?_, ?_⟩
+  refine ⟨y, hu.seq hy, hym, hyp, hys, hyLocation, ?_, ?_⟩
   · intro j hj
     exact (haf _ (Or.inl (by unfold Layout.records; omega))).trans (huMask j hj)
   · intro a ha
@@ -158,6 +160,25 @@ theorem exec {W : ℕ} (l : Layout) (x : Data 45) (q : ℕ → Fin 24 → Color)
       unfold Layout.records
       omega
     exact (haf a hA).trans (huFrame a (by unfold Layout.workspace at ha; omega))
+
+theorem exec {W : ℕ} (l : Layout) (x : Data 45) (q : ℕ → Fin 24 → Color)
+    (hr : RoutingRegisters l (x.comap routeBank)) (hc : RecordRegisters l (x.comap recordsBank))
+    (hcolorEnd : l.colors + 24 * l.count ≤ l.masks) (hspace : l.masks + l.workspace ≤ l.table)
+    (htableFit : Fits W (l.table + 6 ^ 24)) (hwidth : Fits W (2 ^ l.rows))
+    (hkey : Fits W (2 ^ l.rows * l.cols)) (hcompare : 2 ^ l.rows * l.cols ≤ 2 ^ l.keyBits)
+    (hkeyBits : Fits W l.keyBits)
+    (hcolor : ∀ j < l.count, ∀ k : Fin 24, x.mem (l.colors + 24 * j + k.val) = (q j k).val)
+    (htable : ∀ k < 6 ^ 24, x.mem (l.table + k) = orbitRoutingTable k)
+    (hq : ∀ j < l.count, Reorders orbitTarget (q j)) :
+    let records := stripRecords (stageMask l q)
+    ∃ y : Data 45, ExecWithin W code x y l.cost ∧
+      Block.HoldsList (y.regs (recordsBank (sortBank src))) (passes l.keyBits records) y.mem ∧
+      (passes l.keyBits records).Perm records ∧ (passes l.keyBits records).Pairwise (· ≤ ·) ∧
+      (∀ j < l.count, y.mem (l.masks + j) = orbitMaskWord (q j)) ∧
+      ∀ a, a < l.masks ∨ l.masks + l.workspace ≤ a → y.mem a = x.mem a := by
+  obtain ⟨y, hy, hm, hp, hs, _, hmask, hframe⟩ :=
+    exec_with_location l x q hr hc hcolorEnd hspace htableFit hwidth hkey hcompare hkeyBits hcolor htable hq
+  exact ⟨y, hy, hm, hp, hs, hmask, hframe⟩
 
 /-- Route and sort every strip of a center stage within a quadratic charge.
 The same mask-and-sort buffers can be reused between strips. -/

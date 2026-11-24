@@ -134,6 +134,11 @@ private theorem record_nodup {w m : ℕ} (hit : Fin w → Fin m → Bool)
     (l : List ℕ) (h : l.Perm (stripRecords hit)) : l.Nodup :=
   h.nodup_iff.mpr ((List.nodup_finRange _).map (stripRecord_injective hit))
 
+theorem strictly_sorted_records {w m : ℕ} (hit : Fin w → Fin m → Bool)
+    {l : List ℕ} (hp : l.Perm (stripRecords hit)) (hs : l.Pairwise (· ≤ ·)) :
+    l.Pairwise (· < ·) :=
+  (hs.and (record_nodup hit l hp)).imp (fun h => lt_of_le_of_ne h.1 h.2)
+
 private theorem group_hit {w m : ℕ} (rows : Fin w ↪ Fin m) (hit : Fin w → Fin m → Bool)
     {l : List ℕ} (hp : l.Perm (stripRecords hit)) {r : Run} (hr : r ∈ runs m l)
     (i j : Fin m) :
