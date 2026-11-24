@@ -52,8 +52,10 @@ def checkQuiet (w : List (Move 2)) : Bool :=
   (moved (batchWord (m := 1) [1] [] w)).card == 0 &&
   (moved (batchWord (m := 1) [] [1] w)).card == 0
 
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 0 in
 theorem physical61_quiet_check : physical61Templates.all (fun t => checkQuiet t.word) = true := by
-  decide +native
+  decide +kernel
 
 private theorem eval_eq_one_of_moved_card_zero {m : ℕ} (w : List (Move m))
     (hw : (moved w).card = 0) :
