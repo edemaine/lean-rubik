@@ -96,4 +96,14 @@ theorem approximation_almost_all :
             (word.length : ℝ) ≤ (237 / 100 : ℝ) * other.length :=
   approximation_almost_all_of_ratio _ coefficient_ratio_lt
 
+/-- The sharper three-decimal approximation factor holds for almost all
+even-cube states as well. -/
+theorem approximation_almost_all_2368 :
+    ∃ cutoff : ℕ → ℕ, Tendsto (fun m => shortFraction m (cutoff m)) atTop (𝓝 0) ∧
+      ∀ᶠ m : ℕ in atTop, ∀ q : ReachableState m, ¬ Within (cutoff m) q.val →
+        ∃ word : List (Move m), Solves word q.val ∧
+          ∀ other : List (Move m), Solves other q.val →
+            (word.length : ℝ) ≤ (2368 / 1000 : ℝ) * other.length :=
+  approximation_almost_all_of_ratio _ coefficient_ratio_lt_2368
+
 end Rubik.Cube

@@ -68,4 +68,19 @@ theorem coefficient_ratio_lt : (61 / 2 : ℝ) / cubeCountingConstant < 237 / 100
   apply (div_lt_iff₀ hc).mpr
   linarith
 
+/-- The three-decimal approximation factor from Section 4.10. -/
+theorem coefficient_ratio_lt_2368 : (61 / 2 : ℝ) / cubeCountingConstant < 2368 / 1000 := by
+  have hcount : orbitColorCount = 3246670537110000 := by decide
+  have hpow : (2 : ℝ) ^ (979 : ℕ) < (orbitColorCount : ℝ) ^ (19 : ℕ) := by
+    rw [hcount, show (979 : ℕ) = 11 * 89 by decide, pow_mul]
+    norm_num
+  have hlog := Real.logb_lt_logb (b := 2) (by norm_num) (by positivity) hpow
+  rw [Real.logb_pow, Real.logb_pow, Real.logb_self_eq_one (by norm_num)] at hlog
+  norm_num at hlog
+  have hlow : (979 / 76 : ℝ) < cubeCountingConstant := by
+    unfold cubeCountingConstant lg
+    linarith
+  apply (div_lt_iff₀ (show 0 < cubeCountingConstant by linarith)).mpr
+  linarith
+
 end Rubik
