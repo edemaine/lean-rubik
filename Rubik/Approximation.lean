@@ -26,14 +26,15 @@ private theorem countingConstant_pos : 0 < cubeCountingConstant := by
   have h : (1 : ℝ) < (orbitColorCount : ℝ) := by exact_mod_cast (show 1 < orbitColorCount by decide)
   exact div_pos (Real.logb_pos (by norm_num) h) (by norm_num)
 
-/-- Each factor strictly above the limiting ratio bounds the executable solver
-outside an exceptional set of vanishing relative size. -/
-theorem solveEven_approximation_of_ratio (ratio : ℝ)
+/-- A move budget with a small positive slack implies the desired approximation
+ratio on states outside a vanishing exceptional set. -/
+theorem approximation_budget_of_ratio (ratio : ℝ)
     (hRatio : (61 / 2 : ℝ) / cubeCountingConstant < ratio) :
-    ∃ cutoff : ℕ → ℕ, Tendsto (fun m => shortFraction m (cutoff m)) atTop (𝓝 0) ∧
-      ∀ᶠ m : ℕ in atTop, ∀ scramble : List (Move m), ¬ Within (cutoff m) (execute scramble solved) →
-        ∀ other : List (Move m), Solves other (execute scramble solved) →
-          ((solveEven scramble).length : ℝ) ≤ ratio * other.length := by
+    ∃ ε : ℝ, 0 < ε ∧ ∃ cutoff : ℕ → ℕ,
+      Tendsto (fun m => shortFraction m (cutoff m)) atTop (𝓝 0) ∧
+      ∀ (m : ℕ) (q : State m), ¬ Within (cutoff m) q →
+        ∀ other : List (Move m), Solves other q →
+          (61 / 2 + ε) * side m ^ 2 / lg (side m) ≤ ratio * other.length := by
   have hpos : 0 < ratio := (div_pos (by norm_num) countingConstant_pos).trans hRatio
   let gap := ratio * cubeCountingConstant - 61 / 2
   have hgap : 0 < gap := sub_pos.mpr ((div_lt_iff₀ countingConstant_pos).mp hRatio)
@@ -54,20 +55,32 @@ theorem solveEven_approximation_of_ratio (ratio : ℝ)
     Real.logb_pos (by norm_num) (by unfold side; linarith [Nat.cast_nonneg (α := ℝ) m])
   have hfloor (m : ℕ) : (cutoff m : ℝ) ≤ (cubeCountingConstant - ε) * side m ^ 2 / lg (side m) :=
     Nat.floor_le (div_nonneg (mul_nonneg hc (sq_nonneg _)) (hside m).le)
-  refine ⟨cutoff, lower_bound_almost_all ε hε cutoff (Eventually.of_forall hfloor), ?_⟩
-  filter_upwards [solveEven_upper ε hε] with m hupper
-  intro scramble hq other hother
+  refine ⟨ε, hε, cutoff, lower_bound_almost_all ε hε cutoff (Eventually.of_forall hfloor), ?_⟩
+  intro m q hq other hother
   have hout : (cubeCountingConstant - ε) * side m ^ 2 / lg (side m) < (other.length : ℝ) := by
     by_contra! hle
     apply hq
     exact ⟨undo inverse other, by rw [undo_length]; exact Nat.le_floor hle, scramble_of_solution hother⟩
   calc
-    _ ≤ (61 / 2 + ε) * side m ^ 2 / lg (side m) := hupper scramble
     _ ≤ (ratio * (cubeCountingConstant - ε)) * side m ^ 2 / lg (side m) :=
       div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_right hcompare (sq_nonneg _)) (hside m).le
     _ ≤ _ := by
       rw [mul_assoc, mul_div_assoc]
       exact mul_le_mul_of_nonneg_left hout.le hpos.le
+
+/-- Each factor strictly above the limiting ratio bounds the executable solver
+outside an exceptional set of vanishing relative size. -/
+theorem solveEven_approximation_of_ratio (ratio : ℝ)
+    (hRatio : (61 / 2 : ℝ) / cubeCountingConstant < ratio) :
+    ∃ cutoff : ℕ → ℕ, Tendsto (fun m => shortFraction m (cutoff m)) atTop (𝓝 0) ∧
+      ∀ᶠ m : ℕ in atTop, ∀ scramble : List (Move m), ¬ Within (cutoff m) (execute scramble solved) →
+        ∀ other : List (Move m), Solves other (execute scramble solved) →
+          ((solveEven scramble).length : ℝ) ≤ ratio * other.length := by
+  obtain ⟨ε, hε, cutoff, hcut, hbudget⟩ := approximation_budget_of_ratio ratio hRatio
+  refine ⟨cutoff, hcut, ?_⟩
+  filter_upwards [solveEven_upper ε hε] with m hm
+  intro scramble hq other hother
+  exact (hm scramble).trans (hbudget m _ hq other hother)
 
 /-- Each factor strictly above the limiting ratio works outside an exceptional
 set of vanishing relative size. -/

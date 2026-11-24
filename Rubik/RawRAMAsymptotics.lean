@@ -2,6 +2,8 @@ module
 
 public import Rubik.RawRAMInput
 public import Rubik.RawRAMBounds
+public import Rubik.RawRAMOutput
+public import Rubik.Approximation
 import Mathlib.Tactic
 
 /-! The raw-color RAM program attains the paper's move coefficient with
@@ -60,5 +62,31 @@ theorem solve_eventually {n bound : ℕ} (e : Sticker 1 ≃ Fin n) (hb : excepti
     convert h using 1
   rw [List.length_append, Nat.cast_add]
   exact (add_le_add hpre' hrest).trans_eq (by ring)
+
+open scoped Topology
+
+/-- The same native program realizes the approximation guarantee on
+uniformly sampled reachable colorings of sufficiently large even cubes. -/
+theorem approximation_eventually {n bound : ℕ} (e : Sticker 1 ≃ Fin n)
+    (hb : exceptionalConstant ≤ bound) (ratio : ℝ)
+    (hRatio : (61 / 2 : ℝ) / cubeCountingConstant < ratio) :
+    ∃ cutoff : ℕ → ℕ, Tendsto (fun m => shortFraction m (cutoff m)) atTop (𝓝 0) ∧
+      ∀ᶠ m : ℕ in atTop, ∀ q : ReachableState m, ¬ Within (cutoff m) q.val →
+        let w := stripWidth ((m : ℝ) + 1)
+        ∃ y word,
+          ExecWithin (wordWidth m w n bound) code (prepare w bound e q.val) y
+            ((29 * (PreprocessTable.prefixes bound).length + 277345) * m ^ 2) ∧
+          readOutput m w n bound y = some word ∧ Solves word q.val ∧
+          ∀ other : List (Move m), Solves other q.val →
+            (word.length : ℝ) ≤ ratio * other.length := by
+  obtain ⟨ε, hε, cutoff, hcut, hbudget⟩ := approximation_budget_of_ratio ratio hRatio
+  refine ⟨cutoff, hcut, ?_⟩
+  filter_upwards [solve_eventually e hb ε hε] with m hm
+  intro q hq
+  obtain ⟨scramble, heq⟩ := q.property
+  obtain ⟨y, hy, _, _, hsolve, hmov, hwords, hlen⟩ := hm scramble
+  refine ⟨y, _, heq ▸ hy, readOutput_eq hwords hlen, heq ▸ hsolve, ?_⟩
+  intro other hother
+  exact hmov.trans (hbudget m q.val hq other hother)
 
 end Rubik.Cube.RawSolverRAM
