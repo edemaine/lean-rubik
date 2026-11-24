@@ -148,6 +148,7 @@ public import Rubik.WingAlgorithms
 public import Rubik.WingBudget
 public import Rubik.WingWhole
 public import Rubik.CornerSolve
+public import Rubik.CornerDiameter
 public import Rubik.StripRAM
 public import Rubik.StripMaskRAM
 public import Rubik.StripRecordsRAM
