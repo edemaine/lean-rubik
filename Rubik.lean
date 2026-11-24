@@ -10,6 +10,8 @@ public import Rubik.OddHTMCoset
 public import Rubik.OddHTMSearch
 public import Rubik.OddHTMSymmetry
 public import Rubik.OddHTMPruning
+public import Rubik.OddHTMStabilizer
+public import Rubik.OddHTMChainData
 public import Rubik.OddWholeCube
 public import Rubik.FlatAsymptotics
 public import Rubik.FlatCounting
