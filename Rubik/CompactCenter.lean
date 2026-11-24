@@ -39,12 +39,11 @@ private theorem stageWords_eq :
   rw [List.map_map]
   change (stageWords.zip (DiscreteNetwork.logicalSwaps.map (liftSwaps DiscreteNetwork.wireOrder))).map Prod.fst = _
   apply List.map_fst_zip
-  simp [stageWords, DiscreteNetwork.logicalSwaps, DiscreteNetwork.tailSwaps, DiscreteNetwork.firstSwaps,
-    DiscreteNetwork.leftSwaps, DiscreteNetwork.restSwaps, DiscreteNetwork.middleSwaps,
-    DiscreteNetwork.rightSwaps, DiscreteNetwork.wireSwaps, Nat.add_left_comm]
+  decide +kernel
 
+set_option maxRecDepth 8192 in
 theorem factors : stageWords.all validFactor = true := by
-  decide +native
+  decide +kernel
 
 theorem factor_spec (t : StageTemplate) (ht : t ∈ DiscreteNetwork.templates) :
     (∀ v ∈ outerSetup t.word, v.2.1.1 = 0) ∧
@@ -88,13 +87,23 @@ theorem widths_sum (m : ℕ) (w : List (Move 2)) : (widths m w).sum = m := by
 
 def stageCost (m : ℕ) (w : List (Move 2)) : ℕ :=
   2 * (outerSetup w).length +
-    if hm : 0 < m then balancedCharge (charge m w) m (chooseStrips m w hm) else 0
+    ((candidateStripCounts m).map (balancedCharge (charge m w) m)).min?.getD 0
 
 theorem stageCost_eq (m : ℕ) (w : List (Move 2)) :
     stageCost m w = 2 * (outerSetup w).length + ((widths m w).map (charge m w)).sum := by
   by_cases hm : 0 < m
-  · simp [stageCost, widths, hm, balancedCharge_eq]
-  · simp [stageCost, widths, hm]
+  · let f := balancedCharge (charge m w) m
+    have hmin : ((candidateStripCounts m).map f).min? = some (f (chooseStrips m w hm)) := by
+      refine List.min?_eq_some_iff.mpr ⟨List.mem_map.mpr ⟨_, List.minOn_mem, rfl⟩, ?_⟩
+      intro x hx
+      obtain ⟨k, hk, rfl⟩ := List.mem_map.mp hx
+      exact List.apply_minOn_le_of_mem hk
+    change 2 * (outerSetup w).length + ((candidateStripCounts m).map f).min?.getD 0 = _
+    rw [hmin, widths, dite_eq_left hm, ← balancedCharge_eq]
+    rfl
+  · have hzero : m = 0 := by omega
+    subst m
+    simp [stageCost, widths, candidateStripCounts]
 
 def centerCost (m : ℕ) : ℕ :=
   (stageWords.map (stageCost m)).sum

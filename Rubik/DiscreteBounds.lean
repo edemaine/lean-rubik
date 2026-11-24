@@ -78,7 +78,7 @@ private def FiniteBoundRow.check (r : FiniteBoundRow) : Bool :=
     (r.total == r.centers + r.wings + 20)
 
 private theorem discreteBounds_check : discreteBounds.all FiniteBoundRow.check = true := by
-  decide +native
+  decide +kernel
 
 theorem discreteBounds_columns (r : FiniteBoundRow) (hr : r ∈ discreteBounds) :
     r.wings = r.interior + wingCycleBudget r.interior ∧ r.total = r.centers + r.wings + 20 := by
@@ -89,7 +89,7 @@ theorem discreteBounds_columns (r : FiniteBoundRow) (hr : r ∈ discreteBounds) 
 private theorem small_center_bounds :
     discreteBounds.all (fun r => if r.side ≤ 20 then
       decide (0 < r.interior ∧ 144 * r.interior ^ 2 ≤ r.centers) else true) = true := by
-  decide +native
+  decide +kernel
 
 /-- Table C.1's whole-cube upper bound through side length 20. The physical
 center proof uses single-orbit turns, which fit in this budget. -/
@@ -104,10 +104,12 @@ theorem discreteBounds_small (r : FiniteBoundRow) (hr : r ∈ discreteBounds) (h
   exact ⟨word, hsol, hlen.trans (by omega)⟩
 
 
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 0 in
 private theorem larger_center_budgets :
     discreteBounds.all (fun r => if 20 < r.side then
       decide (0 < r.interior ∧ CompactCenter.centerCost r.interior = r.centers) else true) = true := by
-  decide +native
+  decide +kernel
 
 /-- The discrete center calculation for the larger rows agrees with the
 supplementary planner's center column. -/
