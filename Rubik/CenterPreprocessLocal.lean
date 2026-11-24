@@ -110,4 +110,69 @@ theorem centerCorrection_skip {m : ℕ} {d e : Fin (m + 1)}
   rw [hj]
   exact h indices j
 
+
+private theorem relevantPart_zero {m : ℕ} (d : Fin (m + 1)) (w : List (Move m)) :
+    eval (projectMove 0) (relevantPart d w) = eval (projectMove 0) w := by
+  induction w with
+  | nil => rfl
+  | cons t w ih =>
+    by_cases h : t.2.1.1 = 0 ∨ t.2.1.1 = d
+    · simpa [relevantPart, h, eval_cons] using congrArg (fun p => p * projectMove 0 t) ih
+    · have hn : t.2.1.1 ≠ 0 := fun he => h (Or.inl he)
+      have hd : t.2.1.1 ≠ d := fun he => h (Or.inr he)
+      simp [relevantPart, eval_cons, projectMove, hn, hd] at ih ⊢
+      exact ih
+
+private theorem eval_product {M G H : Type*} [Monoid G] [Monoid H]
+    (f : M → G) (g : M → H) (w : List M) :
+    eval (fun t => (f t, g t)) w = (eval f w, eval g w) := by
+  induction w with
+  | nil => rfl
+  | cons t w ih => simp only [eval_cons, ih]; rfl
+
+/-- The bounded correction from exceptional preprocessing uses one
+interior depth and has trivial outer-only action. -/
+theorem localCorrectionWord_scope {m : ℕ} (d : Fin (m + 1)) (w : List (Move m)) :
+    let u := localCorrectionWord d w
+    u.length ≤ exceptionalConstant ∧
+      (∀ t ∈ u, t.2.1.1 = 0 ∨ t.2.1.1 = d) ∧ eval (projectMove 0) u = 1 := by
+  let initial := undo inverse (relevantPart 0 w) ++ relevantPart d w
+  obtain ⟨hp, hlen, hmem⟩ := shortenWord_spec (fun t => (projectMove 0 t, projectMove d t)) initial
+  change (shortenWord _ initial).length ≤ _ ∧ _ ∧ _
+  refine ⟨?_, ?_, ?_⟩
+  · change (shortenWord _ initial).length < Fintype.card (LocalPermutation × LocalPermutation) at hlen
+    rw [Fintype.card_prod] at hlen
+    rw [exceptionalConstant, pow_two]
+    exact hlen.le
+  · intro t ht
+    rcases List.mem_append.mp (hmem t ht) with h | h
+    · simp only [undo, List.mem_map, List.mem_reverse] at h
+      obtain ⟨v, hv, rfl⟩ := h
+      have hv0 : v.2.1.1 = 0 := by simpa using (List.mem_filter.mp hv).2
+      left
+      rcases v with ⟨a,c,θ⟩
+      cases θ <;> exact hv0
+    · exact of_decide_eq_true (List.mem_filter.mp h).2
+  · rw [eval_product, eval_product] at hp
+    have h := congrArg Prod.fst hp
+    change eval (projectMove 0) (localCorrectionWord d w) = eval (projectMove 0) initial at h
+    rw [h, show initial = undo inverse (relevantPart 0 w) ++ relevantPart d w from rfl,
+      eval_append, eval_undo _ _ (projectMove_inverse 0), relevantPart_zero, relevantPart_zero,
+      mul_inv_cancel]
+
+/-- Evaluate one center orbit after the exceptional preprocessor using its
+common outer prefix and the local packets at its row and column depths. -/
+theorem exceptionalPrep_center {m : ℕ} (scramble : List (Move m)) (i j : Fin m) (k : Fin 24) :
+    let undoWord := undo inverse scramble
+    let pre := shortenWord (projectMove 0) (relevantPart 0 undoWord)
+    let localWords := fun a : Fin m => localCorrectionWord a.succ undoWord
+    eval permutation (exceptionalPrep scramble) (speffz i.succ j.succ k) =
+      eval permutation (pre ++
+        ((List.finRange m).filter fun a => a.succ == i.succ || a.succ == j.succ).flatMap localWords)
+        (speffz i.succ j.succ k) := by
+  intro u pre localWords
+  exact centerCorrection_skip (Fin.succ_ne_zero i) (Fin.succ_ne_zero j) localWords
+    (fun a => (localCorrectionWord_scope a.succ u).2.1)
+    (fun a => (localCorrectionWord_scope a.succ u).2.2) pre (List.finRange m) k
+
 end Rubik.Cube
