@@ -62,7 +62,7 @@ def denseMemory {m : ℕ} (w : ℕ) (q : State m) (a : ℕ) : ℕ :=
   if a < headerBase m then
     (CenterPlanRAM.orbitColors q (a / 24) ⟨a % 24, Nat.mod_lt _ (by decide)⟩).val
   else if a < p.masks then (headers p 0 (headerBase m) 61)[a - headerBase m]?.getD 0
-  else if p.table ≤ a then orbitRoutingTable (a - p.table)
+  else if p.table ≤ a ∧ a < outputBase m w then orbitRoutingTable (a - p.table)
   else 0
 
 /-- Start the fixed program with the prepared cube colors and the dimensions'
@@ -98,15 +98,18 @@ private theorem prepared_headers {m : ℕ} (w : ℕ) (q : State m) :
   simp only [Nat.add_sub_cancel_left, List.getElem?_eq_getElem i.isLt, Option.getD_some]
   rfl
 
-private theorem prepared_table {m : ℕ} (w : ℕ) (q : State m) (k : ℕ) :
+private theorem prepared_table {m : ℕ} (w : ℕ) (q : State m) (k : ℕ) (hk : k < 6 ^ 24) :
     (prepare w q).mem ((denseLayout m w).table + k) = orbitRoutingTable k := by
   have hm : headerBase m ≤ (denseLayout m w).masks := by simp [denseLayout]
   have ht : (denseLayout m w).masks ≤ (denseLayout m w).table := by
     change (denseLayout m w).masks ≤ (denseLayout m w).masks + w * m + 2 * m
     omega
   change denseMemory w q ((denseLayout m w).table + k) = _
+  have hbound : (denseLayout m w).table ≤ (denseLayout m w).table + k ∧
+      (denseLayout m w).table + k < outputBase m w :=
+    ⟨Nat.le_add_right _ _, Nat.add_lt_add_left hk _⟩
   rw [denseMemory, ite_eq_right (by omega), ite_eq_right (by omega),
-    ite_eq_left (by omega), Nat.add_sub_cancel_left]
+    ite_eq_left hbound, Nat.add_sub_cancel_left]
 
 /-- The fixed program needs only the prepared sticker state and the strip width.
 Its output is the verified physical solution in the encoded move format. -/
@@ -133,7 +136,7 @@ theorem exec_prepared {m w : ℕ} (hw : 0 < w) (hwm : w ≤ m)
     omega
   obtain ⟨y, he, hsolve, hs, _, ha, _⟩ := exec (denseLayout_valid m w hw hwm) hlog₁ hlog₂ scramble
     x h₁ (by rw [hc]; exact prepared_headers w _) hhead (prepared_colors w _)
-    (fun k _ => prepared_table w _ k) (by rw [ho]; exact Nat.le_refl _) hfit hprep
+    (fun k hk => prepared_table w _ k hk) (by rw [ho]; exact Nat.le_refl _) hfit hprep
   exact ⟨y, he, hsolve, ho ▸ hs, ha⟩
 
 
