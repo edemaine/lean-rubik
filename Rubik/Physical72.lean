@@ -98,17 +98,116 @@ def words12to4Right : List String :=
    "B' 2U R' 3D' R 2U' R' 3D R B"]
 
 def physical72Templates : List StageTemplate :=
-  stageTemplates id #[0, 1, 2, 3, 4, 5] words24to12 split24to12 ++
-  stageTemplates (Fin.castAdd 12) #[0, 1, 2, 3, 4, 5] words12to4Left split12to4 ++
-  stageTemplates (Fin.natAdd 12) #[0, 1, 2, 3, 4, 5] words12to4Right split12to4
+  let packed24to12 := [
+    unpackReferenceWord 8 0x328744c28744,
+    unpackReferenceWord 10 0x48ea6b172a47152,
+    unpackReferenceWord 9 0x1701ca5701393,
+    unpackReferenceWord 9 0x3743ca7743395,
+    unpackReferenceWord 12 0x997368a84c681845c2,
+    unpackReferenceWord 9 0x42c4868bc4856,
+    unpackReferenceWord 9 0x15827b838272a7,
+    unpackReferenceWord 9 0x146c27e66c27c2,
+    unpackReferenceWord 9 0x17369245c69b69,
+    unpackReferenceWord 9 0x2a82466182d54,
+    unpackReferenceWord 8 0x3490801092c,
+    unpackReferenceWord 9 0x15467183d67aa7,
+    unpackReferenceWord 9 0x14ce66423e6666,
+    unpackReferenceWord 9 0x25d65601465613,
+    unpackReferenceWord 8 0x9ad08d9890b1,
+    unpackReferenceWord 9 0x3a83d67183455,
+    unpackReferenceWord 9 0x168e81848e8aa8,
+    unpackReferenceWord 10 0x563a06123a2a115,
+    unpackReferenceWord 8 0xce82c43e8bc4,
+    unpackReferenceWord 9 0x298691c5869ad7,
+    unpackReferenceWord 9 0x25325741c25753,
+    unpackReferenceWord 10 0x9e4200d24b00403,
+    unpackReferenceWord 10 0x5e094a06096e057,
+    unpackReferenceWord 9 0x26466602d66614,
+    unpackReferenceWord 8 0x701c25701325,
+    unpackReferenceWord 10 0xa00c64240364b44,
+    unpackReferenceWord 9 0x2ac27a61c2794,
+    unpackReferenceWord 9 0x16d68604468628,
+    unpackReferenceWord 10 0xf098b08c9af0a7,
+    unpackReferenceWord 8 0xca97053a9705,
+    unpackReferenceWord 9 0x16018e56018d3,
+    unpackReferenceWord 9 0x128a42008a4b24
+  ]
+  let packedLeft12to4 := [
+    unpackReferenceWord 9 0x26c66242366b54,
+    unpackReferenceWord 8 0x8f9ab0b3987,
+    unpackReferenceWord 8 0x280ca4b803a4,
+    unpackReferenceWord 9 0x1201d25b01413,
+    unpackReferenceWord 10 0x95092c034908001,
+    unpackReferenceWord 10 0x8b07096f04c966,
+    unpackReferenceWord 10 0x90e96e07294a040,
+    unpackReferenceWord 8 0x7494805096c,
+    unpackReferenceWord 8 0x364b40c64240,
+    unpackReferenceWord 10 0x981465a81d65182,
+    unpackReferenceWord 10 0x4c9af0b098b0a5,
+    unpackReferenceWord 10 0x9a52c1c25bc1302,
+    unpackReferenceWord 8 0xc66242366b42,
+    unpackReferenceWord 10 0x9b390700f92b002,
+    unpackReferenceWord 10 0x81465a81d651a6,
+    unpackReferenceWord 9 0x143e6ac2ce61e6,
+    unpackReferenceWord 9 0x12ce41c03e4ae4,
+    unpackReferenceWord 10 0x90e96e07294a040,
+    unpackReferenceWord 9 0x13201d25b01401,
+    unpackReferenceWord 9 0x24424b00d24212
+  ]
+  let packedRight12to4 := [
+    unpackReferenceWord 9 0x17ca92853a9ba9,
+    unpackReferenceWord 8 0x429b05d29205,
+    unpackReferenceWord 10 0xa2a0d19c60f59c4,
+    unpackReferenceWord 8 0xbc43282c4c28,
+    unpackReferenceWord 9 0x15467a83d671a7,
+    unpackReferenceWord 9 0x4ac43e81c4cd6,
+    unpackReferenceWord 10 0xc4328bc4c282e7,
+    unpackReferenceWord 8 0x328bc4c282c4,
+    unpackReferenceWord 10 0xa4e9ee0f29ca0c5,
+    unpackReferenceWord 8 0x3e8ac4ce81c4,
+    unpackReferenceWord 8 0x14da6d171a49,
+    unpackReferenceWord 9 0x16244c68b44344,
+    unpackReferenceWord 9 0x29ca92853a9b97,
+    unpackReferenceWord 9 0x153a7b83ca72a7,
+    unpackReferenceWord 9 0x16c68244368b68,
+    unpackReferenceWord 8 0x150a6c174a48,
+    unpackReferenceWord 10 0x14e9ee0f29ca0e9,
+    unpackReferenceWord 10 0xc4328bc4c282e7,
+    unpackReferenceWord 9 0x4bc43282c4c16,
+    unpackReferenceWord 10 0x103467a83d671a8
+  ]
+  stageTemplatesOfWords id #[0, 1, 2, 3, 4, 5] packed24to12 split24to12 ++
+  stageTemplatesOfWords (Fin.castAdd 12) #[0, 1, 2, 3, 4, 5] packedLeft12to4 split12to4 ++
+  stageTemplatesOfWords (Fin.natAdd 12) #[0, 1, 2, 3, 4, 5] packedRight12to4 split12to4
 
 theorem physical72_length : physical72Templates.length = 72 := by decide
+
+theorem physicalChecks_from_indices {templates : List StageTemplate}
+    (h : ∀ i : Fin templates.length, let t := templates[i]
+       t.check = true ∧ checkQuiet t.word = true ∧ t.word.length ≤ 40) :
+    templates.all StageTemplate.check = true ∧
+      templates.all (fun t => checkQuiet t.word) = true ∧
+      templates.all (fun t => t.word.length ≤ 40) = true := by
+  have ht (t : StageTemplate) (ht : t ∈ templates) :
+      t.check = true ∧ checkQuiet t.word = true ∧ t.word.length ≤ 40 := by
+    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp ht
+    exact h ⟨i, hi⟩
+  exact ⟨List.all_eq_true.mpr (fun t hm => (ht t hm).1),
+    List.all_eq_true.mpr (fun t hm => (ht t hm).2.1),
+    List.all_eq_true.mpr (fun t hm => decide_eq_true (ht t hm).2.2)⟩
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 0 in
+private theorem physical72_index_checks (i : Fin physical72Templates.length) :
+    let t := physical72Templates[i]
+    t.check = true ∧ checkQuiet t.word = true ∧ t.word.length ≤ 40 := by
+  fin_cases i <;> decide +kernel
 
 theorem physical72_checks :
     physical72Templates.all StageTemplate.check = true ∧
     physical72Templates.all (fun t => checkQuiet t.word) = true ∧
-    physical72Templates.all (fun t => t.word.length ≤ 40) = true := by
-  decide +native
+    physical72Templates.all (fun t => t.word.length ≤ 40) = true :=
+  physicalChecks_from_indices physical72_index_checks
 
 /-- Each uncorrected stage uses two slice turns at each interior depth. -/
 theorem physical72_depthCharges (stage : StageTemplate) (hs : stage ∈ physical72Templates) :
@@ -117,7 +216,7 @@ theorem physical72_depthCharges (stage : StageTemplate) (hs : stage ∈ physical
   have hc : physical72Templates.all (fun t =>
       (t.word.countP (fun u => u.2.1.1 == 1) = 2) ∧
       (t.word.countP (fun u => u.2.1.1 == 2) = 2)) = true := by
-    decide +native
+    decide +kernel
   exact of_decide_eq_true (List.all_eq_true.mp hc stage hs)
 
 private theorem physical72_swaps : physical72Templates.map StageTemplate.swaps =
