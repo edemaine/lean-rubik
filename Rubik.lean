@@ -33,6 +33,8 @@ public import Rubik.StripRecordsRAM
 public import Rubik.StripEmission
 public import Rubik.ColumnTurnsRAM
 public import Rubik.Solver61
+public import Rubik.SortedCenterPlan
+public import Rubik.SolveEven
 public import Rubik.OrbitRAM
 public import Rubik.OrbitInputRAM
 public import Rubik.OrbitStripRAM

@@ -1,6 +1,6 @@
 module
 
-public import Rubik.Solver61
+public import Rubik.SortedCenterPlan
 import Mathlib.Tactic
 
 /-! An executable solver from a scramble word, with the 30.5 move bound. -/
@@ -49,7 +49,7 @@ def solveEven {m : ℕ} (scramble : List (Move m)) : List (Move m) :=
   if m = 0 then undo inverse scramble
   else
     let pre := exceptionalPrep scramble
-    pre ++ permnet61Plan (solverWidth m) (execute (scramble ++ pre) solved)
+    pre ++ permnet61SortedPlan (solverWidth m) (execute (scramble ++ pre) solved)
 
 theorem solveEven_correct {m : ℕ} (scramble : List (Move m)) :
     Solves (solveEven scramble) (execute scramble solved) := by
@@ -64,11 +64,11 @@ theorem solveEven_correct {m : ℕ} (scramble : List (Move m)) :
   · rw [solveEven, ite_eq_right hm]
     let pre := exceptionalPrep scramble
     let q := execute (scramble ++ pre) solved
-    let main := permnet61Plan (solverWidth m) q
+    let main := permnet61SortedPlan (solverWidth m) q
     change execute (pre ++ main) (execute scramble solved) = solved
     rw [hcat, ← hcat scramble pre]
     funext p
-    have h := permnet61Plan_correct (w := solverWidth m) (scramble ++ pre) p
+    have h := permnet61SortedPlan_correct (solverWidth_pos m) (scramble ++ pre) p
     rcases sticker_covered (Nat.pos_of_ne_zero hm) p with hdepth | horbit
     · rw [h.1 hdepth, hcat]
       obtain ⟨i, hi⟩ := hdepth
@@ -109,9 +109,9 @@ theorem solveEven_upper (ε : ℝ) (hε : 0 < ε) :
     omega
   let pre := exceptionalPrep scramble
   let q := execute (scramble ++ pre) solved
-  let main := permnet61Plan (solverWidth m) q
+  let main := permnet61SortedPlan (solverWidth m) q
   have hb : main.length ≤ 61 * widthBudget (m + 1) w :=
-    (permnet61Plan_length (solverWidth_pos m) q).trans
+    (permnet61SortedPlan_length q).trans
       (Nat.mul_le_mul_left 61 (solverWidth_budget m w hw hcap))
   have hmain : (main.length : ℝ) ≤ (61 / 2 + ε / 2) *
       (2 * ((m : ℝ) + 1)) ^ 2 / lg (2 * ((m : ℝ) + 1)) := by
