@@ -30,33 +30,49 @@ def search (estimate : PhaseKey → ℕ) :
         search estimate n (some t) (action t * p)
     else []
 
+/-- Every emitted hit is genuine for any pruning function. Admissibility is
+needed only to show that no hits are skipped. -/
+theorem search_sound (estimate : PhaseKey → ℕ) (n : ℕ) (previous : Option Turn)
+    (p h : PositionPerm) (hm : h ∈ search estimate n previous p) :
+    h ∈ phaseStabilizer ∧ ∃ w ∈ continuations n previous, eval action w * p = h := by
+  induction n generalizing previous p with
+  | zero =>
+    by_cases hp : phaseOne p = phaseOne 1
+    · simp only [search, hp, ite_true, List.mem_singleton] at hm
+      subst h
+      exact ⟨phaseOne_solved_iff.mp hp, [], by simp [continuations], by simp⟩
+    · simp [search, hp] at hm
+  | succ n ih =>
+    by_cases hp : estimate (phaseOne p) ≤ n + 1
+    · simp only [search, hp, ite_true, List.mem_flatMap] at hm
+      obtain ⟨t, ht, hr⟩ := hm
+      obtain ⟨hh, v, hv, he⟩ := ih (some t) (action t * p) hr
+      refine ⟨hh, t :: v, ?_, by simpa only [eval_cons, mul_assoc] using he⟩
+      simp only [continuations, List.mem_flatMap, List.mem_map]
+      exact ⟨t, ht, v, hv, rfl⟩
+    · simp [search, hp] at hm
+
 theorem mem_search {estimate : PhaseKey → ℕ} (hadm : Admissible estimate)
     (n : ℕ) (previous : Option Turn) (p h : PositionPerm) :
     h ∈ search estimate n previous p ↔
       h ∈ phaseStabilizer ∧ ∃ w ∈ continuations n previous, eval action w * p = h := by
+  refine ⟨search_sound estimate n previous p h, ?_⟩
   induction n generalizing previous p with
   | zero =>
-    simp only [search, continuations, List.mem_singleton]
-    by_cases hp : phaseOne p = phaseOne 1
-    · simp only [hp, ite_true, List.mem_singleton, exists_eq_left, eval_nil, one_mul]
-      exact ⟨fun hs => ⟨hs ▸ phaseOne_solved_iff.mp hp, hs.symm⟩, fun hh => hh.2.symm⟩
-    · simp only [hp, ite_false, List.not_mem_nil, false_iff, exists_eq_left, eval_nil, one_mul]
-      rintro ⟨hh, rfl⟩
-      exact hp (phaseOne_solved_iff.mpr hh)
+    simp only [continuations, List.mem_singleton, exists_eq_left, eval_nil, one_mul]
+    rintro ⟨hh, rfl⟩
+    simp [search, phaseOne_solved_iff.mpr hh]
   | succ n ih =>
-    by_cases hp : estimate (phaseOne p) ≤ n + 1
-    · simp only [search, hp, ite_true, continuations, List.mem_flatMap, List.mem_map]
-      constructor
-      · rintro ⟨t, ht, hr⟩
-        obtain ⟨hh, v, hv, he⟩ := (ih (some t) (action t * p)).mp hr
-        exact ⟨hh, t :: v, ⟨t, ht, v, hv, rfl⟩, by simpa only [eval_cons, mul_assoc] using he⟩
-      · rintro ⟨hh, _, ⟨t, ht, v, hv, rfl⟩, he⟩
-        exact ⟨t, ht, (ih (some t) (action t * p)).mpr
-          ⟨hh, v, hv, by simpa only [eval_cons, mul_assoc] using he⟩⟩
-    · simp only [search, hp, ite_false, List.not_mem_nil, false_iff]
-      rintro ⟨hh, w, hw, rfl⟩
-      have hlen := ((mem_continuations _ _ _).mp hw).1
-      exact hp (hlen ▸ hadm p w hh)
+    rintro ⟨hh, w, hw, he⟩
+    have hn := ((mem_continuations _ _ _).mp hw).1
+    have hp : estimate (phaseOne p) ≤ n + 1 := by
+      rw [← hn]
+      exact hadm p w (he.symm ▸ hh)
+    simp only [search, hp, ite_true, List.mem_flatMap]
+    simp only [continuations, List.mem_flatMap, List.mem_map] at hw
+    obtain ⟨t, ht, v, hv, rfl⟩ := hw
+    exact ⟨t, ht, ih (some t) (action t * p)
+      ⟨hh, v, hv, by simpa only [eval_cons, mul_assoc] using he⟩⟩
 
 /-- Merge a search through depth `k` with already marked positions by applying
 all allowed phase-two moves to the old marks. -/

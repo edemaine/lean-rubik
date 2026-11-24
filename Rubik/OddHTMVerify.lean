@@ -54,14 +54,14 @@ def seed (chain : StabilizerChain) (estimate : PhaseKey → ℕ) (p : PositionPe
   | n + 1 => foldSearch estimate (insertHit chain) (n + 1) none p (seed chain estimate p n)
 
 theorem seed_sound (chain : StabilizerChain) {estimate : PhaseKey → ℕ}
-    (hadm : Admissible estimate) (p : PositionPerm) (n : ℕ) :
+    (p : PositionPerm) (n : ℕ) :
     Sound chain p n (seed chain estimate p n) := by
   have hfold (n : ℕ) (bytes : ByteArray) (hb : Sound chain p n bytes) :
       Sound chain p n (foldSearch estimate (insertHit chain) n none p bytes) := by
     rw [foldSearch_eq]
     apply sound_markHits hb
     intro g hg
-    have he := (mem_search hadm n none p g).mp hg
+    have he := search_sound estimate n none p g hg
     obtain ⟨hf, w, hw, hact⟩ := he
     exact cosetHit_iff.mpr ⟨hf, w, ((mem_continuations _ _ _).mp hw).1.le, hact⟩
   induction n with
@@ -167,7 +167,7 @@ def checkCoset (estimate : PhaseKey → ℕ) (k : ℕ) (job : CosetJob) : Bool :
 
 /-- A verified job provides a bounded solution for every reachable position
 with the same phase-one key as its representative. -/
-theorem checkCoset_sound {estimate : PhaseKey → ℕ} (hadm : Admissible estimate)
+theorem checkCoset_sound {estimate : PhaseKey → ℕ}
     {k : ℕ} {job : CosetJob} (hj : checkCoset estimate k job = true)
     {g : PositionPerm} (hg : g ∈ cubeGroup) (hc : phaseOne g = phaseOne job.position) :
     SolvedBy k g := by
@@ -180,7 +180,7 @@ theorem checkCoset_sound {estimate : PhaseKey → ℕ} (hadm : Admissible estima
     have hm : a ∈ phaseTwoGroup := (phaseOne_eq_iff_phaseTwo hp hg).mp hc.symm
     have hsep := phaseTwoChain_verified
     simp only [verifies, Bool.and_eq_true] at hsep
-    have hseed := CosetBitmap.seed_sound phaseTwoChain hadm p job.searchDepth
+    have hseed := CosetBitmap.seed_sound phaseTwoChain (estimate := estimate) p job.searchDepth
     have hpass := (CosetBitmap.prepasses_sound hseed job.passes).mono hbound
     have hall := CosetBitmap.sound_markHits hpass _ (CosetBitmap.residualHits_sound p k job.residual)
     have hh := (CosetBitmap.full_coset hsep.1.1.2 hall hj a ((phaseTwoGroup_products a).mp hm)).2
@@ -190,7 +190,7 @@ theorem checkCoset_sound {estimate : PhaseKey → ℕ} (hadm : Admissible estima
   · contradiction
 
 /-- The per-coset checks and a symmetry cover suffice for the paper's bound. -/
-theorem diameter20_of_jobs {estimate : PhaseKey → ℕ} (hadm : Admissible estimate)
+theorem diameter20_of_jobs {estimate : PhaseKey → ℕ}
     (jobs : List CosetJob) (hcheck : jobs.all (checkCoset estimate 20) = true)
     (hcover : ∀ w : List Turn, ∃ s ∈ symmetries, ∃ job ∈ jobs,
       phaseOne (s⁻¹ * eval action w * s) = phaseOne job.position) :
@@ -204,7 +204,7 @@ theorem diameter20_of_jobs {estimate : PhaseKey → ℕ} (hadm : Admissible esti
     rw [inv_inv] at he
     rw [← he]
     exact word_mem_cubeGroup v
-  have hsol := checkCoset_sound hadm (List.all_eq_true.mp hcheck job hj) hg hc
+  have hsol := checkCoset_sound (List.all_eq_true.mp hcheck job hj) hg hc
   have he := solvedBy_conjugate hs hsol
   rwa [show s * (s⁻¹ * eval action w * s) * s⁻¹ = eval action w by group] at he
 
