@@ -52,12 +52,14 @@ public import Rubik.OddHTMTranslationMemo
 public import Rubik.OddHTMPackedCoset
 public import Rubik.OddHTMPackedJob
 public import Rubik.OddHTMPackedWindow
+public import Rubik.OddHTMCornerRowCheck
 public import Rubik.OddHTMCompactWindow
 public import Rubik.OddHTMBatchedWindow
 public import Rubik.OddHTMPointWindow
 public import Rubik.OddHTMPhaseTwo17
 public import Rubik.OddHTMTranslatedCosets
 public import Rubik.OddHTMCompactPhase
+public import Rubik.OddHTMEntryCensus
 public import Rubik.OddHTMTranslationStep
 public import Rubik.OddHTMShallowJobs
 public import Rubik.OddHTMMeetInMiddle
