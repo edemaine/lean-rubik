@@ -2,6 +2,7 @@ module
 
 public import Rubik.WingParity
 public import Rubik.WingCycleRecipes
+public import Rubik.FrameMoves
 public meta import Rubik.WingCycleRecipes
 public import Rubik.CenterCycles
 public import Rubik.ExceptionalBatch
@@ -9,6 +10,7 @@ public import Rubik.StickerCoverage
 public meta import Rubik.CenterCycles
 public meta import Rubik.WingParity
 public meta import Rubik.ExceptionalBatch
+import Rubik.BatchUndo
 import Mathlib.Tactic
 
 /-! The wing algorithms from Table D.2 and their physical batch certificates. -/
@@ -179,15 +181,45 @@ def wingAction (p : Equiv.Perm (Sticker 1)) (i : Fin 24) : Fin 24 :=
   let dest := (p (refWing i)).val.1
   ((List.finRange 24).find? fun j => (refWing j).val.1 == dest).getD i
 
+/-- Each proper orientation as a short sequence of rigid quarter turns. -/
+def wingRotationAxes : Vector (List Axis) 24 := #v[
+  [],
+  [.x, .x],
+  [.y, .y],
+  [.z, .z],
+  [.x, .x, .z],
+  [.z],
+  [.z, .z, .z],
+  [.y, .y, .z],
+  [.y, .y, .y],
+  [.x, .z, .x],
+  [.y],
+  [.x, .x, .y],
+  [.x, .z],
+  [.x, .x, .x, .z],
+  [.x, .z, .z, .z],
+  [.x, .y, .y, .z],
+  [.x, .x, .z, .x],
+  [.z, .x],
+  [.x, .y],
+  [.y, .z],
+  [.x],
+  [.x, .x, .x],
+  [.x, .z, .z],
+  [.x, .y, .y]
+]
+
+def wingRecipeAxes (code : Nat) : List Axis :=
+  wingRotationAxes[Fin.ofNat 24 ((code - 1) / 2)]
+
+def wingRecipeWord (code : Nat) : List (Move 2) :=
+  let base := wingBaseWord (wingRecipeBase code)
+  let word := base.map (rotateMoveWord (wingRecipeAxes code))
+  if (code - 1) % 2 = 0 then word else undo inverse word
+
 def wingCycleWord (t : CenterTriple) : List (Move 2) :=
   let code := wingRecipeCode t.1 t.2.1 t.2.2
-  if code = 0 then []
-  else
-    let index := code - 1
-    let base := wingBaseWord (wingRecipeBase code)
-    let faces := wingRotations[index / 2 % 24]?.getD #[]
-    let word := base.map (reorient faces)
-    if index % 2 = 0 then word else undo inverse word
+  if code = 0 then [] else wingRecipeWord code
 
 def wingCycleWords : Std.HashMap CenterTriple (List (Move 2)) :=
   wingTriples.foldl (fun table t => table.insert t (wingCycleWord t)) ∅
@@ -202,7 +234,9 @@ theorem wingCycleWord_length_eq (t : CenterTriple) :
   dsimp only
   split
   · rfl
-  · split <;> simp only [undo_length, List.length_map, wingBaseWord_length]
+  · unfold wingRecipeWord
+    dsimp only
+    split <;> simp only [undo_length, List.length_map, wingBaseWord_length]
 
 def wingSpot (s : Sticker 1) : Bool :=
   (List.finRange 24).any fun i =>
@@ -221,15 +255,331 @@ def checkWing (t : CenterTriple) (w : List (Move 2)) : Bool :=
     (((moved (batchWord (m := 1) [1] [] w)).filter fun s => wingSpot s = false).card == 0) &&
     checkBatch w 1
 
+private def wingWireIndex : WingPosition → Fin 24
+  | (a, x, y, z) =>
+    Fin.ofNat 24 (8 * axisNumber a + 4 * x.toNat + 2 * y.toNat + z.toNat)
+
+private def rotateWingPosition : Axis → WingPosition → WingPosition
+  | .x, (a, x, y, z) => ((rotateFace .x (a, false)).1, x, !z, y)
+  | .y, (a, x, y, z) => ((rotateFace .y (a, false)).1, z, y, !x)
+  | .z, (a, x, y, z) => ((rotateFace .z (a, false)).1, !y, x, z)
+
+private def rotateWingWire (r : Axis) (i : Fin 24) : Fin 24 :=
+  wingWireIndex (rotateWingPosition r (wingWire i))
+
+private theorem rotateWingWire_four (r : Axis) (i : Fin 24) :
+    rotateWingWire r (rotateWingWire r (rotateWingWire r (rotateWingWire r i))) = i := by
+  fin_cases i <;> cases r <;> rfl
+
+private def wingFrameQuarter (r : Axis) : Equiv.Perm (Fin 24) where
+  toFun := rotateWingWire r
+  invFun i := rotateWingWire r (rotateWingWire r (rotateWingWire r i))
+  left_inv := rotateWingWire_four r
+  right_inv := rotateWingWire_four r
+
+private theorem frameQuarter_wingSticker {m : Nat} (r : Axis) (d : Fin (m+1))
+    (i : Fin 24) (b : Bool) :
+    frameQuarter r (wingSticker d (wingWire i) b) =
+      wingSticker d (wingWire (wingFrameQuarter r i)) b := by
+  fin_cases i <;> cases r <;> cases b <;> rfl
+
+private def wingFrameWord (axes : List Axis) : Equiv.Perm (Fin 24) :=
+  eval wingFrameQuarter axes
+
+private theorem frameWord_wingSticker {m : Nat} (axes : List Axis) (d : Fin (m+1))
+    (i : Fin 24) (b : Bool) :
+    frameWord axes (wingSticker d (wingWire i) b) =
+      wingSticker d (wingWire (wingFrameWord axes i)) b := by
+  induction axes generalizing i with
+  | nil => rfl
+  | cons r axes ih =>
+    simp only [frameWord, wingFrameWord, eval_cons, Equiv.Perm.mul_apply]
+    rw [frameQuarter_wingSticker]
+    exact ih _
+
+private theorem cycle_image {P : Type} [DecidableEq P] (r : Equiv.Perm P) (a b c i : P) :
+    r (cycle a b c i) = cycle (r a) (r b) (r c) (r i) := by
+  simp only [cycle, Equiv.Perm.mul_apply]
+  have h (x y z : P) : r (Equiv.swap x y z) = Equiv.swap (r x) (r y) (r z) := by
+    simp only [Equiv.swap_apply_def, Equiv.apply_eq_iff_eq]
+    split_ifs <;> rfl
+  rw [h, h]
+
+private theorem moved_filter_zero_iff {m : Nat} (w : List (Move m))
+    (filter : Sticker m → Prop) [DecidablePred filter] :
+    ((moved w).filter filter).card = 0 ↔
+      ∀ s, filter s → eval permutation w s = s := by
+  constructor
+  · exact fixes_of_moved_filter_empty w filter
+  · intro h
+    apply Finset.card_eq_zero.mpr
+    apply Finset.eq_empty_iff_forall_notMem.mpr
+    intro s hs
+    obtain ⟨hmove, hp⟩ := Finset.mem_filter.mp hs
+    exact (mem_moved _ _).mp hmove (h _ hp)
+
+private theorem moved_zero_iff {m : Nat} (w : List (Move m)) :
+    (moved w).card = 0 ↔ ∀ s, eval permutation w s = s := by
+  simpa only [Finset.filter_true, forall_true_left] using moved_filter_zero_iff w (fun _ => True)
+
+private theorem wingSpot_true_iff (s : Sticker 1) :
+    wingSpot s = true ↔ ∃ (i : Fin 24) (b : Bool), wingSticker 1 (wingWire i) b = s := by
+  simp only [wingSpot, List.any_eq_true, List.mem_finRange, true_and, Bool.or_eq_true,
+    beq_iff_eq, Subtype.ext_iff]
+  constructor
+  · rintro ⟨i, h | h⟩
+    · exact ⟨i, false, h⟩
+    · exact ⟨i, true, h⟩
+  · rintro ⟨i, b, h⟩
+    cases b
+    · exact ⟨i, Or.inl h⟩
+    · exact ⟨i, Or.inr h⟩
+
+private theorem wingSpot_frameWord (axes : List Axis) (s : Sticker 1) :
+    wingSpot (frameWord axes s) = wingSpot s := by
+  apply Bool.eq_iff_iff.mpr
+  simp only [wingSpot_true_iff]
+  constructor
+  · rintro ⟨i, b, h⟩
+    refine ⟨(wingFrameWord axes).symm i, b, (frameWord axes).injective ?_⟩
+    rwa [frameWord_wingSticker, Equiv.apply_symm_apply]
+  · rintro ⟨i, b, rfl⟩
+    exact ⟨wingFrameWord axes i, b, (frameWord_wingSticker axes 1 i b).symm⟩
+
+private theorem rotateMoveWord_depth {m : Nat} (axes : List Axis) (v : Move m) :
+    (rotateMoveWord axes v).2.1.1 = v.2.1.1 := by
+  induction axes generalizing v with
+  | nil => rfl
+  | cons r axes ih =>
+    change (rotateMoveWord axes (rotateMove r v)).2.1.1 = _
+    exact ih _
+
+private theorem frameQuarter_speffz_preimage (r : Axis) (i : Fin 24) :
+    ∃ j : Fin 24, frameQuarter r (speffz (m := 2) 1 2 j) = speffz 1 2 i := by
+  cases r <;> fin_cases i <;> decide +kernel
+
+private theorem frameWord_speffz_preimage (axes : List Axis) (i : Fin 24) :
+    ∃ j : Fin 24, frameWord axes (speffz (m := 2) 1 2 j) = speffz 1 2 i := by
+  induction axes generalizing i with
+  | nil => exact ⟨i, rfl⟩
+  | cons r axes ih =>
+    obtain ⟨j, hj⟩ := ih i
+    obtain ⟨k, hk⟩ := frameQuarter_speffz_preimage r j
+    exact ⟨k, by simp only [frameWord, eval_cons, Equiv.Perm.mul_apply, hk]; exact hj⟩
+
+private theorem reorientBatch_apply {m : Nat} (axes : List Axis) (rows cols : List (Fin (m + 1)))
+    (word : List (Move 2)) (s : Sticker m) :
+    eval permutation (batchWord rows cols (word.map (rotateMoveWord axes))) (frameWord axes s) =
+      frameWord axes (eval permutation (batchWord rows cols word) s) :=
+  congrArg (fun p : Equiv.Perm (Sticker m) => p s) (frameWord_batch axes rows cols word).symm
+
+private theorem checkBatch_identity_iff (w : List (Move 2)) :
+    checkBatch w 1 = true ↔
+      ∀ rows ∈ referenceSubsets, ∀ cols ∈ referenceSubsets, ∀ i,
+        eval permutation (batchWord rows cols w) (speffz (m := 2) 1 2 i) = speffz 1 2 i := by
+  simp only [checkBatch, List.all_eq_true, Equiv.Perm.one_apply, ite_self,
+    beq_iff_eq, Subtype.ext_iff, List.mem_finRange, true_implies]
+
+private theorem checkWing_rotate (w : List (Move 2)) (a b c : Fin 24) (axes : List Axis)
+    (h : checkWing (a, b, c) w = true) :
+    checkWing (wingFrameWord axes a, wingFrameWord axes b, wingFrameWord axes c)
+      (w.map (rotateMoveWord axes)) = true := by
+  simp only [checkWing, Bool.and_eq_true_iff, decide_eq_true_eq, beq_iff_eq,
+    List.length_map, List.countP_map, Function.comp_def, rotateMoveWord_depth,
+    moved_zero_iff, moved_filter_zero_iff, checkBatch_identity_iff] at h ⊢
+  obtain ⟨⟨⟨⟨⟨⟨⟨hlen, hrows⟩, houters⟩, hcols⟩, hquiet⟩, haction⟩, hoff⟩, hcent⟩ := h
+  refine ⟨⟨⟨⟨⟨⟨⟨hlen, hrows⟩, houters⟩, hcols⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩
+  · intro s
+    obtain ⟨ref, rfl⟩ := (frameWord axes).surjective s
+    rw [reorientBatch_apply, hquiet]
+  · simp only [List.all_eq_true, List.mem_finRange, true_implies, beq_iff_eq] at haction ⊢
+    intro i label hl
+    let j := (wingFrameWord axes).symm i
+    have h := Subtype.ext (haction j label hl)
+    have hi : wingFrameWord axes j = i := (wingFrameWord axes).apply_symm_apply i
+    rw [← hi, ← frameWord_wingSticker axes 1 j label, reorientBatch_apply, h,
+      frameWord_wingSticker, cycle_image]
+  · intro s hspot
+    obtain ⟨ref, rfl⟩ := (frameWord axes).surjective s
+    rw [wingSpot_frameWord] at hspot
+    rw [reorientBatch_apply, hoff _ hspot]
+  · intro rows hr cols hc i
+    obtain ⟨j, hj⟩ := frameWord_speffz_preimage axes i
+    rw [← hj, reorientBatch_apply, hcent _ hr _ hc]
+
+
+
+private theorem inverse_depth (v : Move 2) : (inverse v).2.1.1 = v.2.1.1 := by
+  obtain ⟨_, _, angle⟩ := v
+  cases angle <;> rfl
+
+private theorem referenceSubsets_nodup (s : List (Fin 3)) (hs : s ∈ referenceSubsets) : s.Nodup := by
+  simp [referenceSubsets] at hs
+  rcases hs with rfl | rfl | rfl | rfl <;> decide
+
+private theorem checkWing_undo (w : List (Move 2)) (a b c : Fin 24)
+    (h : checkWing (a, b, c) w = true) :
+    checkWing (a, c, b) (undo inverse w) = true := by
+  simp only [checkWing, Bool.and_eq_true_iff, decide_eq_true_eq, beq_iff_eq,
+    moved_zero_iff, moved_filter_zero_iff, checkBatch_identity_iff,
+    undo, List.length_map, List.length_reverse, List.countP_map, Function.comp_def,
+    inverse_depth, List.countP_reverse] at h ⊢
+  obtain ⟨⟨⟨⟨⟨⟨⟨hlen, hrows⟩, houters⟩, hcols⟩, hquiet⟩, haction⟩, hoff⟩, hcent⟩ := h
+  refine ⟨⟨⟨⟨⟨⟨⟨hlen, hrows⟩, houters⟩, hcols⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩
+  · intro s
+    change eval permutation (batchWord [] [] (undo inverse w)) s = s
+    rw [eval_batchWord_undo _ _ (by simp) (by simp)]
+    exact (Equiv.symm_apply_eq _).mpr (hquiet s).symm
+  · simp only [List.all_eq_true, List.mem_finRange, true_implies, beq_iff_eq] at haction ⊢
+    intro i label hl
+    have hcyc : cycle a c b = (cycle a b c)⁻¹ := by
+      simp [cycle, mul_inv_rev]
+    have h := Subtype.ext (haction ((cycle a b c)⁻¹ i) label hl)
+    change eval permutation (batchWord [1] [] w)
+      (wingSticker 1 (wingWire ((cycle a b c).symm i)) label) =
+      wingSticker 1 (wingWire (cycle a b c ((cycle a b c).symm i))) label at h
+    rw [Equiv.apply_symm_apply] at h
+    apply congrArg Subtype.val
+    change eval permutation (batchWord [1] [] (undo inverse w)) (wingSticker 1 (wingWire i) label) =
+      wingSticker 1 (wingWire (cycle a c b i)) label
+    rw [eval_batchWord_undo _ _ (by simp) (by simp), hcyc]
+    exact (Equiv.symm_apply_eq _).mpr h.symm
+  · intro s hs
+    change eval permutation (batchWord [1] [] (undo inverse w)) s = s
+    rw [eval_batchWord_undo _ _ (by simp) (by simp)]
+    exact (Equiv.symm_apply_eq _).mpr (hoff s hs).symm
+  · intro rows hr cols hc i
+    change eval permutation (batchWord rows cols (undo inverse w)) (speffz 1 2 i) = speffz 1 2 i
+    rw [eval_batchWord_undo _ _ (referenceSubsets_nodup _ hr) (referenceSubsets_nodup _ hc)]
+    exact (Equiv.symm_apply_eq _).mpr (hcent _ hr _ hc _).symm
+
+
+private def wingBaseTriples : Vector CenterTriple 87 := #v[
+  (5, 22, 15), (7, 11, 22), (5, 18, 15), (7, 11, 20),
+  (4, 15, 5), (7, 11, 10), (0, 13, 1), (3, 9, 8),
+  (1, 19, 13), (3, 9, 21), (4, 13, 9), (1, 10, 3),
+  (4, 13, 8), (0, 10, 3), (4, 13, 12), (2, 10, 3),
+  (0, 15, 14), (6, 8, 7), (1, 22, 13), (3, 9, 22),
+  (0, 15, 10), (4, 8, 7), (5, 23, 15), (7, 11, 23),
+  (0, 15, 11), (5, 8, 7), (8, 21, 13), (0, 19, 3),
+  (12, 21, 13), (2, 19, 3), (14, 20, 15), (6, 18, 7),
+  (10, 20, 15), (4, 18, 7), (0, 8, 5), (0, 11, 8),
+  (2, 5, 7), (11, 15, 12), (0, 12, 5), (2, 11, 8),
+  (2, 8, 7), (0, 15, 12), (2, 12, 7), (2, 15, 12),
+  (3, 4, 15), (7, 13, 10), (3, 22, 15), (7, 23, 13),
+  (4, 15, 9), (1, 10, 7), (8, 17, 15), (0, 17, 7),
+  (0, 15, 8), (0, 8, 7), (8, 20, 15), (0, 18, 7),
+  (12, 20, 15), (2, 18, 7), (4, 5, 7), (5, 23, 8),
+  (0, 11, 23), (7, 16, 8), (5, 23, 12), (0, 16, 13),
+  (4, 17, 15), (0, 21, 13), (3, 8, 19), (0, 5, 17),
+  (8, 11, 17), (6, 16, 13), (3, 14, 16), (5, 13, 21),
+  (1, 15, 20), (7, 21, 16), (15, 19, 16), (8, 13, 14),
+  (1, 3, 5), (9, 13, 11), (1, 2, 5), (1, 5, 23),
+  (9, 11, 23), (1, 5, 10), (4, 9, 11), (11, 17, 16),
+  (5, 17, 16), (9, 16, 17), (1, 16, 17)
+]
+set_option maxRecDepth 12288 in
+set_option maxHeartbeats 0 in
+private theorem wingBaseWord_check (i : Fin 87) :
+    checkWing wingBaseTriples[i] (wingBaseWord i) = true := by
+  fin_cases i <;> decide +kernel
+
+
+private theorem cycle_rotate {a b c : Fin 24} (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c) :
+    cycle b c a = cycle a b c := by
+  apply Equiv.ext
+  intro k
+  rcases eq_or_ne k a with rfl | ha
+  · simp [cycle, Equiv.swap_apply_of_ne_of_ne, hab, hab.symm, hac, hbc]
+  rcases eq_or_ne k b with rfl | hb
+  · simp [cycle, Equiv.swap_apply_of_ne_of_ne, hac.symm, hbc.symm]
+  rcases eq_or_ne k c with rfl | hc
+  · simp [cycle, Equiv.swap_apply_of_ne_of_ne, hac.symm, hbc.symm]
+  · simp [cycle, Equiv.swap_apply_of_ne_of_ne, ha, hb, hc]
+
+private theorem canonicalTriple_cycle (a b c : Fin 24)
+    (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c) :
+    let t := canonicalTriple a b c
+    cycle t.1 t.2.1 t.2.2 = cycle a b c := by
+  dsimp only
+  unfold canonicalTriple
+  split
+  · rfl
+  · split
+    · exact cycle_rotate hab hac hbc
+    · exact (cycle_rotate hbc hab.symm hac.symm).trans (cycle_rotate hab hac hbc)
+
+private theorem checkWing_canonical (a b c : Fin 24) (w : List (Move 2))
+    (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c) (hw : checkWing (a,b,c) w = true) :
+    checkWing (canonicalTriple a b c) w = true := by
+  unfold checkWing
+  rw [canonicalTriple_cycle a b c hab hac hbc]
+  exact hw
+
+private def wingRecipeTriple (code : Nat) : CenterTriple :=
+  let (a, b, c) := wingBaseTriples[wingRecipeBase code]
+  let p := wingFrameWord (wingRecipeAxes code)
+  if (code - 1) % 2 = 0 then canonicalTriple (p a) (p b) (p c)
+  else canonicalTriple (p a) (p c) (p b)
+
+set_option maxRecDepth 4096 in
+private theorem wingBaseTriple_distinct (i : Fin 87) :
+    let t := wingBaseTriples[i]
+    t.1 ≠ t.2.1 ∧ t.1 ≠ t.2.2 ∧ t.2.1 ≠ t.2.2 := by
+  fin_cases i <;> decide +kernel
+
+private theorem wingRecipeWord_check (code : Nat) :
+    checkWing (wingRecipeTriple code) (wingRecipeWord code) = true := by
+  let base := wingRecipeBase code
+  let t := wingBaseTriples[base]
+  let p := wingFrameWord (wingRecipeAxes code)
+  have ⟨hab,hac,hbc⟩ := wingBaseTriple_distinct base
+  have h := checkWing_rotate (wingBaseWord base) t.1 t.2.1 t.2.2 (wingRecipeAxes code)
+    (wingBaseWord_check base)
+  unfold wingRecipeTriple wingRecipeWord
+  dsimp only
+  split
+  · exact checkWing_canonical _ _ _ _ (p.injective.ne hab) (p.injective.ne hac) (p.injective.ne hbc) h
+  · exact checkWing_canonical _ _ _ _ (p.injective.ne hac) (p.injective.ne hab) (p.injective.ne hbc.symm)
+      (checkWing_undo _ _ _ _ h)
+
+private def wingRecipeCovers (t : CenterTriple) : Bool :=
+  let code := wingRecipeCode t.1 t.2.1 t.2.2
+  (code != 0) && decide (wingRecipeTriple code = t)
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 0 in
+private theorem wingRecipeCovers_row (a : Fin 24) :
+    (wingTriplesAt a).all wingRecipeCovers = true := by
+  fin_cases a <;> decide +kernel
+
+private theorem wingRecipeCovers_of_mem (t : CenterTriple) (ht : t ∈ wingTriples) :
+    wingRecipeCovers t = true := by
+  obtain ⟨a, _, ha⟩ := List.mem_flatMap.mp ht
+  exact List.all_eq_true.mp (wingRecipeCovers_row a) t ha
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 0 in
 theorem wingCycleWords_check :
     wingTriples.all (fun t => checkWing t (wingCycleWord t)) = true := by
-  decide +native
+  apply List.all_eq_true.mpr
+  intro t ht
+  let code := wingRecipeCode t.1 t.2.1 t.2.2
+  have h : code ≠ 0 ∧ wingRecipeTriple code = t := by
+    simpa only [wingRecipeCovers, Bool.and_eq_true_iff, bne_iff_ne, decide_eq_true_eq] using
+      wingRecipeCovers_of_mem t ht
+  change checkWing t (if code = 0 then [] else wingRecipeWord code) = true
+  rw [ite_eq_right h.1]
+  exact h.2 ▸ wingRecipeWord_check code
 
+set_option maxRecDepth 16384 in
+set_option maxHeartbeats 0 in
 theorem wingCycleWords_histogram :
     ([8, 9, 10, 12, 13] : List ℕ).map
       (fun n => wingTriples.countP (fun t => (wingCycleWord t).length == n)) =
       [2112, 912, 448, 384, 192] := by
-  decide +native
+  simp only [wingCycleWord_length_eq]
+  decide +kernel
 
 theorem wingCycleWord_correct (t : CenterTriple) (ht : t ∈ wingTriples) :
     checkWing t (wingCycleWord t) = true :=
