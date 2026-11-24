@@ -27,6 +27,7 @@ public import Rubik.CenterUniversal
 public import Rubik.CenterQuadratic
 public import Rubik.WingCycles
 public import Rubik.WingParity
+public import Rubik.WingAlgorithms
 public import Rubik.StripRAM
 public import Rubik.StripMaskRAM
 public import Rubik.StripRecordsRAM
