@@ -62,6 +62,9 @@ public import Rubik.CenterStageRAM
 public import Rubik.CenterSolverRAM
 public import Rubik.CenterRAMLayout
 public import Rubik.RawSolverRAM
+public import Rubik.RawRAMInput
+public import Rubik.RawRAMBounds
+public import Rubik.RawRAMAsymptotics
 public import Rubik.ColumnRunsRAM
 public import Rubik.StripWorkspace
 public import Rubik.Solver61

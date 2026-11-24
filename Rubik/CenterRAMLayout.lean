@@ -71,7 +71,7 @@ def prepare {m : ℕ} (w : ℕ) (q : State m) : Data 82 :=
   ⟨fun r => if r = cursor then headerBase m else if r = one then 1
     else if r = output then outputBase m w else 0, denseMemory w q⟩
 
-private theorem prepared_colors {m : ℕ} (w : ℕ) (q : State m) :
+theorem prepared_colors {m : ℕ} (w : ℕ) (q : State m) :
     CenterPlanRAM.InputColors (denseLayout m w).colors q (prepare w q).mem := by
   intro j hj k
   have hk := k.isLt
@@ -83,7 +83,7 @@ private theorem prepared_colors {m : ℕ} (w : ℕ) (q : State m) :
   have hmod : (24 * j + k.val) % 24 = k.val := by omega
   simp only [hdiv, hmod, Fin.eta]
 
-private theorem prepared_headers {m : ℕ} (w : ℕ) (q : State m) :
+theorem prepared_headers {m : ℕ} (w : ℕ) (q : State m) :
     Block.HoldsList (headerBase m) (headers (denseLayout m w) 0 (headerBase m) 61) (prepare w q).mem := by
   intro i
   let p := denseLayout m w
@@ -98,7 +98,7 @@ private theorem prepared_headers {m : ℕ} (w : ℕ) (q : State m) :
   simp only [Nat.add_sub_cancel_left, List.getElem?_eq_getElem i.isLt, Option.getD_some]
   rfl
 
-private theorem prepared_table {m : ℕ} (w : ℕ) (q : State m) (k : ℕ) (hk : k < 6 ^ 24) :
+theorem prepared_table {m : ℕ} (w : ℕ) (q : State m) (k : ℕ) (hk : k < 6 ^ 24) :
     (prepare w q).mem ((denseLayout m w).table + k) = orbitRoutingTable k := by
   have hm : headerBase m ≤ (denseLayout m w).masks := by simp [denseLayout]
   have ht : (denseLayout m w).masks ≤ (denseLayout m w).table := by

@@ -138,7 +138,7 @@ private theorem route_fit (m w n bound : ℕ) :
   unfold wordLimit CenterSolverRAM.wordLimit
   omega
 
-private theorem replay_valid {m w n bound i : ℕ} (hi : i < (selectLayout m w n bound).count) :
+theorem replay_valid {m w n bound i : ℕ} (hi : i < (selectLayout m w n bound).count) :
     CenterReplayPass.Valid (wordWidth m w n bound) (replayLayout m w n bound i) := by
   have hv := visible_range m w
   refine ⟨?_, ?_, ?_, hi, Nat.succ_pos _, ?_⟩
