@@ -73,7 +73,7 @@ theorem solve_diagonal_centers {m : ℕ} (hm : 0 < m) (scramble : List (Move m))
     | cons i indices ih =>
       rw [List.flatMap_cons, eval_append, Equiv.Perm.mul_apply, hfix i s (hs i), ih]
 
-private def interiorCount {m : ℕ} (s : Sticker m) : ℕ :=
+def interiorCount {m : ℕ} (s : Sticker m) : ℕ :=
   (([Axis.x, .y, .z] : List Axis).filter fun a => (coordinate a s.val.1).1 != 0).length
 
 private theorem interiorCount_lift {m : ℕ} {d : Fin (m + 1)} (hd : d ≠ 0) (s : Sticker 1) :
@@ -116,12 +116,19 @@ theorem even_exceptional_classes {m : ℕ} (i : Fin m) (s : Sticker m) (hs : One
   · exact Or.inr (Or.inl ⟨k, b, (liftOne_wingSticker i.succ (wingWire k) b).symm⟩)
   · exact Or.inr (Or.inr ⟨k, (liftOne_diagonalWire i.succ k).symm⟩)
 
-private theorem diagonal_interiorCount {m : ℕ} (i : Fin m) (k : Fin 24) :
+theorem corner_interiorCount {m : ℕ} (s : Sticker m) (h : DepthsIn (· = 0) s) :
+    interiorCount s = 0 := by
+  have hx : (coordinate .x s.val.1).1 = 0 := h .x
+  have hy : (coordinate .y s.val.1).1 = 0 := h .y
+  have hz : (coordinate .z s.val.1).1 = 0 := h .z
+  simp [interiorCount, hx, hy, hz]
+
+theorem diagonal_interiorCount {m : ℕ} (i : Fin m) (k : Fin 24) :
     interiorCount (speffz i.succ i.succ k) = 2 := by
   rw [← liftOne_diagonalWire, interiorCount_lift (Fin.succ_ne_zero i)]
   exact reference_counts.2 k
 
-private theorem wing_interiorCount {m : ℕ} (i : Fin m) (k : Fin 24) (b : Bool) :
+theorem wing_interiorCount {m : ℕ} (i : Fin m) (k : Fin 24) (b : Bool) :
     interiorCount (wingSticker i.succ (wingWire k) b) = 1 := by
   rw [← liftOne_wingSticker, interiorCount_lift (Fin.succ_ne_zero i)]
   exact reference_counts.1 k b
@@ -141,14 +148,7 @@ theorem solve_even_exceptional {m : ℕ} (hm : 0 < m) (scramble : List (Move m))
   intro i s hs
   rw [execute_append_cube, ← execute_append_cube scramble pre]
   rcases even_exceptional_classes i s hs with hc | ⟨k,b,rfl⟩ | ⟨k,rfl⟩
-  · have hzero : interiorCount s = 0 := by
-      have hx := hc .x
-      have hy := hc .y
-      have hz := hc .z
-      change (coordinate .x s.val.1).1 = 0 at hx
-      change (coordinate .y s.val.1).1 = 0 at hy
-      change (coordinate .z s.val.1).1 = 0 at hz
-      simp [interiorCount, hx, hy, hz]
+  · have hzero := corner_interiorCount s hc
     rw [execute_of_fixed _ _ _ (hfix s (by
       intro j k h
       rw [← h, diagonal_interiorCount] at hzero
