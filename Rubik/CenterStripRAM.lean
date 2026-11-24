@@ -80,6 +80,7 @@ theorem exec {W b out : ℕ} (l : Permnet61StripRAM.Layout) (x : Data 79)
     ∃ y, ExecWithin W (code w) x y (cost l) ∧
       keys.Perm (stripRecords hit) ∧ keys.Pairwise (· < ·) ∧
       Block.HoldsList out word y.mem ∧ word.length ≤ outputCapacity l ∧
+      y.regs (emitBank StripTurnsRAM.dest) = out + word.length ∧
       ∀ a, (a < l.masks ∨ l.masks + l.workspace ≤ a) ∧
         (a < out ∨ out + word.length ≤ a) → y.mem a = x.mem a := by
   let hit := Permnet61StripRAM.stageMask l q
@@ -132,7 +133,7 @@ theorem exec {W b out : ℕ} (l : Permnet61StripRAM.Layout) (x : Data 79)
     refine (StripTurnsRAM.room_le el w keys).trans ?_
     rw [hlen]
     exact Nat.mul_le_mul_right _ hw
-  obtain ⟨y, hy, ⟨_, _, _, hyStore, hyMem⟩, _⟩ :=
+  obtain ⟨y, hy, ⟨_, _, hyDest, hyStore, hyMem⟩, _⟩ :=
     ExecWithin.rename_post emitBank_injective
       (StripTurnsRAM.exec el w (v.comap emitBank) keys hvRegs
         (by simp +decide [v, Data.comap, emitBank])
@@ -150,12 +151,13 @@ theorem exec {W b out : ℕ} (l : Permnet61StripRAM.Layout) (x : Data 79)
     apply (hu.seq (hv.seq (hemit.mono htime))).mono
     unfold cost
     omega
-  refine ⟨y, hstep, hup, strictly_sorted_records hit hup hus, ?_, ?_, ?_⟩
+  refine ⟨y, hstep, hup, strictly_sorted_records hit hup hus, ?_, ?_, ?_, ?_⟩
   · change Block.HoldsList out vals y.mem
     exact hyStore
   · change vals.length ≤ outputCapacity l
     rw [hval]
     exact (StripTurnsRAM.outputWords_length_le el w _).trans hroom
+  · exact hyDest
   · intro a ha
     exact (hyMem a ha.2).trans (huMemory a ha.1)
 
