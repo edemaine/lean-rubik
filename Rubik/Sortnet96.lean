@@ -55,15 +55,217 @@ private def countsSort (ps : List (Fin 6 × Fin 6)) (x : Fin 6 → Fin 5) : Bool
   let total := ((List.finRange 6).map fun f => (x f).val).sum
   (List.finRange 6).all fun f => (y f).val == min 4 (total - 4 * f.val)
 
+private def readCount (x : Nat) (slot : Fin 6) : Nat := (x >>> (3 * slot.val)) % 8
+
+private def writeCount (x : Nat) (slot : Fin 6) (value : Nat) : Nat :=
+  x ^^^ ((readCount x slot ^^^ value) <<< (3 * slot.val))
+
+private theorem readCount_testBit (x : Nat) (i : Fin 6) (k : Nat) :
+    (readCount x i).testBit k = (decide (k < 3) && x.testBit (3 * i.val + k)) := by
+  change (((x >>> (3 * i.val)) % 2 ^ 3).testBit k) = _
+  rw [Nat.testBit_mod_two_pow, Nat.testBit_shiftRight]
+
+private theorem smallCount_high_bit (v k : Nat) (hv : v < 8) (hk : ¬ k < 3) :
+    v.testBit k = false := by
+  rw [← Nat.mod_eq_of_lt hv, show (8 : Nat) = 2 ^ 3 by decide,
+    Nat.testBit_mod_two_pow]
+  simp [hk]
+
+private theorem readCount_write (x : Nat) (i j : Fin 6) (v : Nat) (hv : v < 8) :
+    readCount (writeCount x i v) j = if j = i then v else readCount x j := by
+  apply Nat.eq_of_testBit_eq
+  intro k
+  by_cases hk : k < 3
+  · by_cases hji : j = i
+    · subst j
+      rw [ite_eq_left rfl]
+      simp only [readCount_testBit, decide_eq_true hk, Bool.true_and, writeCount,
+        Nat.testBit_xor, Nat.testBit_shiftLeft, Nat.le_add_right, decide_true,
+        Nat.add_sub_cancel_left]
+      cases x.testBit (3 * i.val + k) <;> cases v.testBit k <;> rfl
+    · rw [ite_eq_right hji]
+      simp only [readCount_testBit, decide_eq_true hk, Bool.true_and, writeCount, Nat.testBit_xor,
+        Nat.testBit_shiftLeft]
+      have hval : i.val ≠ j.val := fun he => hji (Fin.ext he.symm)
+      by_cases h : 3 * i.val ≤ 3 * j.val + k
+      · have hdiff : ¬ 3 * j.val + k - 3 * i.val < 3 := by omega
+        simp only [h, decide_true, Bool.true_and, hdiff,
+          decide_false, Bool.false_and, smallCount_high_bit v _ hv hdiff, Bool.xor_false]
+      · simp [h]
+  · by_cases hji : j = i
+    · simp [hji, readCount_testBit, hk, smallCount_high_bit v k hv hk]
+    · simp [hji, readCount_testBit, hk]
+
+private def packCounts (x : Fin 6 → Fin 5) : Nat :=
+  (x 0).val + 8 * (x 1).val + 64 * (x 2).val + 512 * (x 3).val +
+    4096 * (x 4).val + 32768 * (x 5).val
+
+private theorem readCount_pack (x : Fin 6 → Fin 5) (i : Fin 6) :
+    readCount (packCounts x) i = (x i).val := by
+  have h0 := (x 0).isLt
+  have h1 := (x 1).isLt
+  have h2 := (x 2).isLt
+  have h3 := (x 3).isLt
+  have h4 := (x 4).isLt
+  have h5 := (x 5).isLt
+  fin_cases i <;> norm_num [readCount, packCounts, Nat.shiftRight_eq_div_pow] <;> omega
+
+private def comparePackedCounts (x : Nat) (p : Fin 6 × Fin 6) : Nat :=
+  let total := readCount x p.1 + readCount x p.2
+  writeCount (writeCount x p.2 (total - 4)) p.1 (min 4 total)
+
+private theorem comparePackedCounts_value (x : Nat) (y : Fin 6 → Fin 5)
+    (h : ∀ f, readCount x f = (y f).val) (p : Fin 6 × Fin 6) (f : Fin 6) :
+    readCount (comparePackedCounts x p) f = (compareCounts y p f).val := by
+  have hp : (y p.1).val + (y p.2).val - 4 < 8 := by
+    have hl := (y p.1).isLt
+    have hr := (y p.2).isLt
+    omega
+  have hmin : min 4 ((y p.1).val + (y p.2).val) < 8 :=
+    (min_le_left _ _).trans_lt (by decide)
+  simp only [comparePackedCounts, h p.1, h p.2, readCount_write _ _ _ _ hmin,
+    readCount_write _ _ _ _ hp, compareCounts, h f]
+  split_ifs <;> rfl
+
+private theorem foldPackedCounts_value (ps : List (Fin 6 × Fin 6)) (x : Nat)
+    (y : Fin 6 → Fin 5) (h : ∀ f, readCount x f = (y f).val) (f : Fin 6) :
+    readCount (ps.foldl comparePackedCounts x) f = (ps.foldl compareCounts y f).val := by
+  induction ps generalizing x y with
+  | nil => exact h f
+  | cons p ps ih =>
+    simp only [List.foldl_cons]
+    exact ih _ _ (comparePackedCounts_value x y h p)
+
+private def countsForCode (i : Nat) (f : Fin 6) : Fin 5 := Fin.ofNat 5 (i / 5 ^ f.val)
+
+private def saturatedCounts (x : Fin 6 → Fin 5) (f : Fin 6) : Fin 5 :=
+  let total := ((List.finRange 6).map fun i => (x i).val).sum
+  ⟨min 4 (total - 4 * f.val), lt_of_le_of_lt (min_le_left _ _) (by decide)⟩
+
+private def fastCountsSort (ps : List (Fin 6 × Fin 6)) (x : Fin 6 → Fin 5) : Bool :=
+  ps.foldl comparePackedCounts (packCounts x) == packCounts (saturatedCounts x)
+
+private theorem fastCountsSort_sound (ps : List (Fin 6 × Fin 6)) (x : Fin 6 → Fin 5)
+    (h : fastCountsSort ps x = true) : countsSort ps x = true := by
+  have he : ps.foldl comparePackedCounts (packCounts x) = packCounts (saturatedCounts x) :=
+    beq_iff_eq.mp h
+  unfold countsSort
+  apply List.all_eq_true.mpr
+  intro f _
+  have hn := foldPackedCounts_value ps (packCounts x) x (readCount_pack x) f
+  rw [he, readCount_pack] at hn
+  rw [runCounts_eq, ← hn]
+  simp [saturatedCounts]
+
+private def countsBlockCheck (ps : List (Fin 6 × Fin 6)) (block : Fin 125) : Bool :=
+  (List.finRange 125).all fun low => fastCountsSort ps (countsForCode (125 * block.val + low.val))
+
+private theorem countsSort_of_blocks (ps : List (Fin 6 × Fin 6))
+    (h : ∀ block : Fin 125, countsBlockCheck ps block = true) :
+    (List.finRange (5 ^ 6)).all (fun i =>
+      countsSort ps (fun f => ⟨i.val / 5 ^ f.val % 5, Nat.mod_lt _ (by decide)⟩)) = true := by
+  apply List.all_eq_true.mpr
+  intro i _
+  have hi : i.val < 15625 := i.isLt
+  let block : Fin 125 := ⟨i.val / 125, by omega⟩
+  let low : Fin 125 := ⟨i.val % 125, Nat.mod_lt _ (by decide)⟩
+  have he := List.all_eq_true.mp (h block) low (List.mem_finRange low)
+  change fastCountsSort ps (countsForCode (125 * (i.val / 125) + i.val % 125)) = true at he
+  rw [Nat.div_add_mod] at he
+  exact fastCountsSort_sound ps _ he
+
+
+
+private def facePairPrefix : List (Fin 6 × Fin 6) := [(0, 3), (1, 4), (2, 5)]
+private def facePairTail : List (Fin 6 × Fin 6) :=
+  [(0, 2), (1, 2), (0, 1), (3, 5), (4, 5), (3, 4), (2, 3), (1, 2), (3, 4)]
+
+private def pairTotals (x : Fin 6 → Fin 5) (i : Fin 3) : Fin 9 :=
+  ⟨(x (i.castAdd 3)).val + (x (i.natAdd 3)).val, by
+    have h₁ := (x (i.castAdd 3)).isLt
+    have h₂ := (x (i.natAdd 3)).isLt
+    omega⟩
+
+private def splitNormalized (totals : Fin 3 → Fin 9) (f : Fin 6) : Fin 5 :=
+  let s := totals (Fin.ofNat 3 f.val)
+  if f.val < 3 then ⟨min 4 s.val, (min_le_left _ _).trans_lt (by decide)⟩
+  else ⟨s.val - 4, by have := s.isLt; omega⟩
+
+private theorem facePairPrefix_eq (x : Fin 6 → Fin 5) :
+    facePairPrefix.foldl compareCounts x = splitNormalized (pairTotals x) := by
+  funext f
+  apply Fin.ext
+  fin_cases f <;> norm_num [facePairPrefix, compareCounts, splitNormalized, pairTotals, Fin.ofNat]
+
+private theorem pairTotals_splitNormalized (s : Fin 3 → Fin 9) :
+    pairTotals (splitNormalized s) = s := by
+  funext i
+  apply Fin.ext
+  have h0 := (s 0).isLt
+  have h1 := (s 1).isLt
+  have h2 := (s 2).isLt
+  fin_cases i <;> norm_num [pairTotals, splitNormalized, Fin.ofNat] <;> omega
+
+private theorem sum_splitNormalized (x : Fin 6 → Fin 5) :
+    ((List.finRange 6).map (fun f => (splitNormalized (pairTotals x) f).val)).sum =
+      ((List.finRange 6).map (fun f => (x f).val)).sum := by
+  change
+    (splitNormalized (pairTotals x) 0).val + ((splitNormalized (pairTotals x) 1).val +
+      ((splitNormalized (pairTotals x) 2).val + ((splitNormalized (pairTotals x) 3).val +
+      ((splitNormalized (pairTotals x) 4).val + ((splitNormalized (pairTotals x) 5).val + 0))))) =
+    (x 0).val + ((x 1).val + ((x 2).val + ((x 3).val + ((x 4).val + ((x 5).val + 0)))))
+  norm_num [splitNormalized, pairTotals, Fin.ofNat]
+  omega
+
+private theorem countsSort_pairNormalize (x : Fin 6 → Fin 5) :
+    countsSort faceComparators (splitNormalized (pairTotals x)) = countsSort faceComparators x := by
+  have he : runCounts faceComparators (splitNormalized (pairTotals x)) =
+      runCounts faceComparators x := by
+    simp only [runCounts_eq]
+    change (facePairPrefix ++ facePairTail).foldl compareCounts _ =
+      (facePairPrefix ++ facePairTail).foldl compareCounts _
+    rw [List.foldl_append, List.foldl_append, facePairPrefix_eq, facePairPrefix_eq,
+      pairTotals_splitNormalized]
+  simp only [countsSort, he, sum_splitNormalized]
+
+private def totalsFromCode (code : Nat) (f : Fin 3) : Fin 9 := Fin.ofNat 9 (code / 9 ^ f.val)
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 0 in
+private theorem facePairTotals_check :
+    (List.finRange 729).all (fun i =>
+      fastCountsSort faceComparators (splitNormalized (totalsFromCode i.val))) = true := by
+  decide +kernel
+
+private theorem faceComparatorCounts (x : Fin 6 → Fin 5) : countsSort faceComparators x = true := by
+  let s := pairTotals x
+  let code := (s 0).val + 9 * (s 1).val + 81 * (s 2).val
+  have h₀ := (s 0).isLt
+  have h₁ := (s 1).isLt
+  have h₂ := (s 2).isLt
+  let i : Fin 729 := ⟨code, by dsimp [code]; omega⟩
+  have he : totalsFromCode i.val = s := by
+    funext f
+    apply Fin.ext
+    fin_cases f <;> norm_num [totalsFromCode, i, code, Fin.ofNat] <;> omega
+  have h := List.all_eq_true.mp facePairTotals_check i (List.mem_finRange i)
+  rw [← countsSort_pairNormalize x, ← show s = pairTotals x by rfl, ← he]
+  exact fastCountsSort_sound _ _ h
+
 private theorem countsSort_check :
     (List.finRange (5 ^ 6)).all (fun i =>
-      countsSort faceComparators (fun f => ⟨i.val / 5 ^ f.val % 5, Nat.mod_lt _ (by decide)⟩)) = true := by
-  decide +native
+      countsSort faceComparators (fun f => ⟨i.val / 5 ^ f.val % 5, Nat.mod_lt _ (by decide)⟩)) = true :=
+  List.all_eq_true.mpr fun _ _ => faceComparatorCounts _
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 0 in
+private theorem allCountsSort_blocks (i : Fin 125) : countsBlockCheck allFaceComparators i = true := by
+  fin_cases i <;> decide +kernel
 
 private theorem allCountsSort_check :
     (List.finRange (5 ^ 6)).all (fun i =>
-      countsSort allFaceComparators (fun f => ⟨i.val / 5 ^ f.val % 5, Nat.mod_lt _ (by decide)⟩)) = true := by
-  decide +native
+      countsSort allFaceComparators (fun f => ⟨i.val / 5 ^ f.val % 5, Nat.mod_lt _ (by decide)⟩)) = true :=
+  countsSort_of_blocks allFaceComparators allCountsSort_blocks
 
 private theorem comparators_saturate (ps : List (Fin 6 × Fin 6))
     (ht : (List.finRange (5 ^ 6)).all (fun i =>
@@ -349,7 +551,7 @@ private theorem belowCount_faces (q : Fin 24 → Color) (k : ℕ) :
       (fun i => if (q i).val < k then (1 : ℕ) else 0)
 
 private theorem belowCount_orbitTarget (k : Fin 7) : belowCount orbitTarget k.val = 4 * k.val := by
-  fin_cases k <;> decide +native
+  fin_cases k <;> decide +kernel
 
 private theorem belowCount_forces_color (v : Fin 4 → Color) (f : Fin 6)
     (hlo : belowCount v f.val = 0) (hhi : belowCount v (f.val + 1) = 4) (i : Fin 4) :
