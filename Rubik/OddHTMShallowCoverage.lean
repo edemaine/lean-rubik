@@ -5,11 +5,13 @@ public import Rubik.OddHTMDepthFourChecked
 public import Rubik.OddHTMDepthFourSixChecked
 public import Rubik.OddHTMDepthFourSevenChecked
 public import Rubik.OddHTMDepthFourEightChecked
+public import Rubik.OddHTMDepthFourNineChecked
 public import Rubik.OddHTMJobReachable
 public meta import Rubik.OddHTMDepthFourChecked
 public meta import Rubik.OddHTMDepthFourSixChecked
 public meta import Rubik.OddHTMDepthFourSevenChecked
 public meta import Rubik.OddHTMDepthFourEightChecked
+public meta import Rubik.OddHTMDepthFourNineChecked
 public meta import Rubik.OddHTMFastAxial
 public meta import Rubik.OddHTMShallowJobs
 import Std.Data.HashSet.Lemmas
@@ -22,39 +24,30 @@ import Mathlib.Tactic
 namespace Rubik.Cube.Odd.HTM
 
 def verifiedDepthFourRepresentatives : List (List Turn) :=
-  (((depthFourJobs.map PackedEntryJob.base ++
+  ((((depthFourJobs.map PackedEntryJob.base ++
     depthFourSixJobs.map PackedWindowJob.base) ++
     depthFourSevenJobs.map PackedWindowJob.base) ++
-    depthFourEightJobs.map PackedWindowJob.base)
+    depthFourEightJobs.map PackedWindowJob.base) ++
+    depthFourNineJobs.map PackedWindowJob.base)
 
 theorem verifiedDepthFourRepresentative_solved {word : List Turn}
     (h : word ∈ verifiedDepthFourRepresentatives) (g : PositionPerm) (hg : g ∈ cubeGroup)
     (hphase : phaseOne g = phaseOne (eval action word)) : SolvedBy 20 g := by
   unfold verifiedDepthFourRepresentatives at h
-  rcases List.mem_append.mp h with hbefore | he
-  · rcases List.mem_append.mp hbefore with hbefore' | hs
-    · rcases List.mem_append.mp hbefore' with hf | hsi
-      · obtain ⟨job, hj, rfl⟩ := List.mem_map.mp hf
-        exact depthFour_job_solved job hj hg hphase
-      · obtain ⟨job, hj, rfl⟩ := List.mem_map.mp hsi
-        exact depthFourSix_job_solved job hj hg hphase
-    · obtain ⟨job, hj, rfl⟩ := List.mem_map.mp hs
-      exact depthFourSeven_job_solved job hj hg hphase
-  · obtain ⟨job, hj, rfl⟩ := List.mem_map.mp he
-    exact depthFourEight_job_solved job hj hg hphase
-
-def compactOrbitKeys (w : List Turn) : List JobIndex :=
-  let phase := compactPhase w
-  fastAxialOrbitKeys (phase.edges, fun i => phase.corners[i.val])
-
-theorem compactOrbitKeys_eq (w : List Turn) :
-    compactOrbitKeys w = fastAxialOrbitKeys (jobKey w) := by
-  have h : ((compactPhase w).edges, fun i : Fin 7 => (compactPhase w).corners[i.val]) =
-      jobKey w := by
-    rw [compactPhase_correct]
-    simp only [CompactPhase.ofWord, Vector.getElem_ofFn]
-    rfl
-  exact congrArg fastAxialOrbitKeys h
+  rcases List.mem_append.mp h with hprevious | hn
+  · rcases List.mem_append.mp hprevious with hbefore | he
+    · rcases List.mem_append.mp hbefore with hbefore' | hs
+      · rcases List.mem_append.mp hbefore' with hf | hsi
+        · obtain ⟨job, hj, rfl⟩ := List.mem_map.mp hf
+          exact depthFour_job_solved job hj hg hphase
+        · obtain ⟨job, hj, rfl⟩ := List.mem_map.mp hsi
+          exact depthFourSix_job_solved job hj hg hphase
+      · obtain ⟨job, hj, rfl⟩ := List.mem_map.mp hs
+        exact depthFourSeven_job_solved job hj hg hphase
+    · obtain ⟨job, hj, rfl⟩ := List.mem_map.mp he
+      exact depthFourEight_job_solved job hj hg hphase
+  · obtain ⟨job, hj, rfl⟩ := List.mem_map.mp hn
+    exact depthFourNine_job_solved job hj hg hphase
 
 def verifiedShallowKeys : Std.HashSet JobIndex :=
   Std.HashSet.ofList
@@ -62,7 +55,7 @@ def verifiedShallowKeys : Std.HashSet JobIndex :=
       verifiedDepthFourRepresentatives.flatMap compactOrbitKeys)
 
 set_option maxRecDepth 8192 in
-theorem verifiedShallowKeys_count : verifiedShallowKeys.size = 4635 := by
+theorem verifiedShallowKeys_count : verifiedShallowKeys.size = 7803 := by
   decide +native
 
 theorem solvedBy_of_verifiedShallowKeys (w : List Turn)
@@ -90,6 +83,26 @@ theorem solvedBy_of_verifiedShallowPhase {g : PositionPerm} (hg : g ∈ cubeGrou
   obtain ⟨w, hw⟩ := cubeGroup_word hg
   rw [← hw, decodeJobKey_word] at h
   exact hw ▸ solvedBy_of_verifiedShallowKeys w h
+
+set_option maxRecDepth 8192 in
+theorem verifiedShallowKeys_covers_four :
+    ((wordsThrough 4).all fun w => verifiedShallowKeys.contains (compactPhase w).index) = true := by
+  decide +native
+
+/-- An entry of at most four turns certifies the whole coset at depth twenty. -/
+theorem solvedBy_twenty_of_four_move_entry (w entry : List Turn) (hlen : entry.length ≤ 4)
+    (hentry : phaseOne (eval action entry * eval action w) = phaseOne 1) :
+    SolvedBy 20 (eval action w) := by
+  have hi : (undo inverseTurn entry).length ≤ 4 := (undo_length _ _).trans_le hlen
+  obtain ⟨n, hn, u, hu, heu⟩ := canonical_search_complete (undo inverseTurn entry) hi
+  have hum : u ∈ wordsThrough 4 := List.mem_flatMap.mpr ⟨n, List.mem_range.mpr (by omega), hu⟩
+  have hphase : phaseOne (eval action w) = phaseOne (eval action u) := by
+    apply phaseOne_eq_iff.mpr
+    rw [heu, eval_undo action inverseTurn inverseTurn_action, inv_inv]
+    exact phaseOne_solved_iff.mp hentry
+  apply solvedBy_of_verifiedShallowPhase (word_mem_cubeGroup w)
+  rw [hphase, decodeJobKey_word, ← compactPhase_index]
+  exact List.all_eq_true.mp verifiedShallowKeys_covers_four u hum
 
 theorem diameter20_of_remaining_published_cosets
     (hremaining : ∀ w : List Turn, publishedCover.selected (wordEdgePattern w).coverKey = true →

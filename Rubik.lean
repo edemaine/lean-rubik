@@ -52,6 +52,7 @@ public import Rubik.OddHTMTranslationMemo
 public import Rubik.OddHTMPackedCoset
 public import Rubik.OddHTMPackedJob
 public import Rubik.OddHTMPackedWindow
+public import Rubik.OddHTMCompactWindow
 public import Rubik.OddHTMPhaseTwo17
 public import Rubik.OddHTMTranslatedCosets
 public import Rubik.OddHTMCompactPhase
@@ -66,6 +67,7 @@ public import Rubik.OddHTMDepthFourChecked
 public import Rubik.OddHTMDepthFourSixChecked
 public import Rubik.OddHTMDepthFourSevenChecked
 public import Rubik.OddHTMDepthFourEightChecked
+public import Rubik.OddHTMDepthFourNineChecked
 public import Rubik.OddHTMShallowCoverage
 public import Rubik.OddHTMShortJobs
 public import Rubik.OddHTMThreeMoveJob
