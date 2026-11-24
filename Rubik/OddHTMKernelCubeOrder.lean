@@ -75,6 +75,40 @@ theorem cubeCoordinates_injective : Function.Injective cubeCoordinates := by
   intro p q h
   exact Subtype.ext (CubieModel.eq_of_coordinates h)
 
+private theorem perm_eq_of_prefix {n : Nat} {f g : Equiv.Perm (Fin (n + 1))}
+    (hp : ∀ i : Fin n, f i.castSucc = g i.castSucc) : f = g := by
+  apply Equiv.ext
+  intro i
+  refine Fin.lastCases ?_ hp i
+  obtain ⟨j, hj⟩ := g.surjective (f (Fin.last n))
+  revert hj
+  refine Fin.lastCases (fun h => h.symm) ?_ j
+  intro k h
+  exact (Fin.castSucc_ne_last k (f.injective ((hp k).trans h))).elim
+
+/-- Eighteen stickers determine whether a reachable position is solved. -/
+theorem reachable_eq_one_of_markers {p : PositionPerm} (hp : p ∈ cubeGroup)
+    (hc : ∀ i : Fin 7, p (cornerSticker (i.castSucc, 0)) = cornerSticker (i.castSucc, 0))
+    (he : ∀ i : Fin 11, p (edgeSticker (i.castSucc, 0)) = edgeSticker (i.castSucc, 0)) :
+    p = 1 := by
+  obtain ⟨a⟩ := cubeGroup_cubies hp
+  have hc' (i : Fin 7) : a.corner.onSticker (i.castSucc, 0) = (i.castSucc, 0) :=
+    cornerSticker_injective ((a.corner_agrees _).trans (hc i))
+  have he' (i : Fin 11) : a.edge.onSticker (i.castSucc, 0) = (i.castSucc, 0) :=
+    edgeSticker_injective ((a.edge_agrees _).trans (he i))
+  apply CubieModel.eq_of_coordinates (a := a) (b := CubieModel.one)
+  refine Prod.ext (Prod.ext ?_ ?_) (Prod.ext ?_ ?_)
+  · exact perm_eq_of_prefix (fun i => congrArg Prod.fst (hc' i))
+  · funext i
+    simpa only [CubieModel.coordinates, CubieModel.one, CornerAction.id,
+      CornerAction.onSticker, zero_add] using congrArg Prod.snd (hc' i)
+  · apply Function.Embedding.ext
+    intro i
+    exact congrArg Prod.fst (he' (Fin.castLE (by decide) i))
+  · funext i
+    simpa only [CubieModel.coordinates, CubieModel.one, EdgeAction.id,
+      EdgeAction.onSticker, zero_add] using congrArg Prod.snd (he' i)
+
 theorem cubeCoordinates_card : Nat.card CubeCoordinates = 43252003274489856000 := by
   classical
   rw [Nat.card_eq_fintype_card]

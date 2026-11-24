@@ -20,10 +20,10 @@ private theorem edgeCode_sticker (e : EdgeSticker) : edgeCode (edgeSticker e) = 
   obtain ⟨i, b⟩ := e
   fin_cases i <;> fin_cases b <;> decide +kernel
 
-private theorem cornerSticker_injective : Function.Injective cornerSticker :=
+theorem cornerSticker_injective : Function.Injective cornerSticker :=
   (show Function.LeftInverse cornerCode cornerSticker from cornerCode_sticker).injective
 
-private theorem edgeSticker_injective : Function.Injective edgeSticker :=
+theorem edgeSticker_injective : Function.Injective edgeSticker :=
   (show Function.LeftInverse edgeCode edgeSticker from edgeCode_sticker).injective
 
 private theorem index_classified (i : Fin 54) :
