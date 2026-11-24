@@ -29,13 +29,13 @@ private def rotationWord (r : Rotation) : List (Move 0) :=
 private def rotation (rs : List Rotation) : Equiv.Perm (Sticker 0) :=
   eval permutation (rs.flatMap rotationWord)
 
-private def axes : List Axis := [.x, .y, .z]
+def axes : List Axis := [.x, .y, .z]
 private def angles : List Angle := [.positive, .half, .negative]
-private def sides : List Bool := [false, true]
+def sides : List Bool := [false, true]
 
-private def faces : List Face := axes.flatMap fun a => sides.map fun b => (a,b)
+def faces : List Face := axes.flatMap fun a => sides.map fun b => (a,b)
 
-private def coords : List (Coord 0) := [none, some (0,false), some (0,true)]
+def coords : List (Coord 0) := [none, some (0,false), some (0,true)]
 
 private theorem mem_coords (c : Coord 0) : c ∈ coords := by
   rcases c with _ | ⟨d,b⟩
@@ -69,17 +69,18 @@ private def faceSignature (p : Equiv.Perm (Sticker 0)) : List (Slot 0) :=
 private def orientations : List (List Rotation) :=
   candidates.eraseDupsBy (fun r s => faceSignature (rotation r) == faceSignature (rotation s))
 
-private def slots : List (Slot 0) := do
+def slots : List (Slot 0) := do
   let x ← coords
   let y ← coords
   let z ← coords
   let f ← faces
   return ((x,y,z),f)
 
-private def stickers : List (Sticker 0) :=
+/-- The 54 stickers of the fixed three-by-three model. -/
+def referenceStickers : List (Sticker 0) :=
   slots.filterMap fun s => if h : OnSurface s then some ⟨s,h⟩ else none
 
-private theorem mem_stickers (s : Sticker 0) : s ∈ stickers := by
+theorem mem_referenceStickers (s : Sticker 0) : s ∈ referenceStickers := by
   rcases s with ⟨⟨⟨x,y,z⟩,f⟩,hs⟩
   apply List.mem_filterMap.mpr
   refine ⟨((x,y,z),f), ?_, by simp [hs]⟩
@@ -88,13 +89,13 @@ private theorem mem_stickers (s : Sticker 0) : s ∈ stickers := by
       List.mem_flatMap.mpr ⟨f, mem_faces f, by simp⟩⟩⟩⟩
 
 private def stickerSignature (p : Equiv.Perm (Sticker 0)) : List (Slot 0) :=
-  stickers.map fun s => (p s).val
+  referenceStickers.map fun s => (p s).val
 
 private theorem stickerSignature_inj : Function.Injective stickerSignature := by
   intro p q h
   apply Equiv.ext
   intro s
-  obtain ⟨i, hi, he⟩ := List.mem_iff_getElem.mp (mem_stickers s)
+  obtain ⟨i, hi, he⟩ := List.mem_iff_getElem.mp (mem_referenceStickers s)
   have hv := congrArg (fun v : List (Slot 0) => v[i]?) h
   apply Subtype.ext
   simpa only [stickerSignature, List.getElem?_map, List.getElem?_eq_getElem hi, Option.map_some, he,

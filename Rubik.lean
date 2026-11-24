@@ -5,6 +5,8 @@ public import Rubik.CubeOdd
 public import Rubik.OddExceptional
 public import Rubik.OddReduced
 public import Rubik.OddOrientation
+public import Rubik.OddHTM
+public import Rubik.OddHTMCoset
 public import Rubik.OddWholeCube
 public import Rubik.FlatAsymptotics
 public import Rubik.FlatCounting
