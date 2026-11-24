@@ -82,4 +82,32 @@ theorem compactPhase_index (w : List Turn) :
     (compactPhase w).index = jobIndex (jobKey w) := by
   rw [compactPhase_correct, CompactPhase.ofWord_index]
 
+/-- Enumerate canonical continuations while sharing the compact state of
+each prefix. The reversed prefix supports constant-time extension. -/
+def foldCompactWords {A : Type} (emit : A → List Turn → CompactPhase → A) :
+    Nat → Option Turn → List Turn → CompactPhase → A → A
+  | 0, _, rev, p, acc => emit acc rev.reverse p
+  | n + 1, previous, rev, p, acc =>
+    (turns.filter fun t => previous.all fun prev => decide (Next prev t)).foldl
+      (fun a t => foldCompactWords emit n (some t) (t :: rev) ((cachedPhaseJobMove t).step p) a)
+      acc
+
+theorem foldCompactWords_eq {A : Type} (emit : A → List Turn → CompactPhase → A)
+    (n : Nat) (previous : Option Turn) (rev : List Turn) (acc : A) :
+    foldCompactWords emit n previous rev (compactPhase rev.reverse) acc =
+      (continuations n previous).foldl
+        (fun a tail => let w := rev.reverse ++ tail; emit a w (compactPhase w)) acc := by
+  induction n generalizing previous rev acc with
+  | zero => simp only [foldCompactWords, continuations, List.foldl_cons, List.foldl_nil, List.append_nil]
+  | succ n ih =>
+    simp only [foldCompactWords, continuations, List.foldl_flatMap, List.foldl_map]
+    congr 1
+    funext a t
+    have hstep : (cachedPhaseJobMove t).step (compactPhase rev.reverse) =
+        compactPhase (t :: rev).reverse := by
+      rw [List.reverse_cons]
+      simp only [compactPhase, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    rw [hstep, ih]
+    simp only [List.reverse_cons, List.append_assoc, List.singleton_append]
+
 end Rubik.Cube.Odd.HTM

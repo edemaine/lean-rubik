@@ -50,11 +50,35 @@ theorem checkEntryTranslations_sound {exceptions : List DensePhaseTwo} {radius d
 def wordsThrough (depth : Nat) : List (List Turn) :=
   (List.range (depth + 1)).flatMap fun n => continuations n none
 
+def insertShallowWord (acc : Std.HashMap JobIndex (List (List Turn)))
+    (w : List Turn) (p : CompactPhase) : Std.HashMap JobIndex (List (List Turn)) :=
+  let key := p.index
+  acc.insert key (w :: (acc[key]?.getD []))
+
 def shallowWordBuckets (depth : Nat) : List (List (List Turn)) :=
-  let index := (wordsThrough depth).foldl (fun (acc : Std.HashMap JobIndex (List (List Turn))) w =>
-    let key := (compactPhase w).index
-    acc.insert key (w :: (acc[key]?.getD []))) {}
+  let index := (depth + 1).fold
+    (fun n _ acc => foldCompactWords insertShallowWord n none [] (compactPhase []) acc) {}
   index.toList.map Prod.snd
+
+theorem shallowWordBuckets_eq (depth : Nat) :
+    shallowWordBuckets depth =
+      ((wordsThrough depth).foldl (fun acc w => insertShallowWord acc w (compactPhase w))
+        {}).toList.map Prod.snd := by
+  have h (n : Nat) :
+      n.fold (fun i _ acc => foldCompactWords insertShallowWord i none [] (compactPhase []) acc) {} =
+        ((List.range n).flatMap fun i => continuations i none).foldl
+          (fun acc w => insertShallowWord acc w (compactPhase w)) {} := by
+    induction n with
+    | zero => simp only [Nat.fold_zero, List.range_zero, List.flatMap_nil, List.foldl_nil]
+    | succ n ih =>
+      simp only [Nat.fold_succ, List.range_succ, List.flatMap_append, List.flatMap_cons,
+        List.flatMap_nil, List.append_nil, List.foldl_append]
+      rw [ih]
+      simpa only [List.reverse_nil, List.nil_append] using
+        foldCompactWords_eq insertShallowWord n none []
+          (((List.range n).flatMap fun i => continuations i none).foldl
+            (fun acc w => insertShallowWord acc w (compactPhase w)) {})
+  exact congrArg (fun table => table.toList.map Prod.snd) (h (depth + 1))
 
 def checkWordBucket (exceptions : List DensePhaseTwo) (depth : Nat) (bucket : List (List Turn)) :
     Option (List Turn) :=
