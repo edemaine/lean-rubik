@@ -52,6 +52,7 @@ public import Rubik.OddHTMShallowJobs
 public import Rubik.OddHTMShallowPatch
 public import Rubik.OddHTMDepthThree
 public import Rubik.OddHTMShiftTable
+public import Rubik.OddHTMDepthThreeFast
 public import Rubik.OddHTMShortJobs
 public import Rubik.OddHTMThreeMoveJob
 public import Rubik.OddHTMEntryDepth
