@@ -23,12 +23,16 @@ def cornerIndex (s : Sticker 0) : Fin 24 :=
   ((List.finRange 24).find? fun i => (cornerWire i).val == s.val).getD 0
 
 theorem cornerIndex_wire (i : Fin 24) : cornerIndex (cornerWire i) = i := by
-  suffices h : ∀ k : Fin 24, cornerIndex (cornerWire k) = k by exact h i
-  decide +native
+  fin_cases i <;> decide +kernel
 
 theorem cornerWire_index (s : Sticker 0) : cornerWire (cornerIndex s) = s := by
-  suffices h : ∀ p : Sticker 0, cornerWire (cornerIndex p) = p by exact h s
-  decide +native
+  rcases s with ⟨⟨⟨⟨dx, x⟩, ⟨dy, y⟩, ⟨dz, z⟩⟩, a, side⟩, hs⟩
+  have hx : dx = 0 := Fin.ext (Nat.lt_one_iff.mp dx.isLt)
+  have hy : dy = 0 := Fin.ext (Nat.lt_one_iff.mp dy.isLt)
+  have hz : dz = 0 := Fin.ext (Nat.lt_one_iff.mp dz.isLt)
+  subst dx dy dz
+  change coordinate a ((0, x), (0, y), (0, z)) = (0, side) at hs
+  cases a <;> cases x <;> cases y <;> cases z <;> cases side <;> cases hs <;> decide +kernel
 
 def cornerWires : Fin 24 ≃ Sticker 0 where
   toFun := cornerWire
@@ -63,11 +67,16 @@ theorem cornerMarkers_mem (i : Fin 24) : i ∈ cornerMarkers ↔ i.val % 3 = 0 :
 theorem cornerMarkers_nodup : cornerMarkers.Nodup :=
   (List.nodup_finRange 24).filter _
 
+set_option maxRecDepth 8192 in
 theorem cornerPeer_turn (t : Move 0) (i : Fin 24) :
     cornerTurn t (cornerPeer i) = cornerPeer (cornerTurn t i) := by
-  suffices h : ∀ (v : Move 0) (k : Fin 24),
-      cornerTurn v (cornerPeer k) = cornerPeer (cornerTurn v k) by exact h t i
-  decide +native
+  have h (v : Move 0) : (List.finRange 24).all (fun k =>
+      cornerTurn v (cornerPeer k) == cornerPeer (cornerTurn v k)) = true := by
+    rcases v with ⟨a, ⟨d, side⟩, angle⟩
+    have hd : d = 0 := Fin.ext (Nat.lt_one_iff.mp d.isLt)
+    subst d
+    cases a <;> cases side <;> cases angle <;> decide +kernel
+  exact beq_iff_eq.mp (List.all_eq_true.mp (h t) i (List.mem_finRange i))
 
 theorem cornerPeer_word (w : List (Move 0)) (i : Fin 24) :
     eval cornerTurn w (cornerPeer i) = cornerPeer (eval cornerTurn w i) := by
@@ -78,9 +87,21 @@ theorem cornerPeer_word (w : List (Move 0)) (i : Fin 24) :
 
 theorem cornerMarkers_cover (i : Fin 24) :
     ∃ k ∈ cornerMarkers, i = k ∨ i = cornerPeer k ∨ i = cornerPeer (cornerPeer k) := by
-  suffices h : ∀ i : Fin 24,
-      ∃ k ∈ cornerMarkers, i = k ∨ i = cornerPeer k ∨ i = cornerPeer (cornerPeer k) by exact h i
-  decide +native
+  let k : Fin 24 := ⟨3 * (i.val / 3), by have := i.isLt; omega⟩
+  refine ⟨k, (cornerMarkers_mem k).mpr (by dsimp [k]; omega), ?_⟩
+  rcases (show i.val % 3 = 0 ∨ i.val % 3 = 1 ∨ i.val % 3 = 2 by omega) with h | h | h
+  · left
+    apply Fin.ext
+    dsimp [k]
+    omega
+  · right; left
+    apply Fin.ext
+    dsimp [cornerPeer, k]
+    omega
+  · right; right
+    apply Fin.ext
+    dsimp [cornerPeer, k]
+    omega
 
 theorem corner_fixed_of_markers (w : List (Move 0))
     (hw : ∀ i ∈ cornerMarkers, eval cornerTurn w i = i) :

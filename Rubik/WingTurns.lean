@@ -12,16 +12,25 @@ namespace Rubik.Cube
 
 open Equiv Equiv.Perm
 
+set_option maxRecDepth 8192 in
 private theorem reference_wing_turn (t : Move 1) (i : Fin 24) (b : Bool) :
     permutation t (wingSticker 1 (wingWire i) b) =
       wingSticker 1 (wingWire (wingAction (permutation t) i)) b := by
-  suffices h : ∀ (t : Move 1) (i : Fin 24) (b : Bool),
-      permutation t (wingSticker 1 (wingWire i) b) =
-        wingSticker 1 (wingWire (wingAction (permutation t) i)) b by exact h t i b
-  decide +native
+  have h (turn : Move 1) : (List.finRange 24).all (fun k => [false, true].all (fun side =>
+      (permutation turn (wingSticker 1 (wingWire k) side)).val ==
+        (wingSticker 1 (wingWire (wingAction (permutation turn) k)) side).val)) = true := by
+    rcases turn with ⟨a, ⟨d, side⟩, angle⟩
+    fin_cases d <;> cases a <;> cases side <;> cases angle <;> decide +kernel
+  have hi := List.all_eq_true.mp (h t) i (List.mem_finRange i)
+  exact Subtype.ext (beq_iff_eq.mp (List.all_eq_true.mp hi b (by cases b <;> simp)))
 
 private theorem refWing_injective : Function.Injective refWing := by
-  decide +native
+  let index (s : Sticker 1) : Fin 24 :=
+    ((List.finRange 24).find? fun j => (refWing j).val == s.val).getD 0
+  have h (i : Fin 24) : index (refWing i) = i := by
+    dsimp only [index]
+    fin_cases i <;> decide +kernel
+  exact Function.LeftInverse.injective h
 
 theorem wingAction_inverse (t : Move 1) (k : Fin 24) :
     wingAction (permutation (inverse t)) (wingAction (permutation t) k) = k := by
@@ -77,7 +86,8 @@ private theorem parity_reference :
       swap (0 : Fin 24) 1 * (swap 0 3 * swap 0 2) := by
   have h : ∀ k : Fin 24, wingReferenceTurn (.x, (1, false), .positive) k =
       ((swap 0 1 * (swap 0 3 * swap 0 2) : Perm (Fin 24)) k) := by
-    decide +native
+    intro k
+    fin_cases k <;> decide +kernel
   exact Equiv.ext h
 
 theorem wingMove_parityTurn {m : ℕ} (i j : Fin m) :

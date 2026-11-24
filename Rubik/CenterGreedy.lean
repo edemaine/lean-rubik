@@ -13,32 +13,44 @@ namespace Rubik.Cube
 
 open Network
 
-private theorem canonical_check :
-    (List.finRange 24).all (fun a =>
-      (List.finRange 24).all (fun b =>
-        (List.finRange 24).all (fun c =>
-          if a ≠ b ∧ a ≠ c ∧ b ≠ c ∧ a.val / 4 ≠ b.val / 4 then
-            let t := canonicalTriple a b c
-            usableTriple t &&
-              (List.finRange 24).all (fun k => cycle t.1 t.2.1 t.2.2 k == cycle a b c k)
-          else true))) = true := by
-  decide +native
+private theorem cycle_rotate {a b c : Fin 24} (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c) :
+    cycle b c a = cycle a b c := by
+  apply Equiv.ext
+  intro k
+  rcases eq_or_ne k a with rfl | ha
+  · simp [cycle, Equiv.swap_apply_of_ne_of_ne, hab, hab.symm, hac, hbc]
+  rcases eq_or_ne k b with rfl | hb
+  · simp [cycle, Equiv.swap_apply_of_ne_of_ne, hac.symm, hbc.symm]
+  rcases eq_or_ne k c with rfl | hc
+  · simp [cycle, Equiv.swap_apply_of_ne_of_ne, hac.symm, hbc.symm]
+  · simp [cycle, Equiv.swap_apply_of_ne_of_ne, ha, hb, hc]
 
 private theorem canonical_spec (a b c : Fin 24)
     (h : a ≠ b ∧ a ≠ c ∧ b ≠ c ∧ a.val / 4 ≠ b.val / 4) :
     let t := canonicalTriple a b c
     usableTriple t = true ∧ cycle t.1 t.2.1 t.2.2 = cycle a b c := by
-  have ha := List.all_eq_true.mp canonical_check a (List.mem_finRange a)
-  have hb := List.all_eq_true.mp ha b (List.mem_finRange b)
-  have hc := List.all_eq_true.mp hb c (List.mem_finRange c)
-  let t := canonicalTriple a b c
-  change (if a ≠ b ∧ a ≠ c ∧ b ≠ c ∧ a.val / 4 ≠ b.val / 4 then
-    usableTriple t &&
-      (List.finRange 24).all (fun k => cycle t.1 t.2.1 t.2.2 k == cycle a b c k)
-    else true) = true at hc
-  rw [ite_eq_left h, Bool.and_eq_true_iff] at hc
-  refine ⟨hc.1, Equiv.ext fun k => ?_⟩
-  exact beq_iff_eq.mp (List.all_eq_true.mp hc.2 k (List.mem_finRange k))
+  obtain ⟨hab, hac, hbc, hface⟩ := h
+  have usable {x y z : Fin 24} (hxy : x < y) (hxz : x < z) (hyz : y ≠ z)
+      (hfaces : ¬ (x.val / 4 = y.val / 4 ∧ x.val / 4 = z.val / 4)) :
+      usableTriple (x, y, z) = true := by
+    simpa [usableTriple, hxy, hxz, hyz] using (not_and_or.mp hfaces)
+  dsimp only
+  unfold canonicalTriple
+  split
+  · rename_i ha
+    exact ⟨usable (lt_of_le_of_ne ha.1 hab) (lt_of_le_of_ne ha.2 hac) hbc
+      (fun he => hface he.1), rfl⟩
+  · rename_i ha
+    split
+    · rename_i hb
+      have hba : b < a := by omega
+      exact ⟨usable (lt_of_le_of_ne hb hbc) hba hac.symm (fun he => hface he.2.symm),
+        cycle_rotate hab hac hbc⟩
+    · rename_i hb
+      have hca : c < a := by omega
+      have hcb : c < b := by omega
+      exact ⟨usable hca hcb hab (fun he => hface (he.1.symm.trans he.2)),
+        (cycle_rotate hbc hab.symm hac.symm).trans (cycle_rotate hab hac hbc)⟩
 
 theorem orbitTarget_val (k : Fin 24) : (orbitTarget k).val = k.val / 4 := by
   fin_cases k <;> rfl

@@ -60,7 +60,44 @@ private theorem code_lt_of_first_lt {s t : CenterTriple} (h : s.1 < t.1) :
   omega
 
 private theorem wingTriples_ordered : wingTriples.Pairwise (fun s t => tripleCode s < tripleCode t) := by
-  decide +native
+  let emit (a b c : Fin 24) : List CenterTriple :=
+    if a < b ∧ a < c ∧ b ≠ c then [(a, b, c)] else []
+  have single {a b c : Fin 24} {t : CenterTriple} (ht : t ∈ emit a b c) : t = (a, b, c) := by
+    unfold emit at ht
+    split at ht <;> simp_all
+  have ordered : (List.finRange 24).Pairwise (fun i j => i < j) := by decide +kernel
+  change ((List.finRange 24).flatMap fun a => (List.finRange 24).flatMap fun b =>
+    (List.finRange 24).flatMap (emit a b)).Pairwise _
+  refine List.pairwise_flatMap.mpr ⟨?_, ordered.imp ?_⟩
+  · intro a _
+    refine List.pairwise_flatMap.mpr ⟨?_, ordered.imp ?_⟩
+    · intro b _
+      refine List.pairwise_flatMap.mpr ⟨?_, ordered.imp ?_⟩
+      · intro c _
+        unfold emit
+        split <;> simp
+      · intro c d hcd s hs t ht
+        obtain rfl := single hs
+        obtain rfl := single ht
+        change 576 * a.val + 24 * b.val + c.val < 576 * a.val + 24 * b.val + d.val
+        exact Nat.add_lt_add_left hcd _
+    · intro b d hbd s hs t ht
+      obtain ⟨c, _, hs⟩ := List.mem_flatMap.mp hs
+      obtain ⟨e, _, ht⟩ := List.mem_flatMap.mp ht
+      obtain rfl := single hs
+      obtain rfl := single ht
+      change 576 * a.val + 24 * b.val + c.val < 576 * a.val + 24 * d.val + e.val
+      have : b.val < d.val := hbd
+      have := c.isLt
+      omega
+  · intro a b hab s hs t ht
+    obtain ⟨c, _, hs⟩ := List.mem_flatMap.mp hs
+    obtain ⟨d, _, ht⟩ := List.mem_flatMap.mp ht
+    obtain ⟨e, _, hs⟩ := List.mem_flatMap.mp hs
+    obtain ⟨f, _, ht⟩ := List.mem_flatMap.mp ht
+    obtain rfl := single hs
+    obtain rfl := single ht
+    exact code_lt_of_first_lt hab
 
 /-- Every even wing permutation has a solution that is a subsequence of
 the universal order of the 4,048 wing 3-cycles. -/
