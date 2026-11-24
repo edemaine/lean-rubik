@@ -124,12 +124,12 @@ theorem stageSortCost_le (m w : ℕ) (hw : 0 < w) (hwm : w ≤ m)
 open Filter
 open scoped Topology
 
-/-- The word-RAM sorting cost of all strips of one stage is linear in the
-number of orbits for the same widths as the move-count proof. -/
-theorem stageSortCost_eventually :
+/-- The width used in the move bound also gives the size needed by the
+word-RAM loop and bounds its workspace. -/
+theorem stripWidth_admissible_eventually :
     ∀ᶠ m : ℕ in atTop,
       let w := stripWidth ((m : ℝ) + 1)
-      (m / w + 1) * stripSortCost m w ≤ 1060 * m ^ 2 := by
+      0 < w ∧ w ≤ m ∧ Nat.log 2 (m + 1) + 1 ≤ 4 * w ∧ w ≤ Nat.log2 (m + 1) := by
   have hsmall : ∀ᶠ x : ℝ in atTop, lg x / x < 1 / 2 :=
     (tendsto_order.mp
       (Real.isLittleO_logb_id_atTop (b := 2)).tendsto_div_nhds_zero).2 _ (by norm_num)
@@ -160,7 +160,24 @@ theorem stageSortCost_eventually :
     rw [← Nat.log2_eq_log_two]
     simpa only [lg, x, Nat.cast_add, Nat.cast_one] using Real.log2_le_logb (m + 1)
   have hwp : (1 : ℝ) ≤ w := by exact_mod_cast (Nat.succ_le_of_lt hpos)
-  apply stageSortCost_le m w hpos (by exact_mod_cast hwb)
-  exact_mod_cast (show (Nat.log 2 (m + 1) : ℝ) + 1 ≤ 4 * (w : ℝ) by linarith)
+  have hcap : w ≤ Nat.log2 (m + 1) := by
+    have he : ((m + 1 : ℕ) : ℝ) = x := by simp [x]
+    have hb : (w : ℝ) ≤ lg ((m + 1 : ℕ) : ℝ) := by rwa [he]
+    have hn := Nat.le_floor hb
+    have hf : ⌊lg ((m + 1 : ℕ) : ℝ)⌋₊ = Nat.log2 (m + 1) :=
+      (Real.natFloor_logb_natCast 2 (m + 1)).trans Nat.log2_eq_log_two.symm
+    rwa [hf] at hn
+  change 0 < w ∧ w ≤ m ∧ Nat.log 2 (m + 1) + 1 ≤ 4 * w ∧ w ≤ Nat.log2 (m + 1)
+  exact ⟨hpos, by exact_mod_cast hwb, by
+    exact_mod_cast (show (Nat.log 2 (m + 1) : ℝ) + 1 ≤ 4 * (w : ℝ) by linarith), hcap⟩
+
+/-- The word-RAM sorting cost of all strips of one stage is linear in the
+number of orbits for the same widths as the move-count proof. -/
+theorem stageSortCost_eventually :
+    ∀ᶠ m : ℕ in atTop,
+      let w := stripWidth ((m : ℝ) + 1)
+      (m / w + 1) * stripSortCost m w ≤ 1060 * m ^ 2 := by
+  filter_upwards [stripWidth_admissible_eventually] with m hm
+  exact stageSortCost_le _ _ hm.1 hm.2.1 hm.2.2.1
 
 end Rubik
