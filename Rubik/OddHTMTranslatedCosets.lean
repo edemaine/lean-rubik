@@ -40,7 +40,7 @@ def checkTranslatedBallsWith (exceptions : List DensePhaseTwo) (hits : List pres
     let ranks := TranslationRanks.ofRows exceptions
     let offsets := rest.map (fun b => cachedDenseStep ranks (b * a⁻¹))
     let patchAt := patch a
-    exceptions.all fun q => offsets.any (fun step => !(excluded.contains (step q))) || patchAt q
+    exceptions.all fun q => offsets.any (fun step => !(excluded.contains (step.apply q))) || patchAt q
 
 theorem checkTranslatedBallsWith_sound {exceptions : List DensePhaseTwo} {radius depth : Nat}
     {hits : List preservedPhase} {p : PositionPerm} {patch : preservedPhase → DensePhaseTwo → Bool}

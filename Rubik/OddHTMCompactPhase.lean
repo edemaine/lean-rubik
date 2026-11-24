@@ -27,15 +27,27 @@ theorem CompactPhase.ofWord_index (w : List Turn) :
   rfl
 
 structure PhaseJobMove where
-  edges : PhaseEdgeMove
+  edgePull : Vector EdgeIndex 12
+  edgeFlip : EdgeMask
   cornerPull : Vector (CornerIndex × CornerTwist) 8
 
 def phaseJobMove (t : Turn) : PhaseJobMove :=
-  let a := generatorCornerAction (inverseTurn t)
-  ⟨phaseEdgeMove t, Vector.ofFn fun i => (a.piece i, a.twist i)⟩
+  let edge := generatorEdgeAction (inverseTurn t)
+  let corner := generatorCornerAction (inverseTurn t)
+  ⟨Vector.ofFn edge.piece, Network.pack fun i => orientationBit (edge.flip i),
+    Vector.ofFn fun i => (corner.piece i, corner.twist i)⟩
+
+def PhaseJobMove.stepEdges (move : PhaseJobMove) (k : CoverKey) : CoverKey :=
+  let pull := fun i : EdgeIndex => move.edgePull[i.val]
+  (shuffleMask pull k.1, shuffleMask pull k.2 ^^^ move.edgeFlip)
+
+theorem phaseJobMove_stepEdges (t : Turn) (k : CoverKey) :
+    (phaseJobMove t).stepEdges k = (phaseEdgeMove t).step k := by
+  simp only [PhaseJobMove.stepEdges, phaseJobMove, phaseEdgeMove, PhaseEdgeMove.step,
+    maskLookup_table, Vector.getElem_ofFn, Fin.eta]
 
 def PhaseJobMove.step (move : PhaseJobMove) (p : CompactPhase) : CompactPhase :=
-  ⟨move.edges.step p.edges, Vector.ofFn fun i =>
+  ⟨move.stepEdges p.edges, Vector.ofFn fun i =>
     let (src, twist) := move.cornerPull[i.val]
     twist + p.corners[src.val]⟩
 
@@ -46,8 +58,9 @@ theorem cornerOccupants_append_turn (w : List Turn) (t : Turn) :
 
 theorem phaseJobMove_word (w : List Turn) (t : Turn) :
     (phaseJobMove t).step (CompactPhase.ofWord w) = CompactPhase.ofWord (w ++ [t]) := by
-  simp only [PhaseJobMove.step, phaseJobMove, CompactPhase.ofWord, phaseEdgeMove_word,
-    cornerOccupants_append_turn, Vector.getElem_ofFn, Fin.eta, CornerAction.comp]
+  simp only [PhaseJobMove.step, CompactPhase.ofWord, phaseJobMove_stepEdges, phaseEdgeMove_word]
+  simp only [phaseJobMove, cornerOccupants_append_turn, Vector.getElem_ofFn, Fin.eta,
+    CornerAction.comp]
 
 def phaseJobMoves : List (Turn × PhaseJobMove) := turns.map fun t => (t, phaseJobMove t)
 

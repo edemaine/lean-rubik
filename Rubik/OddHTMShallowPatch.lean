@@ -28,7 +28,7 @@ def checkLayerPatch (exceptions : List DensePhaseTwo) (early late : List preserv
   let ranks := TranslationRanks.ofRows exceptions
   checkTranslatedBallsWith exceptions early fun a =>
     let offsets := late.map (fun b => cachedDenseStep ranks (b * a⁻¹))
-    fun q => offsets.any fun step => rowMarked layer (step q)
+    fun q => offsets.any fun step => rowMarked layer (step.apply q)
 
 theorem checkLayerPatch_sound {exceptions : List DensePhaseTwo}
     {early late : List preservedPhase} {layer : ByteArray}
