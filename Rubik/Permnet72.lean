@@ -2,6 +2,7 @@ module
 
 public import Rubik.Network
 public meta import Rubik.Network
+import Rubik.NetworkBitmap
 
 /-! The 24-to-12 and 12-to-4 stages of permnet72, from §4.8. -/
 
@@ -68,10 +69,12 @@ def split12to4 : List (List (Fin 12 × Fin 12)) :=
 /-- The initial split has 32 stages and the two three-color sorts have 20 each. -/
 theorem permnet72_length : split24to12.length + 2 * split12to4.length = 72 := by decide
 
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 0 in
 theorem split24to12_correct (x : BitVec 24) (hx : x.cpop.toNat = 12) :
     CanSolve (bitNetwork split24to12) (4095 : BitVec 24) x := by
-  apply checkBinary_correct _ _ _ ?_ x hx
-  decide +native
+  apply canSolve_of_bitmap_eq ?_ hx
+  decide +kernel
 
 theorem split12to4_correct (x y : BitVec 12) (hx : x.cpop.toNat = 4)
     (hy : y.cpop.toNat = 4) (hxy : x &&& y = 0) :

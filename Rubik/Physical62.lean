@@ -4,6 +4,7 @@ public import Rubik.Physical72
 public meta import Rubik.Physical61Data
 public meta import Rubik.ExceptionalBatch
 public meta import Rubik.Network
+import Rubik.NetworkBitmap
 import Mathlib.Tactic
 
 /-! The 62-stage schedule of Appendix E, including its rotated second triple. -/
@@ -157,10 +158,12 @@ def permnet62Swaps : List (List (Fin 24 × Fin 24)) :=
 private theorem physical62_swaps : physical62Templates.map StageTemplate.swaps =
     permnet62Swaps.map (liftSwaps wireOrder62) := by decide
 
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 0 in
 private theorem permnet62_binary (x : BitVec 24) (hx : x.cpop.toNat = 12) :
     CanSolve (bitNetwork split62.2) (4095 : BitVec 24) x := by
-  apply checkBinary_correct _ _ _ ?_ x hx
-  decide +native
+  apply canSolve_of_bitmap_eq ?_ hx
+  decide +kernel
 
 private theorem permnet62_ternary (stages : List (List (Fin 12 × Fin 12)))
     (h : checkTernary stages ((15 : BitVec 12), (240 : BitVec 12)) 4 4 = true)
