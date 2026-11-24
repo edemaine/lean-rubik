@@ -51,6 +51,13 @@ theorem entryShiftsThrough_sound (base : List Turn) (depth : Nat) (words : List 
   · exact entryShift_hit h (by assumption)
   · contradiction
 
+def decodePackedWord (word : String) : Option (List Turn) :=
+  word.toList.mapM fun c =>
+    if 'A' ≤ c ∧ c ≤ 'R' then turns[c.toNat - 'A'.toNat]? else none
+
+def decodePackedWords (line : String) : Option (List (List Turn)) :=
+  ((line.splitOn " ").filter fun w => !w.isEmpty).mapM decodePackedWord
+
 structure PackedEntryJob where
   base : List Turn
   primary : List Turn
