@@ -74,6 +74,7 @@ public import Rubik.OddHTMShallowCoverage
 public import Rubik.OddHTMCanonicalCover
 public import Rubik.OddHTMDepthFiveNineChecked
 public import Rubik.OddHTMDepthFivePatchedChecked
+public import Rubik.OddHTMDepthFiveProfileChecked
 public import Rubik.OddHTMVerifiedCover
 public import Rubik.OddHTMShortJobs
 public import Rubik.OddHTMThreeMoveJob
