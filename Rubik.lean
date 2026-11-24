@@ -35,6 +35,9 @@ public import Rubik.OddHTMDenseSearch
 public import Rubik.OddHTMDenseVerify
 public import Rubik.OddHTMRowBitmap
 public import Rubik.OddHTMRowParallel
+public import Rubik.OddHTMRowInsert
+public import Rubik.OddHTMRowVerify
+public import Rubik.OddHTMPhaseDecode
 public import Rubik.OddHTMPhaseTwoBound
 public import Rubik.OddHTMEdgeCoverCheck
 public import Rubik.OddHTMPublishedCover

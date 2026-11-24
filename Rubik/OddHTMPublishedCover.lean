@@ -3,6 +3,7 @@ module
 public import Rubik.OddHTMEdgeCoverCheck
 public import Rubik.OddHTMJobCover
 public import Rubik.OddHTMDenseVerify
+public import Rubik.OddHTMRowVerify
 import Mathlib.Tactic
 
 /-! Connect the checked edge cover to the depth-twenty coset jobs. -/
@@ -101,6 +102,14 @@ theorem diameter20_of_checked_dense_jobs {estimate : PhaseKey → ℕ} (jobs : L
     OuterDiameterLE 20 :=
   diameter20_of_published_job_solutions jobs
     (fun job hj _ hg hkey => checkDenseCoset_sound (List.all_eq_true.mp hsolved job hj) hg hkey)
+    (checked_jobCover hcover)
+
+theorem diameter20_of_checked_row_jobs {estimate : PhaseKey → ℕ} (jobs : List CosetJob)
+    (hsolved : jobs.all (checkRowCoset estimate 20) = true)
+    (hcover : checkJobCover publishedCover jobs = true) :
+    OuterDiameterLE 20 :=
+  diameter20_of_published_job_solutions jobs
+    (fun job hj _ hg hkey => checkRowCoset_sound (List.all_eq_true.mp hsolved job hj) hg hkey)
     (checked_jobCover hcover)
 
 end Rubik.Cube.Odd.HTM
