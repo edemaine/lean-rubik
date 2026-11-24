@@ -68,26 +68,4 @@ theorem packedCornerMove_eq (t : Fin 18) (i : Fin 24) :
     fin_cases u <;> decide +kernel
   exact beq_iff_eq.mp (List.all_eq_true.mp (check t) i (List.mem_finRange i))
 
-def decodeCornerWord : Nat → Nat → List (Move 0)
-  | 0, _ => []
-  | n + 1, code => cornerMoveAt (Fin.ofNat 18 (code % 32)) :: decodeCornerWord n (code / 32)
-
-theorem decodeCornerWord_length (n code : Nat) : (decodeCornerWord n code).length = n := by
-  induction n generalizing code with
-  | zero => rfl
-  | succ n ih => simp only [decodeCornerWord, List.length_cons, ih]
-
-def applyPackedCornerWord : Nat → Nat → Fin 24 → Fin 24
-  | 0, _, i => i
-  | n + 1, code, i =>
-    applyPackedCornerWord n (code / 32) (packedCornerMove (Fin.ofNat 18 (code % 32)) i)
-
-theorem applyPackedCornerWord_eq (n code : Nat) (i : Fin 24) :
-    applyPackedCornerWord n code i = eval cornerTurn (decodeCornerWord n code) i := by
-  induction n generalizing i code with
-  | zero => rfl
-  | succ n ih =>
-    simp only [applyPackedCornerWord, decodeCornerWord, eval_cons, Equiv.Perm.mul_apply, ih,
-      packedCornerMove_eq]
-
 end Rubik.Cube
