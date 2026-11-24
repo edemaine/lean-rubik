@@ -42,14 +42,46 @@ private theorem add_sound {state : State} {k : Nat} {q : DensePhaseTwo}
       · exact hs.2 u hu
       · exact ⟨g, hg, hit⟩
 
+def rankSteps {α : Type} (codec : α ≃ Fin 8) (move : Equiv.Perm α) : Vector (Fin 40320) 40320 :=
+  let images := Vector.ofFn fun i => (codec.permCongr move i).val
+  Vector.ofFn fun i =>
+    ⟨movedRank8 images i, (movedRank8_congr codec move i).symm ▸
+      ((codec.permCongr.trans (permIndex 8)) (move * (codec.permCongr.trans (permIndex 8)).symm i)).isLt⟩
+
+set_option maxRecDepth 1024 in
+private theorem rankSteps_eq {α : Type} (codec : α ≃ Fin 8) (move : Equiv.Perm α) :
+    rankSteps codec move = Vector.ofFn fun i =>
+      (codec.permCongr.trans (permIndex 8)) (move * (codec.permCongr.trans (permIndex 8)).symm i) := by
+  unfold rankSteps
+  apply congrArg (fun f : Fin 40320 → Fin 40320 => Vector.ofFn f)
+  funext i
+  apply Fin.ext
+  exact movedRank8_congr codec move i
+
+def fastTransition (move : preservedPhase) : DenseTransition :=
+  ⟨rankSteps phaseCornerIndex (markedPermutation move 3 .y),
+    rankSteps phaseEdgeIndex (markedPermutation move 2 .y),
+    Vector.ofFn (denseMiddleStep move)⟩
+
+private theorem fastTransition_eq (move : preservedPhase) :
+    fastTransition move = denseTransition move := by
+  simp only [fastTransition, rankSteps_eq]
+  rfl
+
+def fastTransitions : List (Turn × DenseTransition) :=
+  phaseTwoMoves.attach.map fun t => (t.val, fastTransition (phaseTwoTurn t.val t.property))
+
+private theorem fastTransitions_eq : fastTransitions = phaseTwoTransitions := by
+  simp only [fastTransitions, phaseTwoTransitions, fastTransition_eq]
+
 def next (state : State) : State :=
   state.frontier.foldl (fun acc q =>
-    phaseTwoTransitions.foldl (fun step (_, table) => add step (table.apply q)) acc)
+    fastTransitions.foldl (fun step (_, table) => add step (table.apply q)) acc)
     ⟨state.bitmap, #[]⟩
 
 private theorem next_sound {state : State} {k : Nat} (h : state.soundAt k) :
     (next state).soundAt (k + 1) := by
-  rw [next, ← Array.foldl_toList]
+  rw [next, ← Array.foldl_toList, fastTransitions_eq]
   refine List.foldlRecOn (motive := fun acc : State => acc.soundAt (k + 1)) _ _ ?_ ?_
   · exact ⟨h.1.mono (Nat.le_succ k), by simp⟩
   · intro acc ha q hq
