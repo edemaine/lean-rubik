@@ -77,6 +77,7 @@ public import Rubik.OddHTMDepthFivePatchedChecked
 public import Rubik.OddHTMDepthFiveProfileChecked
 public import Rubik.OddHTMDepthFiveExtendedChecked
 public import Rubik.OddHTMVerifiedCover
+public import Rubik.OddHTMDepthFiveRemaining
 public import Rubik.OddHTMShortJobs
 public import Rubik.OddHTMThreeMoveJob
 public import Rubik.OddHTMEntryDepth
