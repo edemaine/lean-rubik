@@ -38,6 +38,9 @@ public import Rubik.OddHTMRowParallel
 public import Rubik.OddHTMRowInsert
 public import Rubik.OddHTMRowVerify
 public import Rubik.OddHTMPhaseDecode
+public import Rubik.OddHTMPhaseEdge
+public import Rubik.OddHTMEdgeDistances
+public import Rubik.OddHTMEdgePruning
 public import Rubik.OddHTMPhaseTwoBound
 public import Rubik.OddHTMPhaseTwo18
 public import Rubik.OddHTMShortJobs
