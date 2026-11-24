@@ -87,20 +87,34 @@ private theorem interiorCount_lift {m : ℕ} {d : Fin (m + 1)} (hd : d ≠ 0) (s
     fin_cases k <;> simp [untagDepth, hd]
   simp [interiorCount, hc]
 
-attribute [local instance] Fintype.decidableForallFintype
-
 private theorem reference_classes (s : Sticker 1) :
     ((coordinate .x s.val.1).1 = 0 ∧ (coordinate .y s.val.1).1 = 0 ∧
         (coordinate .z s.val.1).1 = 0) ∨
       (∃ (k : Fin 24) (b : Bool), wingSticker 1 (wingWire k) b = s) ∨
       ∃ k : Fin 24, diagonalWire k = s := by
-  revert s
-  decide +native
+  rcases s with ⟨⟨⟨⟨dx, x⟩, ⟨dy, y⟩, ⟨dz, z⟩⟩, a, side⟩, hs⟩
+  cases a with
+  | x =>
+    change (dx, x) = (0, side) at hs
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hs
+    fin_cases dy <;> fin_cases dz <;> cases x <;> cases y <;> cases z <;> cases hs <;> decide +kernel
+  | y =>
+    change (dy, y) = (0, side) at hs
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hs
+    fin_cases dx <;> fin_cases dz <;> cases x <;> cases y <;> cases z <;> cases hs <;> decide +kernel
+  | z =>
+    change (dz, z) = (0, side) at hs
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hs
+    fin_cases dx <;> fin_cases dy <;> cases x <;> cases y <;> cases z <;> cases hs <;> decide +kernel
 
 private theorem reference_counts :
     (∀ (k : Fin 24) (b : Bool), interiorCount (wingSticker (m := 1) 1 (wingWire k) b) = 1) ∧
       ∀ k : Fin 24, interiorCount (diagonalWire k) = 2 := by
-  decide +native
+  constructor
+  · intro k b
+    fin_cases k <;> cases b <;> decide +kernel
+  · intro k
+    fin_cases k <;> decide +kernel
 
 theorem even_exceptional_classes {m : ℕ} (i : Fin m) (s : Sticker m) (hs : OneDepth i.succ s) :
     DepthsIn (· = 0) s ∨ (∃ (k : Fin 24) (b : Bool), wingSticker i.succ (wingWire k) b = s) ∨
