@@ -28,6 +28,7 @@ public import Rubik.CenterCycles
 public import Rubik.CenterGreedy
 public import Rubik.DiagonalCycles
 public import Rubik.CenterPreprocessLocal
+public import Rubik.PreprocessReference
 public import Rubik.EvenFinite
 public import Rubik.DiscreteBounds
 public import Rubik.CenterUniversal
