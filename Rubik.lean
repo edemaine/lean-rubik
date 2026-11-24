@@ -5,6 +5,7 @@ public import Rubik.CubeOdd
 public import Rubik.OddExceptional
 public import Rubik.OddWholeCube
 public import Rubik.FlatAsymptotics
+public import Rubik.FlatCounting
 public import Rubik.FlatFive
 public import Rubik.FlatOdd
 public import Rubik.Greedy
