@@ -65,7 +65,7 @@ def checkCornerAction (p : PositionPerm) : Bool :=
 set_option maxRecDepth 8192 in
 theorem cornerGenerator_check :
     (turns.all fun t => checkCornerAction (action t)) = true := by
-  decide +native
+  decide +kernel
 
 structure CornerAction where
   piece : Equiv.Perm CornerIndex
@@ -133,7 +133,7 @@ def cornerPhaseLabel (b : CornerTwist) : Option Axis := if b = 0 then some .y el
 set_option maxRecDepth 4096 in
 private theorem cornerPhaseLabel_check :
     (cornerStickers.all fun e => cornerPhaseLabel e.2 == phaseLabel (cornerSticker e)) = true := by
-  decide +native
+  decide +kernel
 
 theorem cornerPhaseLabel_eq (e : CornerSticker) : cornerPhaseLabel e.2 = phaseLabel (cornerSticker e) :=
   beq_iff_eq.mp (List.all_eq_true.mp cornerPhaseLabel_check e (mem_cornerStickers e))

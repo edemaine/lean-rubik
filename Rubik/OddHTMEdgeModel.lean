@@ -65,7 +65,7 @@ def checkEdgeAction (p : PositionPerm) : Bool :=
 set_option maxRecDepth 8192 in
 theorem generatorCheck_correct :
     (turns.all fun t => checkEdgeAction (action t)) = true := by
-  decide +native
+  decide +kernel
 
 set_option maxRecDepth 8192 in
 theorem symmetryEdgeCheck_correct :
@@ -137,7 +137,7 @@ theorem wordEdgeAction_apply (w : List Turn) (e : EdgeSticker) :
 set_option maxRecDepth 4096 in
 private theorem edgeCodeCheck :
     (edgeStickers.all fun e => edgeCode (edgeSticker e) == e) = true := by
-  decide +native
+  decide +kernel
 
 theorem edgeCode_sticker (e : EdgeSticker) : edgeCode (edgeSticker e) = e :=
   beq_iff_eq.mp (List.all_eq_true.mp edgeCodeCheck e (mem_edgeStickers e))
@@ -156,14 +156,14 @@ def edgePhaseLabel (e : EdgeSticker) : Option Axis :=
 set_option maxRecDepth 4096 in
 private theorem edgePhaseLabelCheck :
     (edgeStickers.all fun e => edgePhaseLabel e == phaseLabel (edgeSticker e)) = true := by
-  decide +native
+  decide +kernel
 
 theorem edgePhaseLabel_eq (e : EdgeSticker) : edgePhaseLabel e = phaseLabel (edgeSticker e) :=
   beq_iff_eq.mp (List.all_eq_true.mp edgePhaseLabelCheck e (mem_edgeStickers e))
 
 theorem edgeFamilies_size :
     ([Axis.x, .y, .z].map fun a => ((List.finRange 12).filter fun i => edgeFamily i == a).length) =
-      [4, 4, 4] := by decide +native
+      [4, 4, 4] := by decide +kernel
 
 /-- Occupants indexed by their destination edge slots, with each orientation
 bit measured against the published frame. -/
@@ -219,7 +219,7 @@ theorem edgeOccupants_four (w : List Turn) (a : Axis) :
   let f (i : EdgeIndex) := if edgeFamily i = a then (1 : ℕ) else 0
   change (∑ i, f ((edgeOccupants w).piece i)) = 4
   rw [Equiv.sum_comp (edgeOccupants w).piece f]
-  cases a <;> decide +native
+  cases a <;> decide +kernel
 
 def cycleAxis : Axis → Axis
   | .x => .y
@@ -250,7 +250,7 @@ def axisCycle : PositionPerm :=
 set_option maxRecDepth 8192 in
 private theorem axisCycle_check :
     (symmetries.any fun s => stickerSignature s == stickerSignature axisCycle) = true := by
-  decide +native
+  decide +kernel
 
 theorem axisCycle_mem : axisCycle ∈ symmetries := by
   obtain ⟨s, hs, he⟩ := List.any_eq_true.mp axisCycle_check
