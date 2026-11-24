@@ -31,6 +31,7 @@ public import Rubik.CenterPreprocessLocal
 public import Rubik.CenterPairReplay
 public import Rubik.CenterReferenceReplay
 public import Rubik.CenterReplayRAM
+public import Rubik.CenterReplayPass
 public import Rubik.PreprocessReference
 public import Rubik.PreprocessSearch
 public import Rubik.PreprocessLookupRAM
