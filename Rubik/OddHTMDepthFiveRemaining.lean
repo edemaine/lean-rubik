@@ -17,7 +17,7 @@ def remainingDepthFiveTargets : List (List Turn) :=
     !(verifiedDiameterKeys.contains (compactPhase w).index)
 
 set_option maxRecDepth 8192 in
-theorem remainingDepthFiveTargets_count : remainingDepthFiveTargets.length = 1786 := by
+theorem remainingDepthFiveTargets_count : remainingDepthFiveTargets.length = 1623 := by
   decide +native
 
 theorem solvedBy_of_verifiedDiameterPhase {g : PositionPerm} (hg : g ∈ cubeGroup)
