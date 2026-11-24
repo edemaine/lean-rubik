@@ -94,7 +94,8 @@ theorem eval_projectBatch_shared {m : ℕ} {d : Fin (m + 1)} (hd : d ≠ 0)
   simp [activeDepth, hr', hc']
 
 
+set_option maxRecDepth 8192 in
 theorem physical61_word_lengths : physical61Templates.all (fun t => t.word.length ≤ 40) = true := by
-  decide +native
+  decide +kernel
 
 end Rubik.Cube
