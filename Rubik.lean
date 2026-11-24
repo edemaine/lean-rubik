@@ -43,6 +43,8 @@ public import Rubik.OddHTMEdgeDistances
 public import Rubik.OddHTMEdgePruning
 public import Rubik.OddHTMPhaseTwoBound
 public import Rubik.OddHTMPhaseTwo18
+public import Rubik.OddHTMRowExceptions
+public import Rubik.OddHTMTranslatedCosets
 public import Rubik.OddHTMShortJobs
 public import Rubik.OddHTMThreeMoveJob
 public import Rubik.OddHTMEntryDepth
