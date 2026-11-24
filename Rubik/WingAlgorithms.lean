@@ -305,19 +305,6 @@ private theorem cycle_image {P : Type} [DecidableEq P] (r : Equiv.Perm P) (a b c
     split_ifs <;> rfl
   rw [h, h]
 
-private theorem moved_filter_zero_iff {m : Nat} (w : List (Move m))
-    (filter : Sticker m → Prop) [DecidablePred filter] :
-    ((moved w).filter filter).card = 0 ↔
-      ∀ s, filter s → eval permutation w s = s := by
-  constructor
-  · exact fixes_of_moved_filter_empty w filter
-  · intro h
-    apply Finset.card_eq_zero.mpr
-    apply Finset.eq_empty_iff_forall_notMem.mpr
-    intro s hs
-    obtain ⟨hmove, hp⟩ := Finset.mem_filter.mp hs
-    exact (mem_moved _ _).mp hmove (h _ hp)
-
 private theorem moved_zero_iff {m : Nat} (w : List (Move m)) :
     (moved w).card = 0 ↔ ∀ s, eval permutation w s = s := by
   simpa only [Finset.filter_true, forall_true_left] using moved_filter_zero_iff w (fun _ => True)
@@ -354,18 +341,9 @@ private theorem rotateMoveWord_depth {m : Nat} (axes : List Axis) (v : Move m) :
     change (rotateMoveWord axes (rotateMove r v)).2.1.1 = _
     exact ih _
 
-private theorem frameQuarter_speffz_preimage (r : Axis) (i : Fin 24) :
-    ∃ j : Fin 24, frameQuarter r (speffz (m := 2) 1 2 j) = speffz 1 2 i := by
-  cases r <;> fin_cases i <;> decide +kernel
-
 private theorem frameWord_speffz_preimage (axes : List Axis) (i : Fin 24) :
-    ∃ j : Fin 24, frameWord axes (speffz (m := 2) 1 2 j) = speffz 1 2 i := by
-  induction axes generalizing i with
-  | nil => exact ⟨i, rfl⟩
-  | cons r axes ih =>
-    obtain ⟨j, hj⟩ := ih i
-    obtain ⟨k, hk⟩ := frameQuarter_speffz_preimage r j
-    exact ⟨k, by simp only [frameWord, eval_cons, Equiv.Perm.mul_apply, hk]; exact hj⟩
+    ∃ j : Fin 24, frameWord axes (speffz (m := 2) 1 2 j) = speffz 1 2 i :=
+  ⟨(frameCenterWord axes).symm i, by rw [frameWord_speffz, Equiv.apply_symm_apply]⟩
 
 private theorem reorientBatch_apply {m : Nat} (axes : List Axis) (rows cols : List (Fin (m + 1)))
     (word : List (Move 2)) (s : Sticker m) :
@@ -484,30 +462,6 @@ private theorem wingBaseWord_check (i : Fin 87) :
     checkWing wingBaseTriples[i] (wingBaseWord i) = true := by
   fin_cases i <;> decide +kernel
 
-
-private theorem cycle_rotate {a b c : Fin 24} (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c) :
-    cycle b c a = cycle a b c := by
-  apply Equiv.ext
-  intro k
-  rcases eq_or_ne k a with rfl | ha
-  · simp [cycle, Equiv.swap_apply_of_ne_of_ne, hab, hab.symm, hac, hbc]
-  rcases eq_or_ne k b with rfl | hb
-  · simp [cycle, Equiv.swap_apply_of_ne_of_ne, hac.symm, hbc.symm]
-  rcases eq_or_ne k c with rfl | hc
-  · simp [cycle, Equiv.swap_apply_of_ne_of_ne, hac.symm, hbc.symm]
-  · simp [cycle, Equiv.swap_apply_of_ne_of_ne, ha, hb, hc]
-
-private theorem canonicalTriple_cycle (a b c : Fin 24)
-    (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c) :
-    let t := canonicalTriple a b c
-    cycle t.1 t.2.1 t.2.2 = cycle a b c := by
-  dsimp only
-  unfold canonicalTriple
-  split
-  · rfl
-  · split
-    · exact cycle_rotate hab hac hbc
-    · exact (cycle_rotate hbc hab.symm hac.symm).trans (cycle_rotate hab hac hbc)
 
 private theorem checkWing_canonical (a b c : Fin 24) (w : List (Move 2))
     (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c) (hw : checkWing (a,b,c) w = true) :
