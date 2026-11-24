@@ -1,8 +1,8 @@
 module
 
-public import Rubik.CornerModel
+public import Rubik.CornerMoves
 public import Rubik.NetworkColor
-public meta import Rubik.CornerModel
+public meta import Rubik.CornerMoves
 public meta import Rubik.NetworkColor
 import Mathlib.Data.List.Permutation
 import Mathlib.Tactic
@@ -14,22 +14,6 @@ import Mathlib.Tactic
 namespace Rubik.Cube
 
 open Equiv Equiv.Perm Network
-
-def cornerMoves : List (Move 0) := do
-  let axis ← [Axis.x, Axis.y, Axis.z]
-  let side ← [false, true]
-  let angle ← [Angle.positive, Angle.half, Angle.negative]
-  [(axis, (0, side), angle)]
-
-theorem cornerMoves_mem (t : Move 0) : t ∈ cornerMoves := by
-  rcases t with ⟨a, ⟨d, s⟩, angle⟩
-  have hd : d = 0 := Fin.ext (by
-    have := d.isLt
-    change d.val < 1 at this
-    change d.val = 0
-    omega)
-  subst d
-  cases a <;> cases s <;> cases angle <;> decide
 
 def follow {S : Type*} (step : Move 0 → S → S) (word : List (Move 0)) (s : S) : S :=
   word.foldl (fun v t => step t v) s
