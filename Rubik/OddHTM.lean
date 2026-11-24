@@ -80,7 +80,7 @@ private def relatorCheck : Bool :=
     else true
 
 set_option maxRecDepth 4096 in
-private theorem relatorCheck_correct : relatorCheck = true := by decide +native
+private theorem relatorCheck_correct : relatorCheck = true := by decide +kernel
 
 theorem fuse_eval {a b : Turn} (h : a.1 = b.1) :
     eval action (fuse a b) = action b * action a := by
@@ -215,9 +215,46 @@ theorem canonical_search_complete (w : List Turn) {k : ℕ} (hw : w.length ≤ k
   obtain ⟨v, hv, hvlen, hact⟩ := canonical_rep w
   exact ⟨v.length, hvlen.trans hw, v, (mem_continuations _ _ _).mpr ⟨rfl, hv⟩, hact⟩
 
-set_option maxRecDepth 4096 in
+private def countAfter : Nat → Bool → Nat
+  | 0, _ => 1
+  | k + 1, side => 6 * countAfter k true + (if side then 9 else 6) * countAfter k false
+
+private theorem count_after_step (t : Turn) (count : Bool → Nat) :
+    (((turns.filter fun u => decide (Next t u)).map fun u => count u.1.2).sum) =
+      6 * count true + (if t.1.2 then 9 else 6) * count false := by
+  rcases t with ⟨⟨axis, side⟩, angle⟩
+  cases axis <;> cases side <;> simp [turns, Next] <;> omega
+
+private theorem length_continuations_after (n : Nat) (t : Turn) :
+    (continuations n (some t)).length = countAfter n t.1.2 := by
+  induction n generalizing t with
+  | zero => rfl
+  | succ k ih =>
+    simp only [continuations, Option.all_some, List.length_flatMap, List.length_map, ih,
+      countAfter]
+    exact count_after_step t (countAfter k)
+
+private def countFromStart : Nat → Nat
+  | 0 => 1
+  | k + 1 => 9 * (countAfter k true + countAfter k false)
+
+private theorem count_start_step (count : Bool → Nat) :
+    ((turns.map fun t => count t.1.2).sum) = 9 * (count true + count false) := by
+  simp [turns]
+  omega
+
+private theorem length_continuations_from_start (n : Nat) :
+    (continuations n none).length = countFromStart n := by
+  cases n with
+  | zero => rfl
+  | succ k =>
+    simp only [continuations, Option.all_none, List.filter_true, List.length_flatMap,
+      List.length_map, length_continuations_after, countFromStart]
+    exact count_start_step (countAfter k)
+
 theorem canonical_layer_counts :
     ((List.range 5).map fun n => (continuations n none).length) = [1, 18, 243, 3240, 43254] := by
-  decide +native
+  simp only [length_continuations_from_start]
+  decide
 
 end Rubik.Cube.Odd.HTM
