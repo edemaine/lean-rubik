@@ -107,8 +107,10 @@ def middleImages (p : preservedPhase) : Fin 2 ↪ Mark 2 .x :=
   ⟨fun i => markedPermutation p 2 .x (middleWitness i),
    (markedPermutation p 2 .x).injective.comp middleWitness_injective⟩
 
-def phaseCoordinates (p : preservedPhase) :
-    Equiv.Perm (Mark 3 .y) × Equiv.Perm (Mark 2 .y) × (Fin 2 ↪ Mark 2 .x) :=
+abbrev PhaseCoordinates :=
+  Equiv.Perm (Mark 3 .y) × Equiv.Perm (Mark 2 .y) × (Fin 2 ↪ Mark 2 .x)
+
+def phaseCoordinates (p : preservedPhase) : PhaseCoordinates :=
   (markedPermutation p 3 .y, markedPermutation p 2 .y, middleImages p)
 
 set_option maxRecDepth 8192 in
@@ -179,36 +181,51 @@ theorem phaseCoordinates_injective : Function.Injective phaseCoordinates := by
     rw [hmark l.pivot hm, Equiv.symm_apply_apply])
   exact (inv_mul_eq_one.mp he).symm
 
-theorem preservedPhase_order_le : Nat.card preservedPhase ≤ 19508428800 := by
+theorem phaseCoordinates_card : Nat.card PhaseCoordinates = 19508428800 := by
   classical
   have h₁ := (mark_card 3 .y).trans marked_sizes.1
   have h₂ := (mark_card 2 .y).trans marked_sizes.2.1
-  have h₃ := (mark_card 2 .x).trans marked_sizes.2.2
   let e : Mark 2 .x ≃ Fin 4 := ((marked_nodup 2 .x).getEquiv _).symm.trans (finCongr marked_sizes.2.2)
   have hmid : Nat.card (Fin 2 ↪ Mark 2 .x) = 12 := by
     rw [Nat.card_congr (Equiv.embeddingCongr (Equiv.refl _) e), Nat.card_eq_fintype_card,
       Fintype.card_embedding_eq, Fintype.card_fin, Fintype.card_fin]
     decide
-  have hcard : Nat.card (Equiv.Perm (Mark 3 .y) × Equiv.Perm (Mark 2 .y) ×
-      (Fin 2 ↪ Mark 2 .x)) = 19508428800 := by
-    rw [Nat.card_prod, Nat.card_prod, Nat.card_perm, Nat.card_perm, h₁, h₂, hmid]
-    decide
-  rw [← hcard]
-  exact Finite.card_le_of_injective' phaseCoordinates_injective (by rw [hcard]; decide)
+  unfold PhaseCoordinates
+  rw [Nat.card_prod, Nat.card_prod, Nat.card_perm, Nat.card_perm, h₁, h₂, hmid]
+  decide
+
+instance : Finite PhaseCoordinates := Nat.finite_of_card_ne_zero (by rw [phaseCoordinates_card]; decide)
+
+theorem preservedPhase_order_le : Nat.card preservedPhase ≤ 19508428800 := by
+  rw [← phaseCoordinates_card]
+  exact Nat.card_le_card_of_injective _ phaseCoordinates_injective
 
 theorem phaseTwoGroup_eq : phaseTwoGroup = preservedPhase := by
-  have hne : Nat.card preservedPhase ≠ 0 := by
-    have h₁ := (mark_card 3 .y).trans marked_sizes.1
-    have h₂ := (mark_card 2 .y).trans marked_sizes.2.1
-    have h₃ := (mark_card 2 .x).trans marked_sizes.2.2
-    have : Finite (Mark 3 .y) := Nat.finite_of_card_ne_zero (by rw [h₁]; decide)
-    have : Finite (Mark 2 .y) := Nat.finite_of_card_ne_zero (by rw [h₂]; decide)
-    have : Finite (Mark 2 .x) := Nat.finite_of_card_ne_zero (by rw [h₃]; decide)
-    have : Finite preservedPhase := Finite.of_injective _ phaseCoordinates_injective
-    exact Nat.card_pos.ne'
-  have : Finite preservedPhase := Nat.finite_of_card_ne_zero hne
+  have : Finite preservedPhase := Finite.of_injective _ phaseCoordinates_injective
   exact Subgroup.eq_of_le_of_card_ge phaseTwo_le_preservedPhase
     (phaseTwoGroup_order.symm ▸ preservedPhase_order_le)
+
+/-- All coordinate combinations occur, so one bitmap address per combination
+suffices for the phase-two group. -/
+theorem phaseCoordinates_bijective : Function.Bijective phaseCoordinates := by
+  classical
+  have : Finite preservedPhase := Finite.of_injective _ phaseCoordinates_injective
+  have := Fintype.ofFinite preservedPhase
+  have := Fintype.ofFinite PhaseCoordinates
+  have h : Fintype.card preservedPhase = Fintype.card PhaseCoordinates := by
+    rw [← Nat.card_eq_fintype_card, ← Nat.card_eq_fintype_card, ← phaseTwoGroup_eq,
+      phaseTwoGroup_order, phaseCoordinates_card]
+  let e := Fintype.equivOfCardEq h
+  exact ⟨phaseCoordinates_injective, (Finite.injective_iff_surjective_of_equiv e).mp phaseCoordinates_injective⟩
+
+/-- Left multiplication updates the two permutations and the two middle-edge
+images independently. -/
+theorem phaseCoordinates_mul (a b : preservedPhase) :
+    phaseCoordinates (a * b) =
+      (markedPermutation a 3 .y * (phaseCoordinates b).1,
+       markedPermutation a 2 .y * (phaseCoordinates b).2.1,
+       (phaseCoordinates b).2.2.trans (markedPermutation a 2 .x).toEmbedding) := by
+  rfl
 
 /-- The phase key is the precise coset coordinate on reachable positions. -/
 theorem phaseOne_eq_iff_phaseTwo {p q : PositionPerm} (hp : p ∈ cubeGroup) (hq : q ∈ cubeGroup) :

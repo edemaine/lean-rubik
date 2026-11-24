@@ -14,6 +14,9 @@ public import Rubik.OddHTMStabilizer
 public import Rubik.OddHTMChainData
 public import Rubik.OddHTMPhaseTwo
 public import Rubik.OddHTMRank
+public import Rubik.OddHTMPhaseCount
+public import Rubik.OddHTMBitmap
+public import Rubik.OddHTMVerify
 public import Rubik.OddWholeCube
 public import Rubik.FlatAsymptotics
 public import Rubik.FlatCounting
