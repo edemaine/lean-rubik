@@ -72,6 +72,8 @@ public import Rubik.OddHTMJobCanon
 public import Rubik.OddHTMAxialSolves
 public import Rubik.OddHTMFastAxial
 public import Rubik.OddHTMJobReachable
+public import Rubik.OddHTMPackedJobIndex
+public import Rubik.OddHTMPackedPublishedCover
 public import Rubik.OddWholeCube
 public import Rubik.FlatAsymptotics
 public import Rubik.FlatCounting
