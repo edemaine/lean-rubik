@@ -66,6 +66,7 @@ public import Rubik.OddHTMDepthFourChecked
 public import Rubik.OddHTMDepthFourSixChecked
 public import Rubik.OddHTMDepthFourSevenChecked
 public import Rubik.OddHTMDepthFourEightChecked
+public import Rubik.OddHTMShallowCoverage
 public import Rubik.OddHTMShortJobs
 public import Rubik.OddHTMThreeMoveJob
 public import Rubik.OddHTMEntryDepth
