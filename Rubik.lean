@@ -54,6 +54,7 @@ public import Rubik.OddHTMPackedJob
 public import Rubik.OddHTMPackedWindow
 public import Rubik.OddHTMSparsePhaseTwo
 public import Rubik.OddHTMCornerRowCheck
+public import Rubik.OddHTMRowBatchCheck
 public import Rubik.OddHTMCompactWindow
 public import Rubik.OddHTMBatchedWindow
 public import Rubik.OddHTMPointWindow
