@@ -183,4 +183,16 @@ theorem even_cube_finite {m w : ℕ} (hm : 0 < m) (hw : 0 < w) (scramble : List 
       exact hsolve i s hi)
   · exact hmain.2 hs
 
+/-- The separate-orbit solve uses 144 turns per center orbit, with the
+paper's wing contribution and a 19-turn corner contribution. -/
+theorem even_cube_quadratic_finite {m : ℕ} (hm : 0 < m) (scramble : List (Move m)) :
+    ∃ word : List (Move m), Solves word (execute scramble solved) ∧
+      word.length ≤ 19 + m + wingCycleBudget m + 144 * m ^ 2 := by
+  obtain ⟨pre, hpre, hsol⟩ := solve_even_exceptional hm scramble
+  obtain ⟨word, hs, hlen⟩ := even_cube_quadratic_with hm scramble pre hsol
+  refine ⟨word, hs, hlen.trans ?_⟩
+  have hm' : m ≤ m * m := Nat.le_mul_of_pos_right _ hm
+  rw [pow_two]
+  omega
+
 end Rubik.Cube

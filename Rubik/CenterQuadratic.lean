@@ -66,14 +66,14 @@ theorem eval_flatMap_on {m : ℕ} {A : Type*} [DecidableEq A]
     · rw [hfix a (by simp) hai s hs, hnext s hs]
       simp [Ne.symm hai]
 
-/-- Solving centers separately gives a quadratic bound for all reachable even
-cubes with at least one interior depth. The linear budget covers the wings,
-corners, and diagonal center orbits. -/
-theorem even_cube_quadratic {m : ℕ} (hm : 0 < m) (scramble : List (Move m)) :
+/-- Complete an exceptional-piece solve by solving the off-diagonal center
+orbits separately, at a cost of at most 144 moves each. -/
+theorem even_cube_quadratic_with {m : ℕ} (hm : 0 < m) (scramble pre : List (Move m))
+    (hpre : ∀ (i : Fin m) (s : Sticker m), OneDepth i.succ s →
+      execute pre (execute scramble solved) s = solved s) :
     ∃ word : List (Move m), Solves word (execute scramble solved) ∧
-      word.length ≤ exceptionalConstant * (m + 1) + 144 * (m * m - m) := by
+      word.length ≤ pre.length + 144 * (m * m - m) := by
   classical
-  obtain ⟨pre, hprelen, hpre⟩ := exceptional_preprocess scramble
   let q := execute (scramble ++ pre) solved
   let pairs := (univ : Finset (Fin m)).offDiag
   have hlocal (p : Fin m × Fin m) (hp : p ∈ pairs) :
@@ -157,5 +157,14 @@ theorem even_cube_quadratic {m : ℕ} (hm : 0 < m) (scramble : List (Move m)) :
     rw [Finset.length_toList, offDiag_card, card_univ, Fintype.card_fin] at hlen
     rw [List.length_append]
     omega
+
+/-- Solving centers separately gives a quadratic bound for all reachable even
+cubes with at least one interior depth, using generic exceptional preprocessing. -/
+theorem even_cube_quadratic {m : ℕ} (hm : 0 < m) (scramble : List (Move m)) :
+    ∃ word : List (Move m), Solves word (execute scramble solved) ∧
+      word.length ≤ exceptionalConstant * (m + 1) + 144 * (m * m - m) := by
+  obtain ⟨pre, hprelen, hpre⟩ := exceptional_preprocess scramble
+  obtain ⟨word, hs, hlen⟩ := even_cube_quadratic_with hm scramble pre hpre
+  exact ⟨word, hs, hlen.trans (Nat.add_le_add_right hprelen _)⟩
 
 end Rubik.Cube
