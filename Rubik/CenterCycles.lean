@@ -46,7 +46,7 @@ def numberAxis : ℕ → Axis
 
 /-- All signed permutations of the cube axes. For a reflection the two
 depth labels are exchanged to return the image to the same center orbit. -/
-def centerVariants : List (List (Move 2)) := do
+def centerVariantsUsing (bases : List (List (Move 2))) : List (List (Move 2)) := do
   let axes ← ([0, 1, 2] : List ℕ).permutations
   let nx ← [false, true]
   let ny ← [false, true]
@@ -61,13 +61,15 @@ def centerVariants : List (List (Move 2)) := do
     let (axis, side) := speffzFace i
     let k := axisNumber axis
     (faceIndex (numberAxis (axes[k]?.getD 0), side ^^ flipped[k]?.getD false)).val).toArray
-  let base ← representatives
+  let base ← bases
   let word := base.map fun move =>
     let (a, (d, side), q) := reorient faces move
     if mirror then
       inverse (a, (if d = 0 then 0 else if d = 1 then 2 else 1, side), q)
     else (a, (d, side), q)
   [word, undo inverse word]
+
+def centerVariants : List (List (Move 2)) := centerVariantsUsing representatives
 
 def centerOuterTurns : List (Move 2) := do
   let face ← (List.range 6).map speffzFace
@@ -108,21 +110,21 @@ def mergeSliceTurns (w : List (Move 2)) : List (Move 2) :=
 def isTargetOrbit (s : Sticker 4) : Bool :=
   (List.finRange 24).any (fun i => s.val == (speffz 1 2 i).val)
 
-def checkCenterCycle (t : CenterTriple) (w : List (Move 2)) : Bool :=
+def checkCenterCycle (t : CenterTriple) (w : List (Move 2)) (limit : ℕ := 12) : Bool :=
   let p := cycle t.1 t.2.1 t.2.2
   let largeWord := w.map (mapMove (instantiateDepth (m := 4) 1 2))
-  decide (w.length ≤ 13) &&
+  decide (w.length ≤ limit) &&
     (List.finRange 24).all (fun i =>
       (eval permutation w (speffz 1 2 i)).val == (speffz (m := 2) 1 2 (p i)).val) &&
     (((moved largeWord).filter fun s => isTargetOrbit s = false).card == 0)
 
-/-- Each accepted word comes from one of the six base commutators by a
-signed axis permutation, optional inversion, and up to two outer setup turns. -/
-def centerCycleWords : Std.HashMap CenterTriple (List (Move 2)) := Id.run do
+/-- Generate words by signed axis permutations, inversion, and outer setup turns. -/
+def centerCycleWordsUsing (variants : List (List (Move 2))) (limit : ℕ) :
+    Std.HashMap CenterTriple (List (Move 2)) := Id.run do
   let setups := centerSetups.map fun u =>
     (u, ((List.finRange 24).map (referenceAction (eval permutation u))).toArray)
   let mut table := (∅ : Std.HashMap CenterTriple (List (Move 2)))
-  for word in centerVariants do
+  for word in variants do
     let p := eval permutation word
     let shifted := (List.finRange 24).filter fun i => (p (speffz 1 2 i)).val != (speffz 1 2 i).val
     if let [a, _, _] := shifted then
@@ -133,11 +135,28 @@ def centerCycleWords : Std.HashMap CenterTriple (List (Move 2)) := Id.run do
           (action[c.val]?.getD c)
         if usableTriple t && !table.contains t then
           let candidate := mergeSliceTurns (undo inverse u ++ word ++ u)
-          if candidate.length ≤ 13 then
+          if candidate.length ≤ limit then
             table := table.insert t candidate
   return table
 
-def centerCycleWord (t : CenterTriple) : List (Move 2) := centerCycleWords[t]?.getD []
+def centerCycleWords : Std.HashMap CenterTriple (List (Move 2)) :=
+  centerCycleWordsUsing centerVariants 13
+
+/-- The six commutators of Table 4.1 cover every usable center cycle. -/
+theorem centerCycles_from_commutators_check :
+    usableCenterTriples.all (fun t => checkCenterCycle t (centerCycleWords[t]?.getD []) 13) =
+      true := by
+  decide +native
+
+/-- An eleven-turn seed for the opposite-face diagonal case from the paper's
+supplementary bigseed.algs (rokicki/brob-paper-data, 41343d6). -/
+def oppositeDiagonalSeed : List (Move 2) :=
+  (parseReferenceWord "2F2 L 3U2 L 2B2 L' 3U2 L 2B2 L2 2F2").getD []
+
+def shortCenterCycleWords : Std.HashMap CenterTriple (List (Move 2)) :=
+  centerCycleWordsUsing (centerVariants ++ centerVariantsUsing [oppositeDiagonalSeed]) 12
+
+def centerCycleWord (t : CenterTriple) : List (Move 2) := shortCenterCycleWords[t]?.getD []
 
 theorem centerCycles_check :
     usableCenterTriples.all (fun t => checkCenterCycle t (centerCycleWord t)) = true := by
@@ -184,7 +203,7 @@ theorem usable_center_cycle_word {m : ℕ} {d e : Fin (m + 1)}
 every sticker outside its specified off-diagonal orbit. -/
 theorem usable_center_cycle {m : ℕ} {d e : Fin (m + 1)}
     (hd : d ≠ 0) (he : e ≠ 0) (hde : d ≠ e) (t : CenterTriple) (ht : usableTriple t = true) :
-    ∃ w : List (Move m), w.length ≤ 13 ∧
+    ∃ w : List (Move m), w.length ≤ 12 ∧
       (∀ k : Fin 24, eval permutation w (speffz d e k) =
         speffz d e (cycle t.1 t.2.1 t.2.2 k)) ∧
       ∀ s : Sticker m, (∀ k : Fin 24, speffz d e k ≠ s) → eval permutation w s = s := by
