@@ -93,6 +93,7 @@ public import Rubik.OddHTMDepthSixSevenChecked
 public import Rubik.OddHTMVerifiedCover
 public import Rubik.OddHTMDepthFiveRemaining
 public import Rubik.OddHTMDepthSixRemaining
+public import Rubik.OddHTMVerifiedCanonicalCover
 public import Rubik.OddHTMShortJobs
 public import Rubik.OddHTMThreeMoveJob
 public import Rubik.OddHTMEntryDepth
