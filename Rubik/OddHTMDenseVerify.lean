@@ -25,28 +25,48 @@ theorem densePrepasses_sound {p : PositionPerm} {k : ℕ} {bytes : ByteArray}
 
 def wordPosition (w : List Turn) : cubeGroup := ⟨eval action w, word_mem_cubeGroup w⟩
 
-def denseResidualAt (p : cubeGroup) (k : ℕ) (bytes : ByteArray) (w : List Turn) : ByteArray :=
+def markResidual {A : Type} (mark : A → preservedPhase → A)
+    (p : cubeGroup) (k : ℕ) (acc : A) (w : List Turn) : A :=
   if w.length ≤ k then
     let q := wordPosition w * p
     if h : phaseOne q.val = phaseOne 1 then
       let hit : preservedPhase := ⟨q.val, q.property, phaseOne_solved_iff.mp h⟩
-      insert bytes (denseRank hit).val
-    else bytes
-  else bytes
+      mark acc hit
+    else acc
+  else acc
 
-theorem denseResidualAt_sound {p : cubeGroup} {k : ℕ} {bytes : ByteArray}
-    (h : DenseSound p.val k bytes) (w : List Turn) :
-    DenseSound p.val k (denseResidualAt p k bytes w) := by
-  unfold denseResidualAt
+theorem markResidual_sound {A : Type} (mark : A → preservedPhase → A) (valid : A → Prop)
+    {p : cubeGroup} {k : ℕ} {acc : A}
+    (hmark : ∀ a g, valid a → CosetHit p.val k g.val → valid (mark a g))
+    (h : valid acc) (w : List Turn) : valid (markResidual mark p k acc w) := by
+  unfold markResidual
   split
   · rename_i hlen
     dsimp only
     split
     · rename_i hphase
-      apply denseInsert_sound h
+      apply hmark _ _ h
       exact cosetHit_iff.mpr ⟨phaseOne_solved_iff.mp hphase, w, hlen, rfl⟩
     · exact h
   · exact h
+
+def denseResidualAt (p : cubeGroup) (k : ℕ) (bytes : ByteArray) (w : List Turn) : ByteArray :=
+  markResidual (fun acc g => insert acc (denseRank g).val) p k bytes w
+
+theorem denseResidualAt_sound {p : cubeGroup} {k : ℕ} {bytes : ByteArray}
+    (h : DenseSound p.val k bytes) (w : List Turn) :
+    DenseSound p.val k (denseResidualAt p k bytes w) :=
+  markResidual_sound _ (DenseSound p.val k) (fun _ g hb hh => denseInsert_sound hb g hh) h w
+
+theorem solvedBy_of_coset_coverage (p : cubeGroup) {k : Nat}
+    (h : ∀ a : preservedPhase, CosetHit p.val k a.val)
+    {g : PositionPerm} (hg : g ∈ cubeGroup) (hphase : phaseOne g = phaseOne p.val) :
+    SolvedBy k g := by
+  have hm : g⁻¹ * p.val ∈ preservedPhase :=
+    phaseTwoGroup_eq ▸ (phaseOne_eq_iff_phaseTwo p.property hg).mp hphase.symm
+  have hh := (h ⟨_, hm⟩).2
+  change SolvedBy k (p.val * (g⁻¹ * p.val)⁻¹) at hh
+  rwa [show p.val * (g⁻¹ * p.val)⁻¹ = g by group] at hh
 
 end CosetBitmap
 
@@ -67,17 +87,13 @@ theorem checkDenseCoset_sound {estimate : PhaseKey → ℕ} {k : ℕ} {job : Cos
   split at h
   · rename_i hbudget
     let p := CosetBitmap.wordPosition job.representative
-    have hm : g⁻¹ * p.val ∈ preservedPhase :=
-      phaseTwoGroup_eq ▸ (phaseOne_eq_iff_phaseTwo p.property hg).mp hphase.symm
-    let a : preservedPhase := ⟨_, hm⟩
     have hs := CosetBitmap.denseSeed_sound estimate p job.searchDepth
     have hp := (CosetBitmap.densePrepasses_sound hs job.passes).mono hbudget
     have hr := List.foldlRecOn (motive := CosetBitmap.DenseSound p.val k)
       job.residual (CosetBitmap.denseResidualAt p k) hp
       (fun _ hbytes w _ => CosetBitmap.denseResidualAt_sound hbytes w)
-    have hh := (CosetBitmap.denseFull_coset hr h a).2
-    change SolvedBy k (p.val * (g⁻¹ * p.val)⁻¹) at hh
-    rwa [show p.val * (g⁻¹ * p.val)⁻¹ = g by group] at hh
+    exact CosetBitmap.solvedBy_of_coset_coverage p
+      (CosetBitmap.denseFull_coset hr h) hg hphase
   · contradiction
 
 end Rubik.Cube.Odd.HTM

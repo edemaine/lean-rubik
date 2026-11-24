@@ -42,31 +42,32 @@ def DenseSearchState.goal (s : DenseSearchState) (h : s.key = (phaseOne 1).toArr
 
 namespace CosetBitmap
 
-def foldDenseSearch (estimate : PhaseKey → ℕ) :
-    ℕ → Option Turn → DenseSearchState → ByteArray → ByteArray
-  | 0, _, s, bytes =>
-    if h : s.key = (phaseOne 1).toArray then insert bytes (denseRank (s.goal h)).val else bytes
-  | n + 1, previous, s, bytes =>
+def foldPhaseHits {A : Type} (estimate : PhaseKey → ℕ)
+    (mark : A → preservedPhase → A) : ℕ → Option Turn → DenseSearchState → A → A
+  | 0, _, s, acc =>
+    if h : s.key = (phaseOne 1).toArray then mark acc (s.goal h) else acc
+  | n + 1, previous, s, acc =>
     if estimate s.key.toList ≤ n + 1 then
       (searchPulls.attach.filter fun entry => previous.all fun prev => decide (Next prev entry.val.1)).foldl
-        (fun acc entry => foldDenseSearch estimate n (some entry.val.1) (s.step entry) acc) bytes
-    else bytes
+        (fun out entry => foldPhaseHits estimate mark n (some entry.val.1) (s.step entry) out) acc
+    else acc
 
-theorem foldDenseSearch_sound (estimate : PhaseKey → ℕ) {p : PositionPerm} {k : ℕ}
+theorem foldPhaseHits_sound {A : Type} (estimate : PhaseKey → ℕ) (mark : A → preservedPhase → A)
+    (valid : A → Prop) {p : PositionPerm} {k : ℕ}
+    (hmark : ∀ acc g, valid acc → CosetHit p k g.val → valid (mark acc g))
     (n : ℕ) (previous : Option Turn) (s : DenseSearchState) (path : List Turn)
     (hp : eval action path * p = s.position.val) (hlen : path.length + n ≤ k)
-    {bytes : ByteArray} (hb : DenseSound p k bytes) :
-    DenseSound p k (foldDenseSearch estimate n previous s bytes) := by
-  induction n generalizing previous s path bytes with
+    {acc : A} (hb : valid acc) : valid (foldPhaseHits estimate mark n previous s acc) := by
+  induction n generalizing previous s path acc with
   | zero =>
-    unfold foldDenseSearch
+    unfold foldPhaseHits
     split
     · rename_i hgoal
-      apply denseInsert_sound hb
+      apply hmark _ _ hb
       exact cosetHit_iff.mpr ⟨(s.goal hgoal).property.2, path, by omega, hp⟩
     · exact hb
   | succ n ih =>
-    unfold foldDenseSearch
+    unfold foldPhaseHits
     split
     · refine List.foldlRecOn _ _ hb ?_
       intro acc hacc entry _
@@ -77,6 +78,18 @@ theorem foldDenseSearch_sound (estimate : PhaseKey → ℕ) {p : PositionPerm} {
       · simp only [List.length_append, List.length_cons, List.length_nil]
         omega
     · exact hb
+
+def foldDenseSearch (estimate : PhaseKey → ℕ) :
+    ℕ → Option Turn → DenseSearchState → ByteArray → ByteArray :=
+  foldPhaseHits estimate fun bytes g => insert bytes (denseRank g).val
+
+theorem foldDenseSearch_sound (estimate : PhaseKey → ℕ) {p : PositionPerm} {k : ℕ}
+    (n : ℕ) (previous : Option Turn) (s : DenseSearchState) (path : List Turn)
+    (hp : eval action path * p = s.position.val) (hlen : path.length + n ≤ k)
+    {bytes : ByteArray} (hb : DenseSound p k bytes) :
+    DenseSound p k (foldDenseSearch estimate n previous s bytes) :=
+  foldPhaseHits_sound estimate _ (DenseSound p k)
+    (fun _ g h hhit => denseInsert_sound h g hhit) n previous s path hp hlen hb
 
 def denseSeed (estimate : PhaseKey → ℕ) (p : cubeGroup) : ℕ → ByteArray
   | 0 => foldDenseSearch estimate 0 none (.ofPosition p) (zeroBytes 2438553600)
