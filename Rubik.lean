@@ -29,6 +29,7 @@ public import Rubik.WingCycles
 public import Rubik.WingParity
 public import Rubik.WingAlgorithms
 public import Rubik.WingBudget
+public import Rubik.WingWhole
 public import Rubik.StripRAM
 public import Rubik.StripMaskRAM
 public import Rubik.StripRecordsRAM
