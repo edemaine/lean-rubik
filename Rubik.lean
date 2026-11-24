@@ -33,6 +33,7 @@ public import Rubik.OddHTMDenseTransitions
 public import Rubik.OddHTMDenseBitmap
 public import Rubik.OddHTMDenseSearch
 public import Rubik.OddHTMDenseVerify
+public import Rubik.OddHTMRowBitmap
 public import Rubik.OddHTMEdgeCoverCheck
 public import Rubik.OddHTMPublishedCover
 public import Rubik.OddHTMJobCanon
