@@ -7,6 +7,9 @@ public import Rubik.OddReduced
 public import Rubik.OddOrientation
 public import Rubik.OddHTM
 public import Rubik.OddHTMCoset
+public import Rubik.OddHTMSearch
+public import Rubik.OddHTMSymmetry
+public import Rubik.OddHTMPruning
 public import Rubik.OddWholeCube
 public import Rubik.FlatAsymptotics
 public import Rubik.FlatCounting

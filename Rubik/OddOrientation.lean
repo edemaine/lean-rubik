@@ -21,16 +21,16 @@ def faceCenter (f : Face) : Sticker 0 := by
 def FaceCentersSolved (p : Equiv.Perm (Sticker 0)) : Prop :=
   ∀ f : Face, p (faceCenter f) = faceCenter f
 
-private abbrev Rotation := Axis × Angle
+abbrev Rotation := Axis × Angle
 
-private def rotationWord (r : Rotation) : List (Move 0) :=
+def rotationWord (r : Rotation) : List (Move 0) :=
   [(r.1, some (0, false), r.2), (r.1, none, r.2), (r.1, some (0, true), r.2)]
 
-private def rotation (rs : List Rotation) : Equiv.Perm (Sticker 0) :=
+def rotation (rs : List Rotation) : Equiv.Perm (Sticker 0) :=
   eval permutation (rs.flatMap rotationWord)
 
 def axes : List Axis := [.x, .y, .z]
-private def angles : List Angle := [.positive, .half, .negative]
+def angles : List Angle := [.positive, .half, .negative]
 def sides : List Bool := [false, true]
 
 def faces : List Face := axes.flatMap fun a => sides.map fun b => (a,b)
@@ -58,15 +58,15 @@ private theorem mem_moves (t : Move 0) : t ∈ moves := by
 private def outerMoves : List (Move 0) :=
   moves.filter fun t => t.2.1.isSome
 
-private def rotations : List Rotation := axes.flatMap fun a => angles.map fun θ => (a,θ)
+def rotations : List Rotation := axes.flatMap fun a => angles.map fun θ => (a,θ)
 
-private def candidates : List (List Rotation) :=
+def candidates : List (List Rotation) :=
   [] :: rotations.map (fun r => [r]) ++ rotations.flatMap (fun a => rotations.map (fun b => [a,b]))
 
-private def faceSignature (p : Equiv.Perm (Sticker 0)) : List (Slot 0) :=
+def faceSignature (p : Equiv.Perm (Sticker 0)) : List (Slot 0) :=
   faces.map fun f => (p (faceCenter f)).val
 
-private def orientations : List (List Rotation) :=
+def orientations : List (List Rotation) :=
   candidates.eraseDupsBy (fun r s => faceSignature (rotation r) == faceSignature (rotation s))
 
 def slots : List (Slot 0) := do
@@ -88,10 +88,10 @@ theorem mem_referenceStickers (s : Sticker 0) : s ∈ referenceStickers := by
     ⟨y, mem_coords y, List.mem_flatMap.mpr ⟨z, mem_coords z,
       List.mem_flatMap.mpr ⟨f, mem_faces f, by simp⟩⟩⟩⟩
 
-private def stickerSignature (p : Equiv.Perm (Sticker 0)) : List (Slot 0) :=
+def stickerSignature (p : Equiv.Perm (Sticker 0)) : List (Slot 0) :=
   referenceStickers.map fun s => (p s).val
 
-private theorem stickerSignature_inj : Function.Injective stickerSignature := by
+theorem stickerSignature_inj : Function.Injective stickerSignature := by
   intro p q h
   apply Equiv.ext
   intro s
