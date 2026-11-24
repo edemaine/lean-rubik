@@ -4,6 +4,7 @@ public import Rubik.Physical61Data
 public import Rubik.SplitMask
 public meta import Rubik.Physical61Data
 public meta import Rubik.Network
+import Rubik.NetworkBitmap
 import Mathlib.Tactic
 
 /-! Universality of the 61 physical templates on the full 24-wire orbit. -/
@@ -26,20 +27,22 @@ def physical61Swaps : List (List (Fin 24 × Fin 24)) :=
 theorem physical61Swaps_eq : physical61Templates.map StageTemplate.swaps = physical61Swaps := by
   decide
 
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 0 in
 private theorem middleSplit_correct (x : BitVec 16) (hx : x.cpop.toNat = 8) :
     CanSolve (bitNetwork middleSplit) (255 : BitVec 16) x := by
-  apply checkBinary_correct _ _ _ ?_ x hx
-  decide +native
+  apply canSolve_of_bitmap_eq ?_ hx
+  decide +kernel
 
 private theorem middlePairSplit_correct (x : BitVec 8) (hx : x.cpop.toNat = 4) :
     CanSolve (bitNetwork middlePairSplit) (15 : BitVec 8) x := by
-  apply checkBinary_correct _ _ _ ?_ x hx
-  decide +native
+  apply canSolve_of_bitmap_eq ?_ hx
+  decide +kernel
 
 private theorem finalPairSplit_correct (x : BitVec 8) (hx : x.cpop.toNat = 4) :
     CanSolve (bitNetwork finalPairSplit) (15 : BitVec 8) x := by
-  apply checkBinary_correct _ _ _ ?_ x hx
-  decide +native
+  apply canSolve_of_bitmap_eq ?_ hx
+  decide +kernel
 
 private theorem colorNetwork_append {n : ℕ} {C : Type*}
     (a b : List (List (Fin n × Fin n))) :

@@ -2,6 +2,7 @@ module
 
 public import Rubik.Network
 public meta import Rubik.Network
+import Rubik.NetworkBitmap
 
 /-! The three binary splitters of permnet61, transcribed from Appendix F.
 Indices are the paper's representative Speffz positions. -/
@@ -76,19 +77,23 @@ theorem permnet61_length :
 the first four wires by selecting stages from Table F.3. -/
 theorem split8to4_correct (x : BitVec 8) (hx : x.cpop.toNat = 4) :
     CanSolve (bitNetwork split8to4) (15 : BitVec 8) x := by
-  apply checkBinary_correct _ _ _ ?_ x hx
-  decide +native
+  apply canSolve_of_bitmap_eq ?_ hx
+  decide +kernel
 
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 0 in
 /-- Table F.2 separates any eight selected wires from the other eight. -/
 theorem split16to8_correct (x : BitVec 16) (hx : x.cpop.toNat = 8) :
     CanSolve (bitNetwork split16to8) (255 : BitVec 16) x := by
-  apply checkBinary_correct _ _ _ ?_ x hx
-  decide +native
+  apply canSolve_of_bitmap_eq ?_ hx
+  decide +kernel
 
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 0 in
 /-- Table F.1 separates any eight selected wires from the other sixteen. -/
 theorem split24to8_correct (x : BitVec 24) (hx : x.cpop.toNat = 8) :
     CanSolve (bitNetwork split24to8) (255 : BitVec 24) x := by
-  apply checkBinary_correct _ _ _ ?_ x hx
-  decide +native
+  apply canSolve_of_bitmap_eq ?_ hx
+  decide +kernel
 
 end Rubik.Network
