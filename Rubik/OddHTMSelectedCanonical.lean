@@ -1,8 +1,7 @@
 module
 
 public import Rubik.OddHTMAxialGroup
-public import Rubik.OddHTMJobCover
-public import Rubik.OddHTMPublishedCover
+public import Rubik.OddHTMWordReorientation
 import Mathlib.Tactic
 
 /-! Select the least eligible job in an axial orbit. -/

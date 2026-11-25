@@ -108,11 +108,11 @@ theorem mem_searchThrough {estimate : PhaseKey → ℕ} (hadm : Admissible estim
 set_option maxRecDepth 4096 in
 theorem solved_coset_one_turn :
     (search (fun _ => 0) 1 none (1 : PositionPerm)).length = 10 := by
-  decide +native
+  decide +kernel
 
 set_option maxRecDepth 4096 in
 theorem right_turn_coset_one_turn :
     (search (fun _ => 0) 1 none (action ((.x, true), .positive))).length = 2 := by
-  decide +native
+  decide +kernel
 
 end Rubik.Cube.Odd.HTM
