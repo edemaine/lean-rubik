@@ -42,38 +42,39 @@ theorem decodeMove_encodeMove {m : ℕ} (t : Move m) :
   cases a <;> cases side <;> cases angle <;>
     simp +decide [tag, ColumnTurnsRAM.turnTag, ColumnTurnsRAM.axisTag, ColumnTurnsRAM.angleTag]
 
-def readOutput (m w n bound : ℕ) (x : Data 123) : Option (List (Move m)) :=
-  let base := outputBase m w n bound
-  let count := (x.comap routeBank).regs CenterStageRAM.output - base
-  let words := (List.range count).map (fun i => x.mem (base + i))
-  (words.mapM (decodeMove m)).map (packetWord m w n bound x ++ ·)
+def decodeBlock (m base count : ℕ) (memory : ℕ → ℕ) : Option (List (Move m)) :=
+  ((List.range count).map (fun i => memory (base + i))).mapM (decodeMove m)
 
 set_option maxRecDepth 4000 in
-theorem readOutput_eq {m w n bound : ℕ} {x : Data 123} {rest : List (Move m)}
-    (hwords : Block.HoldsList (outputBase m w n bound) (rest.map ColumnTurnsRAM.encodeMove) x.mem)
-    (hcount : (x.comap routeBank).regs CenterStageRAM.output = outputBase m w n bound + rest.length) :
-    readOutput m w n bound x = some (packetWord m w n bound x ++ rest) := by
-  let base := outputBase m w n bound
-  have hlist : (List.range rest.length).map (fun i => x.mem (base + i)) =
+theorem decodeBlock_eq {m base : ℕ} {memory : ℕ → ℕ} {rest : List (Move m)}
+    (hwords : Block.HoldsList base (rest.map ColumnTurnsRAM.encodeMove) memory) :
+    decodeBlock m base rest.length memory = some rest := by
+  have hlist : (List.range rest.length).map (fun i => memory (base + i)) =
       rest.map ColumnTurnsRAM.encodeMove := by
     apply List.ext_getElem
     · simp
     · intro j hj hj'
       rw [List.getElem_map, List.getElem_range]
       exact hwords ⟨j, hj'⟩
-  unfold readOutput
-  simp only [hcount, Nat.add_sub_cancel_left]
-  change (((List.range rest.length).map (fun i => x.mem (base + i))).mapM
-    (decodeMove m)).map (packetWord m w n bound x ++ ·) = _
+  unfold decodeBlock
   rw [hlist]
-  have he (moves : List (Move m)) :
-      (moves.map ColumnTurnsRAM.encodeMove).mapM (decodeMove m) = some moves := by
-    induction moves with
-    | nil => rfl
-    | cons t ts ih =>
-      rw [List.map_cons, List.mapM_cons, decodeMove_encodeMove, ih]
-      rfl
-  rw [he]
+  clear hlist hwords
+  induction rest with
+  | nil => rfl
+  | cons t ts ih =>
+    rw [List.map_cons, List.mapM_cons, decodeMove_encodeMove, ih]
+    rfl
+
+def readOutput (m w n bound : ℕ) (x : Data 123) : Option (List (Move m)) :=
+  let base := outputBase m w n bound
+  let count := (x.comap routeBank).regs CenterStageRAM.output - base
+  (decodeBlock m base count x.mem).map (packetWord m w n bound x ++ ·)
+
+theorem readOutput_eq {m w n bound : ℕ} {x : Data 123} {rest : List (Move m)}
+    (hwords : Block.HoldsList (outputBase m w n bound) (rest.map ColumnTurnsRAM.encodeMove) x.mem)
+    (hcount : (x.comap routeBank).regs CenterStageRAM.output = outputBase m w n bound + rest.length) :
+    readOutput m w n bound x = some (packetWord m w n bound x ++ rest) := by
+  simp only [readOutput, hcount, Nat.add_sub_cancel_left, decodeBlock_eq hwords]
   rfl
 
 end Rubik.Cube.RawSolverRAM
