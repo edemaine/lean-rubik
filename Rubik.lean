@@ -65,6 +65,8 @@ public import Rubik.OddHTMBatchedWindow
 public import Rubik.OddHTMPointWindow
 public import Rubik.OddHTMPhaseTwo17
 public import Rubik.OddHTMPhaseTwoExceptionWords
+public import Rubik.OddHTMRoutedPhaseComplete
+public import Rubik.OddHTMRoutedPhaseTraceThree
 public import Rubik.OddHTMTranslatedCosets
 public import Rubik.OddHTMCompactPhase
 public import Rubik.OddHTMEntryCensus
