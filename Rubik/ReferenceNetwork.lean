@@ -109,12 +109,16 @@ def checkReferenceNetwork {n : ℕ} (hn : n ≤ 24) (words : List String)
   words.length == stages.length &&
     (words.zip stages).all (fun (word, stage) => checkReferenceStage word (embedSwaps hn stage))
 
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 0 in
 /-- The representative words implement the respective Appendix F permutations
 and leave all stickers outside the representative orbit unchanged. -/
 theorem permnet61_reference_check :
     checkReferenceNetwork (by decide) words24to8 Network.split24to8 = true ∧
     checkReferenceNetwork (by decide) words16to8 Network.split16to8 = true ∧
     checkReferenceNetwork (by decide) words8to4 Network.split8to4 = true := by
-  decide +native
+  constructor
+  · decide +kernel
+  · constructor <;> decide +kernel
 
 end Rubik.Cube

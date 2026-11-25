@@ -69,12 +69,16 @@ def checkBatchNetwork {n : ℕ} (hn : n ≤ 24) (words : List String)
   words.length == stages.length &&
     (words.zip stages).all (fun (word, stage) => checkBatchText word (embedSwaps hn stage))
 
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 0 in
 /-- Each representative stage of permnet61 has column cost two and only the
 specified off-diagonal center orbits are affected in the center grid. -/
 theorem permnet61_batch_check :
     checkBatchNetwork (by decide) words24to8 Network.split24to8 = true ∧
     checkBatchNetwork (by decide) words16to8 Network.split16to8 = true ∧
     checkBatchNetwork (by decide) words8to4 Network.split8to4 = true := by
-  decide +native
+  constructor
+  · decide +kernel
+  · constructor <;> decide +kernel
 
 end Rubik.Cube
