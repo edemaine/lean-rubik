@@ -67,10 +67,25 @@ theorem generatorCheck_correct :
     (turns.all fun t => checkEdgeAction (action t)) = true := by
   decide +kernel
 
+private theorem symmetryRows_length : symmetries.length = 48 := by decide
+
+private def symmetryRow (i : Fin 48) : PositionPerm :=
+  symmetries[i.val]'(by simpa only [symmetryRows_length] using i.isLt)
+
+private theorem symmetries_all_of_rows {f : PositionPerm → Bool}
+    (h : ∀ i, f (symmetryRow i) = true) : symmetries.all f = true := by
+  apply List.all_eq_true.mpr
+  intro s hs
+  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hs
+  exact h ⟨i, symmetryRows_length ▸ hi⟩
+
 set_option maxRecDepth 8192 in
+set_option maxHeartbeats 0 in
 theorem symmetryEdgeCheck_correct :
     symmetries.all checkEdgeAction = true := by
-  decide +native
+  apply symmetries_all_of_rows
+  intro i
+  fin_cases i <;> decide +kernel
 
 structure EdgeAction where
   piece : Equiv.Perm EdgeIndex
@@ -182,23 +197,35 @@ theorem edgePhaseLabel_occupants (w : List Turn) (e : EdgeSticker) :
       phaseLabel ((eval action w).symm (edgeSticker e)) := by
   rw [edgePhaseLabel_eq, edgeOccupants_apply]
 
+def familyRepresentative : Axis → EdgeIndex
+  | .x => 0
+  | .y => 4
+  | .z => 1
+
+private def imageFamily (s : PositionPerm) (i : EdgeIndex) : Axis × EdgeOrientation :=
+  (edgeFamily (imagePiece s i), imageFlip s i)
+
 set_option maxRecDepth 8192 in
+set_option maxHeartbeats 0 in
 private theorem edgeFamilyActionCheck :
-    (symmetries.all fun s => (List.finRange 12).all fun i => (List.finRange 12).all fun j =>
-      if edgeFamily i = edgeFamily j then
-        (edgeFamily (imagePiece s i) == edgeFamily (imagePiece s j)) &&
-        (imageFlip s i == imageFlip s j)
-      else true) = true := by
-  decide +native
+    (symmetries.all fun s => (List.finRange 12).all fun i =>
+      imageFamily s i == imageFamily s (familyRepresentative (edgeFamily i))) = true := by
+  apply symmetries_all_of_rows
+  intro i
+  fin_cases i <;> decide +kernel
 
 /-- A symmetry's effect on the family and source flip depends only on the
 source family, independent of the cubie's particular home position. -/
 theorem symmetry_changes_family {s : PositionPerm} (hs : s ∈ symmetries) {i j : EdgeIndex}
     (he : edgeFamily i = edgeFamily j) :
     edgeFamily (imagePiece s i) = edgeFamily (imagePiece s j) ∧ imageFlip s i = imageFlip s j := by
-  have h := List.all_eq_true.mp (List.all_eq_true.mp (List.all_eq_true.mp edgeFamilyActionCheck s hs)
-    i (List.mem_finRange i)) j (List.mem_finRange j)
-  simpa only [he, ite_true, Bool.and_eq_true, beq_iff_eq] using h
+  have h (k : EdgeIndex) : imageFamily s k = imageFamily s (familyRepresentative (edgeFamily k)) :=
+    beq_iff_eq.mp (List.all_eq_true.mp (List.all_eq_true.mp edgeFamilyActionCheck s hs)
+      k (List.mem_finRange k))
+  exact Prod.mk.inj (calc
+    imageFamily s i = imageFamily s (familyRepresentative (edgeFamily i)) := h i
+    _ = imageFamily s (familyRepresentative (edgeFamily j)) := by rw [he]
+    _ = imageFamily s j := (h j).symm)
 
 /-- The edge data of a reoriented position can be obtained by the two
 small symmetry transformations on either side of its edge data. -/
