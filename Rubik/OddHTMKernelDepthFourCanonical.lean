@@ -24,7 +24,7 @@ def depthFourCanonicalWord : List (Fin 18) := [12, 15, 6, 9]
 
 def depthFourADMACanonicalWord : List (Fin 18) := [12, 15, 5, 12]
 
-private theorem canonical_of_record {w : List (Fin 18)}
+theorem canonical_of_record {w : List (Fin 18)}
     (ok : checkCanonical (recordedWordKey w) = true) :
     validWordKey (w.map turnAt) ∈ canonicalJobs := by
   rw [mem_canonicalJobs, validWordKey_unpack]
@@ -37,7 +37,7 @@ theorem depthFourCanonicalWord_mem : validWordKey (depthFourCanonicalWord.map tu
 theorem depthFourADMACanonicalWord_mem : validWordKey (depthFourADMACanonicalWord.map turnAt) ∈ canonicalJobs :=
   canonical_of_record (w := depthFourADMACanonicalWord) (by decide +kernel)
 
-private theorem rank_of_checked_address {w : List (Fin 18)} {address : Nat}
+theorem rank_of_checked_address {w : List (Fin 18)} {address : Nat}
     (ok : recordedJobAddress (recordedWordKey w) = address) :
     (validWordKey (w.map turnAt)).rank.val = address := by
   rw [ValidJobKey.rank_val, ← recordedJobAddress_eq, validWordKey_unpack, ← recordedWordKey_eq]
@@ -50,7 +50,7 @@ theorem depthFourADMACanonicalWord_rank :
     (validWordKey (depthFourADMACanonicalWord.map turnAt)).rank.val = 354998626 :=
   rank_of_checked_address (by decide +kernel)
 
-private theorem solve_of_axial_record {base target : List (Fin 18)} {budget : Nat} {axis : Fin 16}
+theorem solve_of_axial_record {base target : List (Fin 18)} {budget : Nat} {axis : Fin 16}
     (key : jobIndex (recordedAxialKey axis (recordedWordKey base)) = jobIndex (recordedWordKey target))
     (cover : ∀ g ∈ cubeGroup, phaseOne g = phaseOne (eval action (base.map turnAt)) → SolvedBy budget g)
     (w : List Turn) (eq : validWordKey w = validWordKey (target.map turnAt)) :
