@@ -15,11 +15,12 @@ def sourceFamily (s : PositionPerm) : Axis :=
   if edgeFamily (imagePiece s⁻¹ (familyRepresentative .x)) = .y then .x
   else if edgeFamily (imagePiece s⁻¹ (familyRepresentative .y)) = .y then .y else .z
 
+set_option maxHeartbeats 0 in
 set_option maxRecDepth 8192 in
 private theorem sourceFamily_check :
     (symmetries.all fun s => [Axis.x, .y, .z].all fun a =>
       (edgeFamily (imagePiece s⁻¹ (familyRepresentative a)) == .y) == (a == sourceFamily s)) = true := by
-  decide +native
+  decide +kernel
 
 theorem sourceFamily_spec (s : PositionPerm) (hs : s ∈ symmetries) (a : Axis) :
     (edgeFamily (imagePiece s⁻¹ (familyRepresentative a)) == .y) = (a == sourceFamily s) :=
@@ -119,14 +120,16 @@ theorem coverView_correct (s : PositionPerm) (hs : s ∈ symmetries) (p : EdgePa
 def axialSymmetries : List PositionPerm :=
   symmetries.filter fun s => sourceFamily s == .y
 
-theorem axialSymmetries_length : axialSymmetries.length = 16 := by decide +native
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 8192 in
+theorem axialSymmetries_length : axialSymmetries.length = 16 := by decide +kernel
 
 def axialKeepsFlip (s : PositionPerm) : Bool :=
   orientationBit (imageFlip s⁻¹ (familyRepresentative .x)) ==
     orientationBit (imageFlip s⁻¹ (familyRepresentative .z))
 
 private theorem axialKeepsFlip_check : axialSymmetries.all axialKeepsFlip = true := by
-  decide +native
+  decide +kernel
 
 /-- For an axial symmetry the two non-equatorial families can be merged. -/
 def axialPrepare (v : CoverView) (middle : EdgeMask) : PreparedCoverView :=
