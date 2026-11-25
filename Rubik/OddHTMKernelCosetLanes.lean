@@ -84,6 +84,30 @@ private theorem coverLane_sound (e : Fin 20160) (m : Fin 24) (bits : Nat)
       simpa only [RowPull.moveLane, laneAt_packSavedLanes] using moved
     · exact Or.inr ⟨t, List.mem_cons_of_mem _ ht, hit⟩
 
+/-- Check each lane against the point witnesses and the translated saved rows. -/
+def checkCosetLanes (points : Nat) (sources : List (RowPull × SavedLanes)) : Bool :=
+  (List.finRange 24).all fun m => coverCosetLane m (laneAt points m) sources
+
+theorem CosetRowSound.of_checked_lanes_with_points {base : PositionPerm} {budget points : Nat}
+    {corner : Fin 40320} {sources : List (RowPull × SavedLanes)}
+    (initial : CosetRowSound base budget corner points)
+    (valid : ∀ s ∈ sources, TranslatedRowSound base budget corner (s.1, packSavedLanes s.2))
+    (checked : checkCosetLanes points sources = true) : CosetRowSound base budget corner physicalBits := by
+  intro g hc _
+  let q := PairedPhaseTwo.coords g
+  have hx := List.all_eq_true.mp checked q.2.2 (List.mem_finRange q.2.2)
+  have moves : ∀ s ∈ sources, ∃ a, s.1.Valid a := by
+    intro s hs
+    obtain ⟨a, _, _, _, h, _, _⟩ := valid s hs
+    exact ⟨a, h⟩
+  rcases coverLane_sound q.2.1 q.2.2 (laneAt points q.2.2) sources moves hx with point | ⟨s, hs, hit⟩
+  · have bounded : q.2.1.val < 20160 := q.2.1.isLt
+    simp only [laneAt, Nat.testBit_mod_two_pow, Nat.testBit_shiftRight, decide_eq_true bounded,
+      Bool.true_and] at point
+    exact initial g hc point
+  · obtain ⟨_, _, _, entry, move, row, fit⟩ := valid s hs
+    exact ((row.translated entry move).mono fit) g hc hit
+
 /-- Check that the saved sources cover every lane of a coset row. -/
 def checkFullCosetLanes (sources : List (RowPull × SavedLanes)) : Bool :=
   (List.finRange 24).all fun m => coverCosetLane m 0 sources
@@ -92,16 +116,10 @@ theorem CosetRowSound.of_checked_lanes {base : PositionPerm} {budget : Nat} {cor
     {sources : List (RowPull × SavedLanes)}
     (valid : ∀ s ∈ sources, TranslatedRowSound base budget corner (s.1, packSavedLanes s.2))
     (checked : checkFullCosetLanes sources = true) : CosetRowSound base budget corner physicalBits := by
-  intro g hc _
-  let q := PairedPhaseTwo.coords g
-  have hx := List.all_eq_true.mp checked q.2.2 (List.mem_finRange q.2.2)
-  have moves : ∀ s ∈ sources, ∃ a, s.1.Valid a := by
-    intro s hs
-    obtain ⟨a, _, _, _, h, _, _⟩ := valid s hs
-    exact ⟨a, h⟩
-  rcases coverLane_sound q.2.1 q.2.2 0 sources moves hx with zero | ⟨s, hs, hit⟩
-  · simp at zero
-  · obtain ⟨_, _, _, entry, move, row, fit⟩ := valid s hs
-    exact ((row.translated entry move).mono fit) g hc hit
+  have empty : CosetRowSound base budget corner 0 := by
+    intro g hc marked
+    simp at marked
+  apply CosetRowSound.of_checked_lanes_with_points empty valid
+  simpa only [checkCosetLanes, checkFullCosetLanes, laneAt, Nat.zero_shiftRight, Nat.zero_mod] using checked
 
 end Rubik.Cube.Odd.HTM.PairedBitmap.Routed
