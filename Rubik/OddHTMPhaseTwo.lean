@@ -1,6 +1,6 @@
 module
 
-public import Rubik.OddHTMKernelPhaseExact
+public import Rubik.OddHTMChainData
 
 /-! The phase-one relabeling distinguishes exactly the cosets of the
 ten-move subgroup, among reachable three-by-three positions. -/
