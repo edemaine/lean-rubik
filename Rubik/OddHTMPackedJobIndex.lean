@@ -35,9 +35,8 @@ theorem twistRank_injective : Function.Injective twistRank := by
   have he := congrArg (fun ds : List Nat => ds[i.val]?) hd
   simpa only [twistDigits, List.getElem?_ofFn, i.isLt, dite_true, Option.some.injEq] using he
 
-set_option maxRecDepth 8192 in
-theorem packedMaskCounts : middleMasks.length = 495 ∧ flipMasks.length = 2048 := by
-  decide +native
+theorem packedMaskCounts : middleMasks.length = 495 ∧ flipMasks.length = 2048 :=
+  ⟨middleMasks_length, flipMasks_length⟩
 
 def coverMiddleRank (m : ↥middleMasks.toFinset) : Fin 495 :=
   ⟨middleMasks.idxOf m.val, by

@@ -39,6 +39,11 @@ private theorem axialProduct_check (i : Fin 16) :
       stickerSignature (axialAt (axialProduct i j)) == stickerSignature (axialAt i * axialAt j)) = true := by
   fin_cases i <;> decide +kernel
 
+private theorem axialAt_mul (i j : Fin 16) :
+    axialAt (axialProduct i j) = axialAt i * axialAt j :=
+  stickerSignature_inj
+    (beq_iff_eq.mp (List.all_eq_true.mp (axialProduct_check i) j (List.mem_finRange j)))
+
 theorem axialSymmetries_mul {a b : PositionPerm} (ha : a ∈ axialSymmetries)
     (hb : b ∈ axialSymmetries) : a * b ∈ axialSymmetries := by
   obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem ha
@@ -46,8 +51,27 @@ theorem axialSymmetries_mul {a b : PositionPerm} (ha : a ∈ axialSymmetries)
   let x : Fin 16 := ⟨i, axialSymmetries_length ▸ hi⟩
   let y : Fin 16 := ⟨j, axialSymmetries_length ▸ hj⟩
   change axialAt x * axialAt y ∈ axialSymmetries
-  have h := beq_iff_eq.mp (List.all_eq_true.mp (axialProduct_check x) y (List.mem_finRange y))
-  rw [← stickerSignature_inj h]
+  rw [← axialAt_mul]
+  exact List.getElem_mem _
+
+private theorem axialAt_zero : axialAt 0 = 1 := by
+  apply stickerSignature_inj
+  apply beq_iff_eq.mp
+  decide +kernel
+
+private theorem inverse_index (i : Fin 16) :
+    ((List.finRange 16).any fun j => axialProduct i j == 0) = true := by
+  fin_cases i <;> decide +kernel
+
+theorem axialSymmetries_inv {s : PositionPerm} (hs : s ∈ axialSymmetries) :
+    s⁻¹ ∈ axialSymmetries := by
+  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hs
+  let x : Fin 16 := ⟨i, axialSymmetries_length ▸ hi⟩
+  change (axialAt x)⁻¹ ∈ axialSymmetries
+  obtain ⟨j, _, h⟩ := List.any_eq_true.mp (inverse_index x)
+  have he : axialAt x * axialAt j = 1 := by
+    rw [← axialAt_mul, beq_iff_eq.mp h, axialAt_zero]
+  rw [← eq_inv_of_mul_eq_one_right he]
   exact List.getElem_mem _
 
 end Rubik.Cube.Odd.HTM
