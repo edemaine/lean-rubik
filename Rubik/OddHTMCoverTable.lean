@@ -80,10 +80,63 @@ theorem mem_flipMasks (m : EdgeMask) (hm : m.cpop.toNat % 2 = 0) : m ∈ flipMas
   refine ⟨m.toNat % 2048, List.mem_range.mpr (Nat.mod_lt _ (by decide)), ?_⟩
   simpa only [completeFlips, Nat.mod_mod] using he
 
+theorem middleOrder_middleAt (m : EdgeMask) : middleOrder (middleAt m) = m := by
+  have h (i : Fin 12) : (middleOrder (middleAt m)).getLsbD i.val = m.getLsbD i.val := by
+    fin_cases i <;> simp [middleOrder, middleAt]
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  exact h ⟨i, hi⟩
+
+theorem completeFlips_low {i : ℕ} (hi : i < 2048) :
+    (completeFlips i).toNat % 2048 = i := by
+  simp only [completeFlips, Nat.mod_eq_of_lt hi, BitVec.toNat_ofNat]
+  omega
+
+theorem middleMasks_nodup : middleMasks.Nodup := by
+  have h : List.range 4096 = (List.finRange 4096).map Fin.val := by simp
+  rw [middleMasks, h, List.filterMap_map]
+  refine (List.nodup_finRange 4096).filterMap ?_
+  intro i j m hi hj
+  have hm (k : Fin 4096) (hk : m ∈
+      (fun i => let m := middleAt (BitVec.ofNat 12 i); if m.cpop.toNat == 4 then some m else none) k.val) :
+      m = middleAt (BitVec.ofNat 12 k.val) := by
+    simp only at hk
+    split at hk
+    · exact (show middleAt (BitVec.ofNat 12 k.val) = m by simpa using hk).symm
+    · simp at hk
+  have he := (hm i hi).symm.trans (hm j hj)
+  have hv := congrArg (BitVec.toNat ∘ middleOrder) he
+  apply Fin.ext
+  simpa [Function.comp_def, middleOrder_middleAt, BitVec.toNat_ofNat, Nat.mod_eq_of_lt i.isLt,
+    Nat.mod_eq_of_lt j.isLt] using hv
+
+theorem flipMasks_nodup : flipMasks.Nodup := by
+  apply (List.nodup_map_iff_inj_on List.nodup_range).mpr
+  intro i hi j hj h
+  have he := congrArg (fun k : EdgeMask => k.toNat % 2048) h
+  simpa only [completeFlips_low (List.mem_range.mp hi), completeFlips_low (List.mem_range.mp hj)] using he
+
 /-- Numeric order is first the low eleven edge flips, then the middle group
 in its cyclic bit order. Leave gaps for masks that do not contain four edges. -/
 def CoverKey.code (k : CoverKey) : ℕ :=
   (k.2.toNat % 2048) * 4096 + (middleOrder k.1).toNat
+
+private theorem completeFlips_of_mem {f : EdgeMask} (hf : f ∈ flipMasks) :
+    completeFlips (f.toNat % 2048) = f := by
+  obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hf
+  rw [completeFlips_low (List.mem_range.mp hi)]
+
+theorem CoverKey.code_inj {a b : CoverKey} (ha : a.2 ∈ flipMasks) (hb : b.2 ∈ flipMasks)
+    (h : a.code = b.code) : a = b := by
+  have ha' := (middleOrder a.1).isLt
+  have hb' := (middleOrder b.1).isLt
+  unfold CoverKey.code at h
+  have hm : (middleOrder a.1).toNat = (middleOrder b.1).toNat := by omega
+  have hf : a.2.toNat % 2048 = b.2.toNat % 2048 := by omega
+  apply Prod.ext
+  · have e := congrArg middleAt (BitVec.eq_of_toNat_eq hm)
+    simpa only [middleAt_middleOrder] using e
+  · rw [← completeFlips_of_mem ha, ← completeFlips_of_mem hb, hf]
 
 def keyCapacity : ℕ := 2048 * 4096
 
@@ -109,21 +162,29 @@ structure CoverTable where
   flags : ByteArray
   representatives : ℕ
 
-def expandCover (data : ByteArray) : CoverTable := Id.run do
-  let cache := preparedAxialViews
-  let (canonicalFlags, cursor, aliases) := foldKeys (A := ByteArray × ℕ × Array ℕ) (fun (flags, cursor, aliases) key =>
+abbrev CoverRecords := ByteArray × ℕ × Array ℕ
+
+def coverRecordsInitial : CoverRecords :=
+  (ByteArray.mk (Array.replicate keyCapacity 0), 0, Array.replicate keyCapacity 0)
+
+def recordCoverKey (data : ByteArray) (cache : Array (List PreparedCoverView)) :
+    CoverRecords → CoverKey → CoverRecords
+  | (flags, cursor, aliases), key =>
     let i := key.code
     let c := canonicalCode cache key
     let aliases := aliases.set! i c
     if i = c then
-      let flag := ((data[cursor]?.getD 48) - 48)
+      let flag := (data[cursor]?.getD 48) - 48
       (flags.set! c flag, cursor + 1, aliases)
-    else (flags, cursor, aliases))
-    (ByteArray.mk (Array.replicate keyCapacity 0), (0 : ℕ), Array.replicate keyCapacity (0 : ℕ))
-  let flags := foldKeys (A := ByteArray) (fun flags key =>
-    flags.set! key.code (canonicalFlags[aliases[key.code]?.getD 0]?.getD 0))
-    (ByteArray.mk (Array.replicate keyCapacity 0))
-  return ⟨flags, cursor⟩
+    else (flags, cursor, aliases)
+
+def writeCoverFlag (rows : CoverRecords) (flags : ByteArray) (key : CoverKey) : ByteArray :=
+  flags.set! key.code (rows.1[rows.2.2[key.code]?.getD 0]?.getD 0)
+
+def expandCover (data : ByteArray) : CoverTable :=
+  let rows := foldKeys (recordCoverKey data preparedAxialViews) coverRecordsInitial
+  let flags := foldKeys (writeCoverFlag rows) (ByteArray.mk (Array.replicate keyCapacity 0))
+  ⟨flags, rows.2.1⟩
 
 def publishedCover : CoverTable := expandCover publishedTrits
 

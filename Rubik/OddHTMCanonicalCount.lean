@@ -11,27 +11,9 @@ allows canonical coset rosters to be checked by cardinality. -/
 
 namespace Rubik.Cube.Odd.HTM
 
-private theorem completeFlips_low {i : ℕ} (hi : i < 2048) :
-    (completeFlips i).toNat % 2048 = i := by
-  simp only [completeFlips, Nat.mod_eq_of_lt hi, BitVec.toNat_ofNat]
-  omega
-
-private theorem completeFlips_of_mem {f : EdgeMask} (hf : f ∈ flipMasks) :
-    completeFlips (f.toNat % 2048) = f := by
-  obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hf
-  rw [completeFlips_low (List.mem_range.mp hi)]
-
 theorem CoverKey.eq_of_code {a b : CoverKey} (ha : a.2 ∈ flipMasks) (hb : b.2 ∈ flipMasks)
-    (h : a.code = b.code) : a = b := by
-  have ha' := (middleOrder a.1).isLt
-  have hb' := (middleOrder b.1).isLt
-  unfold CoverKey.code at h
-  have hm : (middleOrder a.1).toNat = (middleOrder b.1).toNat := by omega
-  have hf : a.2.toNat % 2048 = b.2.toNat % 2048 := by omega
-  apply Prod.ext
-  · have e := congrArg middleAt (BitVec.eq_of_toNat_eq hm)
-    simpa only [middleAt_middleOrder] using e
-  · rw [← completeFlips_of_mem ha, ← completeFlips_of_mem hb, hf]
+    (h : a.code = b.code) : a = b :=
+  CoverKey.code_inj ha hb h
 
 private theorem foldl_twistCode (digits : List ℕ) (n : ℕ) :
     digits.foldl (fun acc digit => 3 * acc + digit) n =
