@@ -1,7 +1,9 @@
 module
 
 public import Rubik.OddHTMKernelCosetLaneCoverage
+public import Rubik.OddHTMKernelCosetFusedRoutes
 public import Rubik.OddHTMKernelDepthFiveAPCQIColumnShifts
+public import Rubik.OddHTMKernelDepthFiveAPCQIMiddleRoutes
 public import Rubik.OddHTMKernelDepthFiveSeedRows
 import Mathlib.Tactic
 
@@ -29,7 +31,7 @@ abbrev APCQILanes := Fin 13 → Fin 40320 → RawLanes
 
 def apcqiColumnUnion (prior : APCQIColumns) : List (CosetColumnSource 13) → Nat
   | [] => 0
-  | s :: rest => s.pull apcqiColumnShift (prior s.entry) ||| apcqiColumnUnion prior rest
+  | s :: rest => s.pullFused apcqiColumnShift (prior s.entry) ||| apcqiColumnUnion prior rest
 
 private theorem apcqiColumnUnion_sound (i : Fin 5) {prior : APCQIColumns} {corner : Fin 40320}
     {sources : List (CosetColumnSource 13)}
@@ -44,8 +46,23 @@ private theorem apcqiColumnUnion_sound (i : Fin 5) {prior : APCQIColumns} {corne
   | cons s rest ih =>
     obtain ⟨head, tail⟩ := Bool.and_eq_true_iff.mp checked
     have first : s.check (depthFiveAPCQIEntry i) corner = true := head
+    rw [apcqiColumnUnion, s.pullFused_eq]
     exact (CosetColumnSource.sound (depthFiveAPCQIEntry_checked i s.entry)
       (depthFiveAPCQIEntry_budget i s.entry) (apcqiColumnShift_valid s.entry) (rows s.entry) first).or (ih tail)
+
+def apcqiLaneUnion (lanes : APCQILanes) (lane : Fin 24) : List (CosetColumnSource 13) → Nat
+  | [] => 0
+  | s :: rest =>
+    s.pullLaneFused apcqiMiddlePull apcqiColumnShift lanes lane ||| apcqiLaneUnion lanes lane rest
+
+private theorem apcqiLaneUnion_eq (i : Fin 5) (lanes : APCQILanes) (lane : Fin 24)
+    (sources : List (CosetColumnSource 13)) :
+    apcqiLaneUnion lanes lane sources =
+      cosetLaneUnion (depthFiveAPCQIEntry i) apcqiColumnShift lanes lane sources := by
+  induction sources with
+  | nil => rfl
+  | cons s rest ih =>
+    simp only [apcqiLaneUnion, cosetLaneUnion, s.pullLaneFused_eq (apcqiMiddlePull_valid i), ih]
 
 structure APCQIRowSources where
   columns : List (CosetColumnSource 13)
@@ -54,19 +71,11 @@ structure APCQIRowSources where
 def APCQIRowSources.check (row : APCQIRowSources) (prior : APCQIColumns) (lanes : APCQILanes)
     (corner : Fin 40320) : Bool :=
   row.columns.all (fun s => s.check (depthFiveAPCQIEntry 0) corner) &&
-    row.lanes.all (fun s => s.check (depthFiveAPCQIEntry 0) corner) &&
-    checkCosetLaneCoverage corner (apcqiColumnUnion prior row.columns)
-      (fun lane => cosetLaneUnion (depthFiveAPCQIEntry 0) apcqiColumnShift lanes lane row.lanes)
-      (cosetRepairLane depthFiveAPCQIHolePositions corner)
-
-private theorem apcqiLaneUnion_same (i : Fin 5) (lanes : APCQILanes) (lane : Fin 24)
-    (sources : List (CosetColumnSource 13)) :
-    cosetLaneUnion (depthFiveAPCQIEntry i) apcqiColumnShift lanes lane sources =
-      cosetLaneUnion (depthFiveAPCQIEntry 0) apcqiColumnShift lanes lane sources := by
-  induction sources with
-  | nil => rfl
-  | cons s rest ih =>
-    simp only [cosetLaneUnion, ih] <;> rfl
+    (row.columns.any (fun s => prior s.entry s.anchor == rawFullColumns) ||
+      (row.lanes.all (fun s => s.check (depthFiveAPCQIEntry 0) corner) &&
+        checkCosetLaneCoverage corner (apcqiColumnUnion prior row.columns)
+          (fun lane => apcqiLaneUnion lanes lane row.lanes)
+          (cosetRepairLane depthFiveAPCQIHolePositions corner)))
 
 theorem APCQIRowSources.sound (i : Fin 5) {row : APCQIRowSources} {prior : APCQIColumns}
     {lanes : APCQILanes} {corner : Fin 40320}
@@ -74,15 +83,29 @@ theorem APCQIRowSources.sound (i : Fin 5) {row : APCQIRowSources} {prior : APCQI
     (lanesSound : ∀ j c, RawLaneSound (depthFiveAPCQIRadius j) c (lanes j c))
     (checked : row.check prior lanes corner = true) :
     CosetRowSound (eval action ((depthFiveAPCQIBase i).map turnAt)) 20 corner physicalBits := by
-  obtain ⟨sources, covered⟩ := Bool.and_eq_true_iff.mp checked
-  obtain ⟨whole, partialRows⟩ := Bool.and_eq_true_iff.mp sources
-  have partialCheck : row.lanes.all (fun s => s.check (depthFiveAPCQIEntry i) corner) = true := partialRows
-  apply checkCosetLaneCoverage_sound (apcqiColumnUnion_sound i columnsSound whole)
-  · have sound := cosetLaneUnion_sound (fun j => CosetEntryWord.hit (depthFiveAPCQIEntry_checked i j))
-      (depthFiveAPCQIEntry_budget i) apcqiColumnShift_valid lanesSound partialCheck
-    simpa only [apcqiLaneUnion_same i] using sound
-  · exact cosetRepairLane_sound (depthFiveAPCQIRepairs_sound i corner)
-  · exact covered
+  obtain ⟨whole, checked⟩ := Bool.and_eq_true_iff.mp checked
+  rcases Bool.or_eq_true_iff.mp checked with full | covered
+  · obtain ⟨source, used, entire⟩ := List.any_eq_true.mp full
+    have sourceCheck : source.check (depthFiveAPCQIEntry i) corner = true :=
+      List.all_eq_true.mp whole source used
+    have sound := CosetColumnSource.sound (depthFiveAPCQIEntry_checked i source.entry)
+      (depthFiveAPCQIEntry_budget i source.entry) (apcqiColumnShift_valid source.entry)
+      (columnsSound source.entry) sourceCheck
+    intro g hc _
+    apply sound g hc
+    unfold CosetColumnSource.pull
+    rw [RawColumnRoute.apply_testBit (apcqiColumnShift_valid source.entry),
+      RawColumnRoute.apply_testBit (phaseRawOrbitRoute_valid source.axis source.invert),
+      beq_iff_eq.mp entire, rawFullColumns, Nat.testBit_two_pow_sub_one]
+    exact decide_eq_true (Fin.isLt _)
+  · obtain ⟨partialRows, covered⟩ := Bool.and_eq_true_iff.mp covered
+    have partialCheck : row.lanes.all (fun s => s.check (depthFiveAPCQIEntry i) corner) = true := partialRows
+    apply checkCosetLaneCoverage_sound (apcqiColumnUnion_sound i columnsSound whole)
+    · have sound := cosetLaneUnion_sound (fun j => CosetEntryWord.hit (depthFiveAPCQIEntry_checked i j))
+        (depthFiveAPCQIEntry_budget i) apcqiColumnShift_valid lanesSound partialCheck
+      simpa only [← apcqiLaneUnion_eq i] using sound
+    · exact cosetRepairLane_sound (depthFiveAPCQIRepairs_sound i corner)
+    · exact covered
 
 theorem depthFiveAPCQI_solved_of_shared_columns (i : Fin 5) {prior : APCQIColumns} {lanes : APCQILanes}
     (columnsSound : ∀ j c, RawColumnSound (depthFiveAPCQIRadius j) c (prior j c))

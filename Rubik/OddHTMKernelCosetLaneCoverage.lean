@@ -38,7 +38,7 @@ def checkCosetLaneCoverage (corner : Fin 40320) (columns : Nat)
   let missing := rawFullColumns ^^^ columns
   (missing == 0) || (List.finRange 24).all fun m =>
     let required := missing &&& allowedRawEdgeRanks corner m
-    (required &&& (lanes m ||| repairs m)) == required
+    if required = 0 then true else (required &&& (lanes m ||| repairs m)) == required
 
 theorem checkCosetLaneCoverage_sound {base : PositionPerm} {budget columns : Nat} {corner : Fin 40320}
     {lanes repairs : Fin 24 → Nat} (whole : RawCosetColumnSound base budget corner columns)
@@ -56,9 +56,9 @@ theorem checkCosetLaneCoverage_sound {base : PositionPerm} {budget columns : Nat
   have missing : (rawFullColumns ^^^ columns).testBit e.val = true := by
     simp only [Nat.testBit_xor, full, Bool.eq_false_iff.mpr covered, Bool.xor_false]
   let needed := rawFullColumns ^^^ columns
-  let laneCheck := fun j : Fin 24 =>
-    ((needed &&& allowedRawEdgeRanks corner j) &&& (lanes j ||| repairs j)) ==
-      (needed &&& allowedRawEdgeRanks corner j)
+  let required := fun j : Fin 24 => needed &&& allowedRawEdgeRanks corner j
+  let laneCheck := fun j : Fin 24 => if required j = 0 then true
+    else (required j &&& (lanes j ||| repairs j)) == required j
   have result : ((needed == 0) || (List.finRange 24).all laneCheck) = true := checked
   rcases (@Bool.or_eq_true_iff (needed == 0) ((List.finRange 24).all laneCheck)).mp result with h | checks
   · have zero : needed = 0 := beq_iff_eq.mp h
@@ -68,12 +68,20 @@ theorem checkCosetLaneCoverage_sound {base : PositionPerm} {budget columns : Nat
   have allowed : (allowedRawEdgeRanks corner m).testBit e.val = true := by
     rw [← hc]
     exact physicalRawEdgeRank g
-  have equality : (needed &&& allowedRawEdgeRanks corner m) &&& (lanes m ||| repairs m) =
-      needed &&& allowedRawEdgeRanks corner m :=
-    beq_iff_eq.mp (List.all_eq_true.mp checks m (List.mem_finRange m))
+  have marked : (required m).testBit e.val = true := by
+    change needed.testBit e.val = true at missing
+    simp only [required, Nat.testBit_and, missing, allowed, Bool.and_self]
+  have nonzero : required m ≠ 0 := by
+    intro zero
+    rw [zero, Nat.zero_testBit] at marked
+    exact Bool.noConfusion marked
+  have laneResult := List.all_eq_true.mp checks m (List.mem_finRange m)
+  change (if required m = 0 then true else
+    (required m &&& (lanes m ||| repairs m)) == required m) = true at laneResult
+  simp only [nonzero, ite_false] at laneResult
+  have equality : required m &&& (lanes m ||| repairs m) = required m := beq_iff_eq.mp laneResult
   have bit := congrArg (fun mask : Nat => mask.testBit e.val) equality
-  change needed.testBit e.val = true at missing
-  simp only [Nat.testBit_and, Nat.testBit_or, missing, allowed, Bool.true_and] at bit
+  simp only [Nat.testBit_and, Nat.testBit_or, marked, Bool.true_and] at bit
   exact (Bool.or_eq_true_iff.mp bit).elim (laneSound g hc) (patch g hc)
 
 /-- Index the saved repair points in the ordinary outer-edge rank of each lane. -/
