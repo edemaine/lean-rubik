@@ -30,4 +30,32 @@ theorem diameter_of_selected_canonical {k : Nat}
   rw [hu, show a * (a⁻¹ * eval action v * a) * a⁻¹ = eval action v by group, hword] at solved
   exact solved
 
+/-- A two-turn entry into the subgroup can use any certified eighteen-turn subgroup bound. -/
+theorem solvedBy_twenty_of_short_entry (phaseBound : ∀ p : preservedPhase, SolvedBy 18 p.val)
+    (w entry : List Turn) (hlen : entry.length ≤ 2)
+    (enters : eval action entry * eval action w ∈ phaseStabilizer) : SolvedBy 20 (eval action w) := by
+  have h : eval action entry * eval action w ∈ preservedPhase :=
+    ⟨cubeGroup.mul_mem (word_mem_cubeGroup entry) (word_mem_cubeGroup w), enters⟩
+  obtain ⟨rest, hrest, hsolve⟩ := phaseBound ⟨_, h⟩
+  refine ⟨entry ++ rest, by rw [List.length_append]; omega, ?_⟩
+  rw [eval_append, mul_assoc]
+  exact hsolve
+
+/-- Given the subgroup bound, the selected canonical certificates can omit
+cosets already at phase-one depth at most two. -/
+theorem diameter_twenty_of_deeper_selected_canonical
+    (phaseBound : ∀ p : preservedPhase, SolvedBy 18 p.val)
+    (cost : CoverKey × TwistKey → Nat)
+    (solve : ∀ w : List Turn, selected (jobKey w).1 = true →
+      (∀ s ∈ axialSymmetries, selected (axialJobKey s (jobKey w).1 (jobKey w).2).1 = true →
+        cost (jobKey w) ≤ cost (axialJobKey s (jobKey w).1 (jobKey w).2)) →
+      (∀ entry : List Turn, entry.length ≤ 2 → eval action entry * eval action w ∉ phaseStabilizer) →
+      SolvedBy 20 (eval action w)) : OuterDiameterLE 20 := by
+  apply diameter_of_selected_canonical cost
+  intro w selected canonical
+  by_cases h : ∃ entry : List Turn, entry.length ≤ 2 ∧ eval action entry * eval action w ∈ phaseStabilizer
+  · obtain ⟨entry, length, enters⟩ := h
+    exact solvedBy_twenty_of_short_entry phaseBound w entry length enters
+  · exact solve w selected canonical (fun entry length enters => h ⟨entry, length, enters⟩)
+
 end Rubik.Cube.Odd.HTM.KernelCover
