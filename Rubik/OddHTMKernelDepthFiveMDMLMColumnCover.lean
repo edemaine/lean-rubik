@@ -77,7 +77,8 @@ theorem mdmlmColumnUnion_sound {route : Fin 8 → RawColumnRoute} {prior : Fin 4
 def checkMDMLMColumns (route : Fin 8 → RawColumnRoute) (prior : Fin 40320 → Nat)
     (corner : Fin 40320) (sources : List MDMLMColumnSource) : Bool :=
   sources.all (fun s => s.check corner) &&
-    ((mdmlmColumnUnion route prior sources ||| rawColumnHoleMask (depthFiveMDMLMRowHoles corner)) == rawFullColumns)
+    (sources.any (fun source => prior source.anchor == rawFullColumns) ||
+      ((mdmlmColumnUnion route prior sources ||| rawColumnHoleMask (depthFiveMDMLMRowHoles corner)) == rawFullColumns))
 
 theorem checkMDMLMColumns_sound {route : Fin 8 → RawColumnRoute} {prior : Fin 40320 → Nat}
     {sources : List MDMLMColumnSource} {corner : Fin 40320}
@@ -86,7 +87,18 @@ theorem checkMDMLMColumns_sound {route : Fin 8 → RawColumnRoute} {prior : Fin 
     (checked : checkMDMLMColumns route prior corner sources = true) :
     CosetRowSound (eval action (depthFiveMDMLMBase.map turnAt)) 20 corner physicalBits := by
   obtain ⟨sources, cover⟩ := Bool.and_eq_true_iff.mp checked
-  exact (mdmlmColumnUnion_sound move sound sources).with_holes (depthFiveMDMLMRepairRows_sound corner)
-    (beq_iff_eq.mp cover)
+  rcases Bool.or_eq_true_iff.mp cover with full | combined
+  · obtain ⟨s, used, allColumns⟩ := List.any_eq_true.mp full
+    have ready := MDMLMColumnSource.sound move sound (List.all_eq_true.mp sources s used)
+    intro g hc _
+    apply ready g hc
+    change (s.pull route prior).testBit (rawEdgeRank g).val = true
+    unfold MDMLMColumnSource.pull
+    rw [(route s.entry).apply_testBit (move s.entry),
+      (phaseRawOrbitRoute s.axis s.invert).apply_testBit (phaseRawOrbitRoute_valid s.axis s.invert),
+      beq_iff_eq.mp allColumns, rawFullColumns, Nat.testBit_two_pow_sub_one]
+    exact decide_eq_true (Fin.isLt _)
+  · exact (mdmlmColumnUnion_sound move sound sources).with_holes (depthFiveMDMLMRepairRows_sound corner)
+      (beq_iff_eq.mp combined)
 
 end Rubik.Cube.Odd.HTM.PairedBitmap.Routed
