@@ -30,27 +30,52 @@ def completeFlips (i : ℕ) : EdgeMask :=
 
 def flipMasks : List EdgeMask := (List.range 2048).map completeFlips
 
-set_option maxRecDepth 4096 in
-private theorem middleMasks_check :
-    ((List.range 4096).all fun i =>
-      let m := BitVec.ofNat 12 i
-      !(m.cpop.toNat == 4) || middleMasks.contains m) = true := by
-  decide +native
+theorem middleAt_middleOrder (m : EdgeMask) : middleAt (middleOrder m) = m := by
+  have h (i : Fin 12) :
+      (middleAt (middleOrder m)).getLsbD i.val = m.getLsbD i.val := by
+    fin_cases i <;> simp [middleAt, middleOrder]
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  exact h ⟨i, hi⟩
 
 theorem mem_middleMasks (m : EdgeMask) (hm : m.cpop.toNat = 4) : m ∈ middleMasks := by
-  have h := List.all_eq_true.mp middleMasks_check m.toNat (List.mem_range.mpr m.isLt)
-  simpa [hm] using h
+  apply List.mem_filterMap.mpr
+  refine ⟨(middleOrder m).toNat, List.mem_range.mpr (middleOrder m).isLt, ?_⟩
+  have hnat : BitVec.ofNat 12 (middleOrder m).toNat = middleOrder m := by
+    apply BitVec.eq_of_toNat_eq
+    rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (middleOrder m).isLt]
+  simp [hnat, middleAt_middleOrder, hm]
 
-set_option maxRecDepth 4096 in
-private theorem completeFlips_check :
-    ((List.range 4096).all fun i =>
-      let m := BitVec.ofNat 12 i
-      !(m.cpop.toNat % 2 == 0) || completeFlips i == m) = true := by
-  decide +native
+private theorem completeFlips_even (m : EdgeMask) (hm : m.cpop.toNat % 2 = 0) :
+    completeFlips m.toNat = m := by
+  let lo : BitVec 11 := m.setWidth 11
+  let hi := m.msb
+  have hfull : BitVec.cons hi lo = m := BitVec.cons_msb_setWidth m
+  have hlo : lo.toNat = m.toNat % 2048 := rfl
+  have hsmall : lo.toNat < 4096 := by
+    have h := lo.isLt
+    omega
+  have hbase : BitVec.ofNat 12 (m.toNat % 2048) = BitVec.cons false lo := by
+    rw [← hlo]
+    apply BitVec.eq_of_toNat_eq
+    simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hsmall, BitVec.toNat_cons',
+      Bool.toNat_false, Nat.zero_shiftLeft, Nat.zero_add]
+  have hbits : m.cpop.toNat = hi.toNat + lo.cpop.toNat := by
+    have h := congrArg (fun x => (BitVec.cpop x).toNat) hfull
+    simpa only [BitVec.toNat_cpop_cons] using h.symm
+  have hparity : lo.cpop.toNat % 2 = hi.toNat := by
+    rw [hbits] at hm
+    cases h : hi <;> simp only [h, Bool.toNat_true, Bool.toNat_false] at hm ⊢ <;> omega
+  have hvalue : m.toNat = hi.toNat * 2048 + lo.toNat := by
+    have h := congrArg BitVec.toNat hfull
+    simpa only [BitVec.toNat_cons', Nat.shiftLeft_eq] using h.symm
+  apply BitVec.eq_of_toNat_eq
+  rw [completeFlips, hbase, BitVec.toNat_ofNat, BitVec.toNat_cpop_cons, BitVec.toNat_cons']
+  simp only [Bool.toNat_false, Nat.zero_shiftLeft, Nat.zero_add, hparity]
+  rw [show lo.toNat + hi.toNat * 2048 = m.toNat by omega, Nat.mod_eq_of_lt m.isLt]
 
 theorem mem_flipMasks (m : EdgeMask) (hm : m.cpop.toNat % 2 = 0) : m ∈ flipMasks := by
-  have h := List.all_eq_true.mp completeFlips_check m.toNat (List.mem_range.mpr m.isLt)
-  have he : completeFlips m.toNat = m := by simpa [hm] using h
+  have he := completeFlips_even m hm
   apply List.mem_map.mpr
   refine ⟨m.toNat % 2048, List.mem_range.mpr (Nat.mod_lt _ (by decide)), ?_⟩
   simpa only [completeFlips, Nat.mod_mod] using he

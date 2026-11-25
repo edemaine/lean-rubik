@@ -11,20 +11,6 @@ allows canonical coset rosters to be checked by cardinality. -/
 
 namespace Rubik.Cube.Odd.HTM
 
-set_option maxRecDepth 4096 in
-private theorem middleAt_middleOrder_check :
-    ((List.range 4096).all fun i =>
-      let m := BitVec.ofNat 12 i
-      middleAt (middleOrder m) == m) = true := by
-  decide +native
-
-private theorem middleAt_middleOrder (m : EdgeMask) : middleAt (middleOrder m) = m := by
-  have h := List.all_eq_true.mp middleAt_middleOrder_check m.toNat (List.mem_range.mpr m.isLt)
-  have he : BitVec.ofNat 12 m.toNat = m := by
-    apply BitVec.eq_of_toNat_eq
-    rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt m.isLt]
-  exact beq_iff_eq.mp (by simpa only [he] using h)
-
 private theorem completeFlips_low {i : ℕ} (hi : i < 2048) :
     (completeFlips i).toNat % 2048 = i := by
   simp only [completeFlips, Nat.mod_eq_of_lt hi, BitVec.toNat_ofNat]
