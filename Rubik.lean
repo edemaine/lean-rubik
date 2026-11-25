@@ -58,8 +58,10 @@ public import Rubik.OddHTMPairedWindow
 public import Rubik.OddHTMRoutedPhase18CoverChecked
 public import Rubik.OddHTMKernelCosetPoints
 public import Rubik.OddHTMKernelCosetRows
+public import Rubik.OddHTMKernelCosetLanes
 public import Rubik.OddHTMKernelRoster
 public import Rubik.OddHTMKernelDeeperCover
+public import Rubik.OddHTMKernelDepthFourAHAGCensus
 public import Rubik.OddHTMTranslatedCosets
 public import Rubik.OddHTMCompactPhase
 public import Rubik.OddHTMEntryCensus
