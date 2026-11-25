@@ -17,7 +17,7 @@ set_option maxHeartbeats 0
 
 attribute [local irreducible] canonicalJobs
 
-private def recordedEarlierPrefixRanks : List Nat := [
+def recordedEarlierPrefixRanks : List Nat := [
   0, 399929749, 1409895383, 336835591, 475124299, 14067438, 5319000, 909177328, 13443736, 14559834,
   520866241, 520861940, 4479408, 525520177, 390971575, 395589319, 534175819, 399964819, 529819892, 1406400557,
   354998626, 1410000359, 1430091437, 1409880074, 14067192, 5319972, 4479390, 4479382, 4479384, 4479264,
@@ -47,18 +47,17 @@ private theorem earlierAGRank_recorded (i : Fin 48) :
     recordedEarlierPrefixRanks.contains (agPrefixCanonicalEntry i).address = true := by
   fin_cases i <;> decide +kernel
 
-private theorem amPrefixAddress_fresh (i : Fin 95) :
-    recordedEarlierPrefixRanks.contains (amPrefixCanonicalEntry i).address = false := by
-  fin_cases i <;> decide +kernel
+/-- Compare a packed key address with the addresses of all earlier certificate batches. -/
+def checkBeyondAGPrefixRank (rank : Nat) : Bool := recordedEarlierPrefixRanks.contains rank == false
 
-private theorem amPrefixAddress_new (i : Fin 95) :
-    (amPrefixCanonicalEntry i).address ∉ shortCanonicalRanks ∧
-      (amPrefixCanonicalEntry i).address ≠ 1406400557 ∧
-      (∀ j : Fin 4, (amPrefixCanonicalEntry i).address ≠ (depthFourADMCanonicalEntry j).address) ∧
-      (∀ j : Fin 10, (amPrefixCanonicalEntry i).address ≠ (depthFourAHAGCanonicalEntry j).address) ∧
-      (∀ j : Fin 48, (amPrefixCanonicalEntry i).address ≠ (agPrefixCanonicalEntry j).address) := by
-  have notRecorded : recordedEarlierPrefixRanks.contains (amPrefixCanonicalEntry i).address ≠ true := by
-    rw [amPrefixAddress_fresh]
+private theorem prefixAddress_new (rank : Nat) (checked : checkBeyondAGPrefixRank rank = true) :
+    rank ∉ shortCanonicalRanks ∧
+      rank ≠ 1406400557 ∧
+      (∀ j : Fin 4, rank ≠ (depthFourADMCanonicalEntry j).address) ∧
+      (∀ j : Fin 10, rank ≠ (depthFourAHAGCanonicalEntry j).address) ∧
+      (∀ j : Fin 48, rank ≠ (agPrefixCanonicalEntry j).address) := by
+  have notRecorded : recordedEarlierPrefixRanks.contains rank ≠ true := by
+    rw [show recordedEarlierPrefixRanks.contains rank = false from beq_iff_eq.mp checked]
     exact Bool.false_ne_true
   have firstRecorded : recordedEarlierPrefixRanks.contains 1406400557 = true := by
     decide +kernel
@@ -75,44 +74,48 @@ private theorem amPrefixAddress_new (i : Fin 95) :
 noncomputable def keysBeyondAGPrefix : Finset ValidJobKey :=
   (((canonicalJobs \ shortCanonicalKeys) \ depthFourCanonicalKeys) \ depthFourAHAGCanonicalKeys) \ agPrefixCanonicalKeys
 
+theorem mem_keysBeyondAGPrefix_of_checked_rank {k : ValidJobKey} (member : k ∈ canonicalJobs)
+    (checked : checkBeyondAGPrefixRank k.rank.val = true) : k ∈ keysBeyondAGPrefix := by
+  obtain ⟨freshShort, freshFirst, freshADM, freshAHAG, freshAG⟩ := prefixAddress_new _ checked
+  have hshort : k ∉ shortCanonicalKeys := by
+    intro hm
+    exact freshShort (rank_mem_of_mem_shortCanonicalKeys hm)
+  have hdepth : k ∉ depthFourCanonicalKeys := by
+    intro hm
+    change k ∈
+      insert (validWordKey (depthFourCanonicalWord.map turnAt)) depthFourADMCanonicalKeys at hm
+    rcases Finset.mem_insert.mp hm with first | family
+    · have ranks := congrArg (fun k : ValidJobKey => k.rank.val) first
+      rw [depthFourCanonicalWord_rank] at ranks
+      exact freshFirst ranks
+    · obtain ⟨j, eq⟩ := (mem_depthFourADMCanonicalKeys _).mp family
+      have ranks := congrArg (fun k : ValidJobKey => k.rank.val) eq.symm
+      rw [depthFourADMCanonicalKey_rank] at ranks
+      exact freshADM j ranks
+  have hahag : k ∉ depthFourAHAGCanonicalKeys := by
+    intro hm
+    obtain ⟨j, eq⟩ := (mem_depthFourAHAGCanonicalKeys _).mp hm
+    have ranks := congrArg (fun k : ValidJobKey => k.rank.val) eq.symm
+    rw [depthFourAHAGCanonicalKey_rank] at ranks
+    exact freshAHAG j ranks
+  have hag : k ∉ agPrefixCanonicalKeys := by
+    intro hm
+    obtain ⟨j, eq⟩ := (mem_agPrefixCanonicalKeys _).mp hm
+    have ranks := congrArg (fun k : ValidJobKey => k.rank.val) eq.symm
+    rw [agPrefixCanonicalKey_rank] at ranks
+    exact freshAG j ranks
+  exact Finset.mem_sdiff.mpr ⟨Finset.mem_sdiff.mpr ⟨Finset.mem_sdiff.mpr
+    ⟨Finset.mem_sdiff.mpr ⟨member, hshort⟩, hdepth⟩, hahag⟩, hag⟩
+
 theorem amPrefixCanonicalKeys_subset_remaining :
     amPrefixCanonicalKeys ⊆ keysBeyondAGPrefix := by
   intro k mem
   obtain ⟨i, rfl⟩ := (mem_amPrefixCanonicalKeys k).mp mem
-  obtain ⟨freshShort, freshFirst, freshADM, freshAHAG, freshAG⟩ := amPrefixAddress_new i
-  have hshort : amPrefixCanonicalKey i ∉ shortCanonicalKeys := by
-    intro hm
-    have rank := rank_mem_of_mem_shortCanonicalKeys hm
-    rw [amPrefixCanonicalKey_rank] at rank
-    exact freshShort rank
-  have hdepth : amPrefixCanonicalKey i ∉ depthFourCanonicalKeys := by
-    intro hm
-    change amPrefixCanonicalKey i ∈
-      insert (validWordKey (depthFourCanonicalWord.map turnAt)) depthFourADMCanonicalKeys at hm
-    rcases Finset.mem_insert.mp hm with first | family
-    · have ranks := congrArg (fun k : ValidJobKey => k.rank.val) first
-      rw [amPrefixCanonicalKey_rank, depthFourCanonicalWord_rank] at ranks
-      exact freshFirst ranks
-    · obtain ⟨j, eq⟩ := (mem_depthFourADMCanonicalKeys _).mp family
-      have ranks := congrArg (fun k : ValidJobKey => k.rank.val) eq.symm
-      rw [amPrefixCanonicalKey_rank, depthFourADMCanonicalKey_rank] at ranks
-      exact freshADM j ranks
-  have hahag : amPrefixCanonicalKey i ∉ depthFourAHAGCanonicalKeys := by
-    intro hm
-    obtain ⟨j, eq⟩ := (mem_depthFourAHAGCanonicalKeys _).mp hm
-    have ranks := congrArg (fun k : ValidJobKey => k.rank.val) eq.symm
-    rw [amPrefixCanonicalKey_rank, depthFourAHAGCanonicalKey_rank] at ranks
-    exact freshAHAG j ranks
-  have hag : amPrefixCanonicalKey i ∉ agPrefixCanonicalKeys := by
-    intro hm
-    obtain ⟨j, eq⟩ := (mem_agPrefixCanonicalKeys _).mp hm
-    have ranks := congrArg (fun k : ValidJobKey => k.rank.val) eq.symm
-    rw [amPrefixCanonicalKey_rank, agPrefixCanonicalKey_rank] at ranks
-    exact freshAG j ranks
-  exact Finset.mem_sdiff.mpr ⟨Finset.mem_sdiff.mpr ⟨Finset.mem_sdiff.mpr
-    ⟨Finset.mem_sdiff.mpr ⟨amPrefixCanonicalKey_mem i, hshort⟩, hdepth⟩, hahag⟩, hag⟩
+  apply mem_keysBeyondAGPrefix_of_checked_rank (amPrefixCanonicalKey_mem i)
+  rw [amPrefixCanonicalKey_rank]
+  fin_cases i <;> decide +kernel
 
-private theorem card_sdiff_from_counts {α : Type} [DecidableEq α] (whole removed : Finset α)
+theorem card_sdiff_from_counts {α : Type} [DecidableEq α] (whole removed : Finset α)
     (subset : removed ⊆ whole) {n m : Nat} (h₁ : whole.card = n) (h₂ : removed.card = m) :
     (whole \ removed).card = n - m := by
   rw [Finset.card_sdiff_of_subset subset, h₁, h₂]
