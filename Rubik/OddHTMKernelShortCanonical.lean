@@ -237,8 +237,16 @@ private theorem shortCanonicalBlock19_checked : shortCanonicalBlock 19 = [529819
 private theorem shortCanonicalBlock20_checked : shortCanonicalBlock 20 = [] := by
   decide +kernel
 
+/-- Checked ranks of the canonical keys represented by the short coset roster. -/
+def shortCanonicalRanks : List Nat := [
+  0, 399929749, 1409895383, 336835591, 475124299, 14067438,
+  5319000, 909177328, 13443736, 14559834, 520866241, 520861940,
+  4479408, 525520177, 390971575, 395589319, 534175819, 399964819,
+  529819892
+]
+
 private theorem shortCanonicalRanks_checked :
-    shortCanonicalBases.map shortRecordedAddress = [0, 399929749, 1409895383, 336835591, 475124299, 14067438, 5319000, 909177328, 13443736, 14559834, 520866241, 520861940, 4479408, 525520177, 390971575, 395589319, 534175819, 399964819, 529819892] := by
+    shortCanonicalBases.map shortRecordedAddress = shortCanonicalRanks := by
   have ranges : List.range 672 =
       List.range' 0 32 ++
       List.range' 32 32 ++
@@ -299,12 +307,20 @@ private theorem shortCanonicalRanks_eq :
   rw [shortRecordedAddress, recordedWordKey_eq, ← validWordKey_unpack]
   exact recordedJobAddress_eq (validWordKey (b.map turnAt))
 
+theorem rank_mem_of_mem_shortCanonicalKeys {key : ValidJobKey} (mem : key ∈ shortCanonicalKeys) :
+    key.rank.val ∈ shortCanonicalRanks := by
+  rw [shortCanonicalKeys, mem_batchKeys] at mem
+  obtain ⟨w, hw, eq⟩ := mem
+  obtain ⟨base, hb, rfl⟩ := List.mem_map.mp hw
+  rw [← eq, ValidJobKey.rank_val, validWordKey_unpack, ← shortCanonicalRanks_checked, shortCanonicalRanks_eq]
+  exact List.mem_map.mpr ⟨base, hb, rfl⟩
+
 /-- The selected canonical census contains nineteen cosets with entries of at most three turns. -/
 theorem shortCanonicalKeys_card : shortCanonicalKeys.card = 19 := by
   rw [shortCanonicalKeys, batchKeys_card]
   · rw [List.length_map]
     have lengths := congrArg (@List.length Nat) shortCanonicalRanks_checked
-    simp only [List.length_map, List.length_cons, List.length_nil, Nat.reduceAdd] at lengths
+    simp only [shortCanonicalRanks, List.length_map, List.length_cons, List.length_nil, Nat.reduceAdd] at lengths
     exact lengths
   · rw [List.map_map, Function.comp_def, ← shortCanonicalRanks_eq, shortCanonicalRanks_checked]
     decide +kernel
