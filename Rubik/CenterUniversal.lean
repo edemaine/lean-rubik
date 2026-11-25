@@ -12,12 +12,6 @@ namespace Rubik.Cube
 open Network
 open scoped List
 
-def centerTriplesAt (a : Fin 24) : List CenterTriple := do
-  let b ← List.finRange 24
-  let c ← List.finRange 24
-  let t := (a, b, c)
-  if usableTriple t then [t] else []
-
 def triplePermutation (t : CenterTriple) : Equiv.Perm (Fin 24) := cycle t.1 t.2.1 t.2.2
 
 def centerGreedySchedule : List (Equiv.Perm (Fin 24)) :=
