@@ -1,0 +1,43 @@
+module
+
+public import Rubik.OddHTMRoutedMDMLMLayer9
+public import Rubik.OddHTMRoutedMDMLMLayer10Prior9Part0
+public import Rubik.OddHTMRoutedMDMLMLayer10Prior9Part1
+public import Rubik.OddHTMRoutedMDMLMLayer10Prior9Part2
+public import Rubik.OddHTMRoutedMDMLMLayer10Prior9Part3
+public import Rubik.OddHTMRoutedMDMLMLayer10Prior9Part4
+public import Rubik.OddHTMRoutedMDMLMLayer10Prior9Part5
+public import Rubik.OddHTMRoutedMDMLMLayer10Prior9Part6
+public import Rubik.OddHTMRoutedMDMLMLayer10Prior9Part7
+public import Rubik.OddHTMRoutedMDMLMLayer10Prior9Part8
+public import Rubik.OddHTMRoutedMDMLMLayer10Prior9Part9
+public import Rubik.OddHTMRoutedMDMLMLayer10Prior9Part10
+public import Rubik.OddHTMRoutedMDMLMLayer10Prior9Part11
+public import Rubik.OddHTMRoutedMDMLMLayer10Prior9Part12
+public import Rubik.OddHTMRoutedMDMLMLayer10Prior9Part13
+public import Rubik.OddHTMRoutedMDMLMLayer10Prior9Part14
+public import Rubik.OddHTMRoutedMDMLMLayer10Prior9Part15
+public import Rubik.OddHTMRoutedMDMLMLayer10Prior9Part16
+public import Rubik.OddHTMRoutedMDMLMLayer10Prior9Part17
+public import Rubik.OddHTMRoutedMDMLMLayer10Prior9Part18
+public import Rubik.OddHTMRoutedMDMLMLayer10Prior9Part19
+public import Rubik.OddHTMRoutedMDMLMLayer10Prior9Part20
+public import Rubik.OddHTMRoutedMDMLMLayer10Prior9Part21
+public import Rubik.OddHTMRoutedMDMLMLayer10Prior9Part22
+import Mathlib.Tactic
+
+@[expose] public section
+
+namespace Rubik.Cube.Odd.HTM.PairedBitmap.Routed
+
+set_option maxRecDepth 16384
+set_option maxHeartbeats 0
+
+def mdmlmPhaseLayer9ForCover (c : Fin 40320) : RawMixedRow :=
+  (mdmlmPhaseLayer9 c).union ((chooseRawMixedBatch 2387 (chooseRawMixedBatch 1109 (chooseRawMixedBatch 358 (chooseRawMixedBatch 157 (savedRawMixedLayer mdmlmForCoverRows9_0) (savedRawMixedLayer mdmlmForCoverRows9_1)) (chooseRawMixedBatch 848 (savedRawMixedLayer mdmlmForCoverRows9_2) (chooseRawMixedBatch 952 (savedRawMixedLayer mdmlmForCoverRows9_3) (savedRawMixedLayer mdmlmForCoverRows9_4)))) (chooseRawMixedBatch 1457 (chooseRawMixedBatch 1245 (savedRawMixedLayer mdmlmForCoverRows9_5) (chooseRawMixedBatch 1359 (savedRawMixedLayer mdmlmForCoverRows9_6) (savedRawMixedLayer mdmlmForCoverRows9_7))) (chooseRawMixedBatch 1886 (savedRawMixedLayer mdmlmForCoverRows9_8) (chooseRawMixedBatch 2103 (savedRawMixedLayer mdmlmForCoverRows9_9) (savedRawMixedLayer mdmlmForCoverRows9_10))))) (chooseRawMixedBatch 6446 (chooseRawMixedBatch 5821 (chooseRawMixedBatch 3094 (savedRawMixedLayer mdmlmForCoverRows9_11) (chooseRawMixedBatch 5255 (savedRawMixedLayer mdmlmForCoverRows9_12) (savedRawMixedLayer mdmlmForCoverRows9_13))) (chooseRawMixedBatch 6040 (savedRawMixedLayer mdmlmForCoverRows9_14) (chooseRawMixedBatch 6268 (savedRawMixedLayer mdmlmForCoverRows9_15) (savedRawMixedLayer mdmlmForCoverRows9_16)))) (chooseRawMixedBatch 8143 (chooseRawMixedBatch 7007 (savedRawMixedLayer mdmlmForCoverRows9_17) (chooseRawMixedBatch 7412 (savedRawMixedLayer mdmlmForCoverRows9_18) (savedRawMixedLayer mdmlmForCoverRows9_19))) (chooseRawMixedBatch 9661 (savedRawMixedLayer mdmlmForCoverRows9_20) (chooseRawMixedBatch 14128 (savedRawMixedLayer mdmlmForCoverRows9_21) (savedRawMixedLayer mdmlmForCoverRows9_22)))))) c)
+
+theorem mdmlmPhaseLayer9ForCover_sound (c : Fin 40320) :
+    (mdmlmPhaseLayer9ForCover c).Sound 9 c :=
+  RawMixedRow.union_sound (mdmlmPhaseLayer9_sound c) ((chooseRawMixedBatch_sound (chooseRawMixedBatch_sound (chooseRawMixedBatch_sound (chooseRawMixedBatch_sound mdmlmForCoverRows9_0_sound mdmlmForCoverRows9_1_sound) (chooseRawMixedBatch_sound mdmlmForCoverRows9_2_sound (chooseRawMixedBatch_sound mdmlmForCoverRows9_3_sound mdmlmForCoverRows9_4_sound))) (chooseRawMixedBatch_sound (chooseRawMixedBatch_sound mdmlmForCoverRows9_5_sound (chooseRawMixedBatch_sound mdmlmForCoverRows9_6_sound mdmlmForCoverRows9_7_sound)) (chooseRawMixedBatch_sound mdmlmForCoverRows9_8_sound (chooseRawMixedBatch_sound mdmlmForCoverRows9_9_sound mdmlmForCoverRows9_10_sound)))) (chooseRawMixedBatch_sound (chooseRawMixedBatch_sound (chooseRawMixedBatch_sound mdmlmForCoverRows9_11_sound (chooseRawMixedBatch_sound mdmlmForCoverRows9_12_sound mdmlmForCoverRows9_13_sound)) (chooseRawMixedBatch_sound mdmlmForCoverRows9_14_sound (chooseRawMixedBatch_sound mdmlmForCoverRows9_15_sound mdmlmForCoverRows9_16_sound))) (chooseRawMixedBatch_sound (chooseRawMixedBatch_sound mdmlmForCoverRows9_17_sound (chooseRawMixedBatch_sound mdmlmForCoverRows9_18_sound mdmlmForCoverRows9_19_sound)) (chooseRawMixedBatch_sound mdmlmForCoverRows9_20_sound (chooseRawMixedBatch_sound mdmlmForCoverRows9_21_sound mdmlmForCoverRows9_22_sound))))) c)
+
+end Rubik.Cube.Odd.HTM.PairedBitmap.Routed
