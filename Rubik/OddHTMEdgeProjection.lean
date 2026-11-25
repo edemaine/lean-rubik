@@ -24,11 +24,6 @@ def EdgePattern.Valid (p : EdgePattern) : Prop :=
 theorem wordEdgePattern_valid (w : List Turn) : (wordEdgePattern w).Valid :=
   ⟨edgeOccupants_four w, (edgeOccupants w).even⟩
 
-def familyRepresentative : Axis → EdgeIndex
-  | .x => 0
-  | .y => 4
-  | .z => 1
-
 theorem edgeFamily_representative (a : Axis) : edgeFamily (familyRepresentative a) = a := by
   cases a <;> rfl
 
