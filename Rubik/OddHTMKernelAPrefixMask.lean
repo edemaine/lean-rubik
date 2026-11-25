@@ -327,14 +327,14 @@ noncomputable def aPrefixPartialProbes (layers : Nat → Fin 40320 → SavedLane
 noncomputable def checkAPrefixMaskedPartial (layers : Nat → Fin 40320 → SavedLanes) (i : Fin 1092) : Bool :=
   let c := agPrefixPartialCorner i
   checkCosetLanesFor (physicalBits ^^^ aPrefixHoles c)
-    (CosetSolutionWord.rows aPrefixPointWords c) (aPrefixPartialProbes layers i)
+    (CosetSolutionWord.rows (aPrefixPointWordsFor c) c) (aPrefixPartialProbes layers i)
 
 theorem checkAPrefixMaskedPartial_sound (layers : Nat → Fin 40320 → SavedLanes)
     (sound : ∀ r c, RowSound r c (packSavedLanes (layers r c))) (i : Fin 1092)
     (check : checkAPrefixMaskedPartial layers i = true) :
     CosetRowSound (eval action (aPrefix.map turnAt)) 17
       (agPrefixPartialCorner i) (physicalBits ^^^ aPrefixHoles (agPrefixPartialCorner i)) := by
-  apply CosetRowSound.of_checked_lanes_for (aPrefixPointRows_sound _) _ check
+  apply CosetRowSound.of_checked_lanes_for (aPrefixPointRowsFor_sound _) _ check
   intro source member
   obtain ⟨j, _, rfl⟩ := List.mem_map.mp member
   exact translatedRowSound_of_entry (aPrefixEntry_checked j) (sound _ _)
