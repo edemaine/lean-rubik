@@ -1,7 +1,7 @@
 module
 
 public import Rubik.OddHTMWordCertificate
-public import Rubik.OddHTMPhaseTwo
+public import Rubik.OddHTMPhaseTwoModel
 import Mathlib.Tactic
 
 /-! Phase-one invariants certified from the offline move table. These

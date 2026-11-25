@@ -1,6 +1,7 @@
 module
 
 public import Rubik.OddHTMPhaseTwo
+public import Rubik.OddHTMKernelCubeOrder
 public import Mathlib.GroupTheory.Index
 import Mathlib.Tactic
 
@@ -12,12 +13,8 @@ namespace Rubik.Cube.Odd.HTM
 
 def phaseTwoInCube : Subgroup cubeGroup := phaseTwoGroup.subgroupOf cubeGroup
 
-theorem phaseTwoInCube_index : phaseTwoInCube.index = 2217093120 := by
-  have hle : phaseTwoGroup ≤ cubeGroup := fun _ h => (phaseTwo_le_preservedPhase h).1
-  have h : Nat.card phaseTwoInCube = 19508428800 :=
-    (Nat.card_congr (Subgroup.subgroupOfEquivOfLe hle).toEquiv).trans phaseTwoGroup_order
-  have : Finite phaseTwoInCube := Nat.finite_of_card_ne_zero (by rw [h]; decide)
-  rw [Subgroup.index_eq_card_div, h, cubeGroup_order]
+theorem phaseTwoInCube_index : phaseTwoInCube.index = 2217093120 :=
+  WordCertificate.phaseTwoIndex
 
 def reachablePhaseKeys : Set (List (Option Axis)) := Set.range fun p : cubeGroup => phaseOne p.val
 
