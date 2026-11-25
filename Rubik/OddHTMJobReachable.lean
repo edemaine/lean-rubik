@@ -66,10 +66,11 @@ theorem decodeReachableKey_injective : Function.Injective decodeReachableKey := 
   rw [← hp, ← hq, ← hu, ← hv]
   exact phaseOne_of_jobKey_eq hk
 
-set_option maxRecDepth 8192 in
 private theorem cover_mask_cardinalities :
     middleMasks.toFinset.card = 495 ∧ flipMasks.toFinset.card = 2048 := by
-  decide +native
+  rw [List.toFinset_card_of_nodup middleMasks_nodup,
+    List.toFinset_card_of_nodup flipMasks_nodup, middleMasks_length, flipMasks_length]
+  exact ⟨rfl, rfl⟩
 
 theorem validJobKey_card : Nat.card ValidJobKey = 2217093120 := by
   rw [Nat.card_eq_fintype_card, Fintype.card_prod, Fintype.card_prod, Fintype.card_coe,

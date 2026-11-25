@@ -1,6 +1,7 @@
 module
 
 public import Rubik.OddHTMJobCanon
+public import Rubik.OddHTMAxialGroup
 public meta import Rubik.OddHTMCoverView
 import Mathlib.Tactic
 
@@ -10,18 +11,6 @@ the phase-two axis. -/
 @[expose] public section
 
 namespace Rubik.Cube.Odd.HTM
-
-set_option maxRecDepth 8192 in
-private theorem axialInverse_check :
-    (let signatures := axialSymmetries.map stickerSignature
-     axialSymmetries.all fun s => signatures.contains (stickerSignature s⁻¹)) = true := by
-  decide +native
-
-theorem axialSymmetries_inv {s : PositionPerm} (hs : s ∈ axialSymmetries) :
-    s⁻¹ ∈ axialSymmetries := by
-  have h := List.all_eq_true.mp axialInverse_check s hs
-  obtain ⟨t, ht, he⟩ := List.mem_map.mp (List.contains_iff_mem.mp h)
-  exact stickerSignature_inj he ▸ ht
 
 theorem exists_axialWord {s : PositionPerm} (hs : s ∈ axialSymmetries) (w : List Turn) :
     ∃ v : List Turn, eval action v = s⁻¹ * eval action w * s ∧

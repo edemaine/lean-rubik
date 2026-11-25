@@ -116,6 +116,14 @@ theorem flipMasks_nodup : flipMasks.Nodup := by
   have he := congrArg (fun k : EdgeMask => k.toNat % 2048) h
   simpa only [completeFlips_low (List.mem_range.mp hi), completeFlips_low (List.mem_range.mp hj)] using he
 
+set_option maxRecDepth 16384 in
+set_option maxHeartbeats 0 in
+theorem middleMasks_length : middleMasks.length = 495 := by
+  decide +kernel
+
+theorem flipMasks_length : flipMasks.length = 2048 := by
+  simp [flipMasks]
+
 /-- Numeric order is first the low eleven edge flips, then the middle group
 in its cyclic bit order. Leave gaps for masks that do not contain four edges. -/
 def CoverKey.code (k : CoverKey) : ℕ :=
