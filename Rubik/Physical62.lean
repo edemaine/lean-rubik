@@ -5,6 +5,8 @@ public meta import Rubik.Physical61Data
 public meta import Rubik.ExceptionalBatch
 public meta import Rubik.Network
 import Rubik.NetworkBitmap
+import Rubik.Permnet62Witnesses
+import Rubik.TernaryWitness
 import Mathlib.Tactic
 
 /-! The 62-stage schedule of Appendix E, including its rotated second triple. -/
@@ -140,17 +142,72 @@ def right62Swaps : List (List (Fin 12 × Fin 12)) :=
 
 
 def physical62Templates : List StageTemplate :=
-  stageTemplates wireOrder62 #[0, 1, 2, 3, 4, 5] split62.1 split62.2 ++
-  stageTemplates (wireOrder62 ∘ Fin.castAdd 12) #[0, 1, 2, 3, 4, 5] left62.1 left62.2 ++
-  stageTemplates (wireOrder62 ∘ Fin.natAdd 12) #[5, 4, 3, 2, 1, 0] left62.1 right62Swaps
+  let packedSplit62 := [
+    unpackReferenceWord 8 0x5b05ad58c589,
+    unpackReferenceWord 18 0x117183467a8352d5359d42545e8,
+    unpackReferenceWord 18 0x1025aa5b15865a4b003642009a8,
+    unpackReferenceWord 18 0x967292cd2b94a9448f5065120c1,
+    unpackReferenceWord 16 0x96f50536950bb94171a4a501,
+    unpackReferenceWord 18 0x59756a574a55189545429b455d6,
+    unpackReferenceWord 18 0x9e62d614fa56bd61c5ce9ad6083,
+    unpackReferenceWord 20 0x6601656e575595295ad64561e40a5,
+    unpackReferenceWord 18 0x9e4a06111a2a113b13d53213003,
+    unpackReferenceWord 18 0xa29a09131a2d112b12352212144,
+    unpackReferenceWord 22 0x4e8a67ad404c9541ee501c252940c5113,
+    unpackReferenceWord 22 0x94415299b08536999b08a171a6e4a9a01,
+    unpackReferenceWord 24 0x4e81669171d7c97ad796a04e9460400a9113,
+    unpackReferenceWord 16 0x433a7a5c1c50f29e9adc165,
+    unpackReferenceWord 20 0x4e7029b85c6958aa9614d5865a40d3,
+    unpackReferenceWord 14 0x94248c5ad5b0589592981,
+    unpackReferenceWord 12 0x11448a4b34ae48f528,
+    unpackReferenceWord 12 0xc24f44ef4d04cb9a7,
+    unpackReferenceWord 12 0x804ee4f04ca4cc926,
+    unpackReferenceWord 12 0x9525aa58d5865b1481,
+    unpackReferenceWord 10 0x2f4f44cb4d04e4,
+    unpackReferenceWord 10 0x4d4354bd4c542d3,
+    unpackReferenceWord 12 0x564ef4d04cb4f45a5,
+    unpackReferenceWord 8 0x94b07096f04c,
+    unpackReferenceWord 12 0x96658958c5ad5b0081,
+    unpackReferenceWord 10 0x755875915ab5a5
+  ]
+  let packedLeft62 := [
+    unpackReferenceWord 15 0x16b4415fa68b4415fa686d6,
+    unpackReferenceWord 18 0x980724a6b005ce4a470053dc902,
+    unpackReferenceWord 16 0xa190858699990ab161a47984,
+    unpackReferenceWord 18 0x52469f9a96c509f9a96c5682014,
+    unpackReferenceWord 18 0x524b457e999b0857e999b089014,
+    unpackReferenceWord 18 0x84724a6b005ce4a470053dca26,
+    unpackReferenceWord 17 0x28019144868a6b144868a6b904,
+    unpackReferenceWord 12 0x3192624200d926b42,
+    unpackReferenceWord 10 0xa4b40364240c66,
+    unpackReferenceWord 8 0x7e66c27e66c2,
+    unpackReferenceWord 8 0xf92b033907,
+    unpackReferenceWord 8 0xce41c03e4ac0,
+    unpackReferenceWord 8 0x90903192d00d,
+    unpackReferenceWord 8 0x642866642866,
+    unpackReferenceWord 8 0x3390700f92b,
+    unpackReferenceWord 8 0x3190900d92d,
+    unpackReferenceWord 8 0x6c2c666c2366,
+    unpackReferenceWord 8 0xa19133a1910f
+  ]
+  stageTemplatesOfWords wireOrder62 #[0, 1, 2, 3, 4, 5] packedSplit62 split62.2 ++
+  stageTemplatesOfWords (wireOrder62 ∘ Fin.castAdd 12) #[0, 1, 2, 3, 4, 5] packedLeft62 left62.2 ++
+  stageTemplatesOfWords (wireOrder62 ∘ Fin.natAdd 12) #[5, 4, 3, 2, 1, 0] packedLeft62 right62Swaps
 
 theorem physical62_length : physical62Templates.length = 62 := by decide
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 0 in
+private theorem physical62_index_checks (i : Fin physical62Templates.length) :
+    let t := physical62Templates[i]
+    t.check = true ∧ checkQuiet t.word = true ∧ t.word.length ≤ 40 := by
+  fin_cases i <;> decide +kernel
 
 theorem physical62_checks :
     physical62Templates.all StageTemplate.check = true ∧
     physical62Templates.all (fun t => checkQuiet t.word) = true ∧
-    physical62Templates.all (fun t => t.word.length ≤ 40) = true := by
-  decide +native
+    physical62Templates.all (fun t => t.word.length ≤ 40) = true :=
+  physicalChecks_from_indices physical62_index_checks
 
 def permnet62Swaps : List (List (Fin 24 × Fin 24)) :=
   split62.2 ++ left62.2.map (liftSwaps (Fin.castAdd 12)) ++ right62Swaps.map (liftSwaps (Fin.natAdd 12))
@@ -165,11 +222,88 @@ private theorem permnet62_binary (x : BitVec 24) (hx : x.cpop.toNat = 12) :
   apply canSolve_of_bitmap_eq ?_ hx
   decide +kernel
 
-private theorem permnet62_ternary (stages : List (List (Fin 12 × Fin 12)))
-    (h : checkTernary stages ((15 : BitVec 12), (240 : BitVec 12)) 4 4 = true)
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 0 in
+private theorem permnet62TernaryWitnessMasks :
+    keysBitmap (permnet62LeftTernaryWitnesses.toList.flatten.map (fun r => BitVec.ofNat 12 r.1)) =
+      weightBitmap 12 4 := by
+  decide +kernel
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 0 in
+private theorem permnet62TernaryWitnessBatch (i : Fin 33) :
+    (permnet62LeftTernaryWitnesses[i].all
+      (verifyTernaryRow left62.2 (15, 240) 4 70)) = true := by
+  fin_cases i <;> decide +kernel
+
+private theorem permnet62_ternary
     (x y : BitVec 12) (hx : x.cpop.toNat = 4) (hy : y.cpop.toNat = 4) (hxy : x &&& y = 0) :
-    CanSolve (pairNetwork stages) ((15 : BitVec 12), (240 : BitVec 12)) (x, y) :=
-  checkTernary_correct _ _ _ _ h x y hx hy hxy
+    CanSolve (pairNetwork left62.2) ((15 : BitVec 12), (240 : BitVec 12)) (x, y) :=
+  ternaryWitnessGroups_correct left62.2 (15, 240) 4 4 70
+    permnet62LeftTernaryWitnesses permnet62TernaryWitnessMasks
+    permnet62TernaryWitnessBatch x y hx hy hxy
+
+-- The right schedule relabels wires within each face of the left schedule.
+private def right62Order : Equiv.Perm (Fin 12) where
+  toFun := ![3, 0, 1, 2, 6, 7, 4, 5, 10, 11, 8, 9]
+  invFun := ![1, 2, 3, 0, 6, 7, 4, 5, 10, 11, 8, 9]
+  left_inv i := by fin_cases i <;> rfl
+  right_inv i := by fin_cases i <;> rfl
+
+private def wireSignature (p : Equiv.Perm (Fin 12)) : List (Fin 12) :=
+  (List.finRange 12).map p
+
+private theorem wireSignature_injective : Function.Injective wireSignature := by
+  intro a b h
+  apply Equiv.ext
+  intro i
+  have hi : i.val < (List.finRange 12).length := by simp
+  have he : (List.finRange 12)[i.val]? = some i := by
+    rw [List.getElem?_eq_getElem hi, List.getElem_finRange]
+    congr
+  have hc := congrArg (fun xs : List (Fin 12) => xs[i.val]?) h
+  simpa only [wireSignature, List.getElem?_map, he, Option.map_some, Option.some.injEq] using hc
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 0 in
+private theorem right62_wireSignature :
+    (right62Swaps.map wirePermutation).map wireSignature =
+      ((left62.2.map (liftSwaps right62Order)).map wirePermutation).map wireSignature := by
+  decide +kernel
+
+private theorem colorNetwork_of_wires {n : Nat} {C : Type*}
+    (stages : List (List (Fin n × Fin n))) :
+    colorNetwork (C := C) stages =
+      (stages.map wirePermutation).map (fun p => Equiv.arrowCongr p (Equiv.refl C)) := by
+  simp only [colorNetwork, List.map_map]
+  apply congrArg (fun f => stages.map f)
+  funext word
+  apply Equiv.ext
+  intro q
+  exact colorSwap_word word q
+
+private theorem right62_colorNetwork {C : Type*} :
+    colorNetwork (C := C) right62Swaps =
+      colorNetwork (left62.2.map (liftSwaps right62Order)) := by
+  simp only [colorNetwork_of_wires, wireSignature_injective.list_map right62_wireSignature]
+
+private theorem right62_sorts_of_left
+    (hleft : ∀ q, Reorders (tripleTarget 5 3 1) q →
+      CanSolve (colorNetwork left62.2) (tripleTarget 5 3 1) q)
+    (q : Fin 12 → Color) (hq : Reorders (tripleTarget 5 3 1) q) :
+    CanSolve (colorNetwork right62Swaps) (tripleTarget 5 3 1) q := by
+  have hqr : Reorders (tripleTarget 5 3 1) (q ∘ right62Order) := by
+    obtain ⟨p, rfl⟩ := hq
+    exact ⟨right62Order.trans p, rfl⟩
+  have h := (hleft _ hqr).relabelWires right62Order
+  have ht : tripleTarget 5 3 1 ∘ right62Order.symm = tripleTarget 5 3 1 := by
+    funext i
+    fin_cases i <;> rfl
+  have hq' : (q ∘ right62Order) ∘ right62Order.symm = q := by
+    funext i
+    exact congrArg q (right62Order.apply_symm_apply i)
+  rw [← right62_colorNetwork, ht, hq'] at h
+  exact h
 
 def permnet62Target : Fin 24 → Color :=
   Fin.addCases (motive := fun _ => Color) (tripleTarget 0 2 4) (tripleTarget 5 3 1)
@@ -193,10 +327,10 @@ private theorem permnet62_sorts (q : Fin 24 → Color) (hq : Reorders permnet62T
       colorNetwork (C := Color) (a ++ b) = colorNetwork a ++ colorNetwork b := List.map_append
   rw [permnet62Swaps, append, append, colorNetwork_onLeft, colorNetwork_onRight]
   exact sort_of_split _ _ flag hl hr split62.2 _ _ hb
-    (tripleNetwork_correct _ (permnet62_ternary _ (by decide +native)) 0 2 4
+    (tripleNetwork_correct _ permnet62_ternary 0 2 4
       (by decide) (by decide) (by decide))
-    (tripleNetwork_correct _ (permnet62_ternary _ (by decide +native)) 5 3 1
-      (by decide) (by decide) (by decide)) q hq
+    (right62_sorts_of_left (tripleNetwork_correct _ permnet62_ternary 5 3 1
+      (by decide) (by decide) (by decide))) q hq
 
 theorem physical62_sorts (q : Fin 24 → Color) (hq : Reorders orbitTarget q) :
     CanSolve (colorNetwork (physical62Templates.map StageTemplate.swaps)) orbitTarget q := by
