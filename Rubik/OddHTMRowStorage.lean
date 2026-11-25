@@ -3,7 +3,6 @@ module
 public import RubikKernel.RowBitmap
 import Init.Data.ByteArray.Lemmas
 import Mathlib.Tactic
-import Std.Tactic.BVDecide
 
 /-! Reading a packed row agrees with the value appended by the kernel. -/
 
@@ -27,6 +26,18 @@ theorem readRow_pushRow_old (bytes : ByteArray) (bits : UInt16) (i : Nat)
     ByteArray.getElem!_push_lt _ _ _ hi, ByteArray.getElem!_push_lt _ _ _ h₁,
     ByteArray.getElem!_push_lt _ _ _ h₂]
 
+private theorem reconstruct16 (b : UInt16) :
+    b.toUInt8.toUInt16 ||| ((b >>> 8).toUInt8.toUInt16 <<< 8) = b := by
+  apply UInt16.eq_of_toBitVec_eq
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  simp only [UInt16.toBitVec_or, UInt16.toBitVec_shiftLeft, UInt16.toBitVec_shiftRight,
+    UInt8.toBitVec_toUInt16, UInt16.toBitVec_toUInt8,
+    show (((8 : UInt16).toBitVec % 16).toNat) = 8 by decide,
+    BitVec.shiftLeft_eq', BitVec.ushiftRight_eq', BitVec.getLsbD_or,
+    BitVec.getLsbD_shiftLeft, BitVec.getLsbD_ushiftRight, BitVec.getLsbD_setWidth]
+  interval_cases i <;> simp
+
 theorem readRow_pushRow_new (bytes : ByteArray) (bits : UInt16) (i : Nat)
     (hi : bytes.size = 2 * i) : readRow (pushRow bytes bits) i = bits := by
   have h₀ : 2 * i < (bytes.push bits.toUInt8).size := by
@@ -38,7 +49,7 @@ theorem readRow_pushRow_new (bytes : ByteArray) (bits : UInt16) (i : Nat)
   rw [ByteArray.getElem!_push_lt _ _ _ h₀, ← h₁, ByteArray.getElem!_push_eq,
     ← hi, ByteArray.getElem!_push_eq]
   clear hi h₀ h₁ bytes i
-  bv_decide
+  exact reconstruct16 bits
 
 theorem appendRows_spec {n : Nat} (f : Fin n → UInt16) (start : Nat) (bytes : ByteArray)
     (hsize : bytes.size = 2 * start) :
