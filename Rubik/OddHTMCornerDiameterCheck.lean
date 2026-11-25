@@ -16,8 +16,6 @@ namespace CornerAnchor
 
 open CosetBitmap
 
-def step (t : Turn) (k : Key) : Key := encode ((decode k).comp (generatorCornerAction t))
-
 structure MoveTable where
   permutation : Vector (Fin 5040) 5040
   twist : Vector (Fin 729) 729

@@ -50,6 +50,10 @@ theorem mem_cornerStickers (e : CornerSticker) : e ∈ cornerStickers := by
 def cornerCode (s : Sticker 0) : CornerSticker :=
   (cornerStickers.find? fun e => (cornerSticker e).val == s.val).getD (0, 0)
 
+theorem cornerCode_sticker (e : CornerSticker) : cornerCode (cornerSticker e) = e := by
+  obtain ⟨i, b⟩ := e
+  fin_cases i <;> fin_cases b <;> decide +kernel
+
 def cornerImage (p : PositionPerm) (i : CornerIndex) : CornerSticker :=
   cornerCode (p (cornerSticker (i, 0)))
 

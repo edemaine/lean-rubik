@@ -12,14 +12,6 @@ import Mathlib.Tactic
 
 namespace Rubik.Cube.Odd.HTM
 
-set_option maxRecDepth 8192 in
-private theorem cornerCode_check :
-    (cornerStickers.all fun e => cornerCode (cornerSticker e) == e) = true := by
-  decide +native
-
-theorem cornerCode_sticker (e : CornerSticker) : cornerCode (cornerSticker e) = e :=
-  beq_iff_eq.mp (List.all_eq_true.mp cornerCode_check e (mem_cornerStickers e))
-
 def axialCornerScale (s : PositionPerm) : CornerTwist :=
   (cornerCode (s (cornerSticker (0, 1)))).2
 
@@ -34,7 +26,7 @@ def checkAxialCorners (s : PositionPerm) : Bool :=
 
 set_option maxRecDepth 8192 in
 private theorem axialCorners_check : axialSymmetries.all checkAxialCorners = true := by
-  decide +native
+  decide +kernel
 
 theorem axialCorners (s : PositionPerm) (hs : s ∈ axialSymmetries) :
     axialCornerScale s⁻¹ * axialCornerScale s = 1 ∧

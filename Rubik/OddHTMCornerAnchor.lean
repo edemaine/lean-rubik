@@ -1,8 +1,7 @@
 module
 
-public import Rubik.OddHTMShallowJobs
+public import Rubik.OddHTMCornerModel
 public import Rubik.OddHTMVectorRank
-public meta import Rubik.OddHTMShallowJobs
 public meta import Rubik.OddHTMCornerModel
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic
@@ -106,6 +105,8 @@ theorem encode_injective {a b : CornerAction} (ha : Anchored a) (hb : Anchored b
 theorem decode_encode {a : CornerAction} (ha : Anchored a) : decode (encode a) = a :=
   encode_injective (decode_anchored _) ha (encode_decode _)
 
+def step (t : Turn) (k : Key) : Key := encode ((decode k).comp (generatorCornerAction t))
+
 def twistIndex : (Fin 6 → CornerTwist) ≃ Fin 729 :=
   (Equiv.piCongrRight fun _ => (ZMod.finEquiv 3).toEquiv.symm).trans finFunctionFinEquiv
 
@@ -119,22 +120,38 @@ def moves : List Turn :=
 theorem mem_moves_anchored {t : Turn} (ht : t ∈ moves) : Anchored (generatorCornerAction t) :=
   anchored_iff_marker.mpr (beq_iff_eq.mp (List.mem_filter.mp ht).2)
 
-private theorem setup_checked :
-    cornerStickers.all (fun e => (wordsThrough 3).any fun v =>
-      (wordCornerAction v).onSticker e == (0, 0)) = true := by
-  decide +native
+private theorem cornerStickers_length : cornerStickers.length = 24 := by decide
 
-theorem exists_setup (w : List Turn) :
-    ∃ v : List Turn, v.length ≤ 3 ∧ Anchored (wordCornerAction (w ++ v)) := by
-  let current := (wordCornerAction w).onSticker (0, 0)
-  obtain ⟨v, hm, hs⟩ := List.any_eq_true.mp
-    (List.all_eq_true.mp setup_checked current (mem_cornerStickers current))
-  refine ⟨v, ?_, anchored_iff_marker.mpr ?_⟩
-  · obtain ⟨n, hn, hword⟩ := List.mem_flatMap.mp hm
-    rw [(mem_continuations n none v).mp hword |>.1]
-    exact Nat.lt_succ_iff.mp (List.mem_range.mp hn)
-  · rw [wordCornerAction_append, CornerAction.comp_apply]
-    exact beq_iff_eq.mp hs
+private theorem turns_length : turns.length = 18 := rfl
+
+private def markerAt (i : Fin 24) : CornerSticker :=
+  cornerStickers[i.val]'(by simpa only [cornerStickers_length] using i.isLt)
+
+/-- Indices of a short word taking each oriented marker to the anchor. -/
+private def setupIndices : Vector (List (Fin 18)) 24 := #v[
+  [], [3, 8], [5, 17], [6], [15], [0, 7],
+  [8], [4, 17], [5], [7], [2, 6], [2, 15],
+  [4, 8], [17], [3], [16], [0, 6], [0, 15],
+  [4], [5, 8], [3, 17], [1, 6], [1, 15], [0, 16]
+]
+
+private def setupWord (i : Fin 24) : List Turn :=
+  setupIndices[i.val].map fun j => turns[j.val]'(by simpa only [turns_length] using j.isLt)
+
+set_option maxRecDepth 8192 in
+private theorem setupWord_check (i : Fin 24) :
+    (setupWord i).length ≤ 3 ∧ ((wordCornerAction (setupWord i)).onSticker (markerAt i) == (0, 0)) = true := by
+  fin_cases i <;> decide +kernel
+
+theorem exists_setup (w : List Turn) : ∃ v : List Turn, v.length ≤ 3 ∧ Anchored (wordCornerAction (w ++ v)) := by
+  obtain ⟨i, hi, he⟩ := List.getElem_of_mem
+    (mem_cornerStickers ((wordCornerAction w).onSticker (0, 0)))
+  let j : Fin 24 := ⟨i, cornerStickers_length ▸ hi⟩
+  have hm : markerAt j = (wordCornerAction w).onSticker (0, 0) := he
+  have h := setupWord_check j
+  refine ⟨setupWord j, h.1, anchored_iff_marker.mpr ?_⟩
+  rw [wordCornerAction_append, CornerAction.comp_apply, ← hm]
+  exact beq_iff_eq.mp h.2
 
 end CornerAnchor
 end Rubik.Cube.Odd.HTM
