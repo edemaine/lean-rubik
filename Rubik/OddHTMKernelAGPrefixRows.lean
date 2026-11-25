@@ -233,23 +233,63 @@ def checkAGPrefixRow (corner : Fin 40320) (code : Nat) : Bool :=
 def checkAGPrefixBlock (b : Fin 630) (block : Nat) : Bool :=
   (List.finRange 64).all fun i => checkAGPrefixRow (agPrefixCorner b i) (agPrefixRowCode block i)
 
-theorem checkAGPrefixRow_sound
+private theorem checkAGPrefixRow_of_entries {base : List (Fin 18)} {budget : Nat}
+    {entries : Fin 2 → CosetEntryWord}
+    (entrySound : ∀ j, (entries j).check base = true)
+    (shifts : ∀ j, (entries j).shift = (agPrefixDirectEntry j).shift)
+    (fits : ∀ j n, (agPrefixDirectEntry j).moves.length + n ≤ 18 → (entries j).moves.length + n ≤ budget)
     (seeds : ∀ i, RowSound (agPrefixSeed i).1 (agPrefixSeed i).2 physicalBits)
-    (partialRows : ∀ i, CosetRowSound (eval action (agPrefix.map turnAt)) 18
+    (partialRows : ∀ i, CosetRowSound (eval action (base.map turnAt)) budget
       (agPrefixPartialCorner i) physicalBits)
     {corner : Fin 40320} {code : Nat} (checked : checkAGPrefixRow corner code = true) :
-    CosetRowSound (eval action (agPrefix.map turnAt)) 18 corner physicalBits := by
+    CosetRowSound (eval action (base.map turnAt)) budget corner physicalBits := by
   cases h : code.testBit 0
   · let source := agPrefixSource code
     have test : source.checkRecorded agPrefixDirectEntry
         agPrefixEntryImages agPrefixSeed 18 corner = true := by
       simpa only [checkAGPrefixRow, h, Bool.false_eq_true, ite_false] using checked
-    have entry : (agPrefixDirectEntry source.entry).check agPrefix = true := agPrefixEntry_checked _
-    exact CosetRowSource.sound_recorded entry (agPrefixEntryImages_correct _) (seeds _) test
+    have route : source.checkRecorded entries agPrefixEntryImages agPrefixSeed budget corner = true := by
+      simp only [CosetRowSource.checkRecorded, Bool.and_eq_true, decide_eq_true_eq] at test ⊢
+      exact ⟨test.1, fits _ _ test.2⟩
+    have images (i : Fin 8) :
+        (agPrefixEntryImages source.entry)[i.val] = corners (routedPhaseWord (entries source.entry).shift) i := by
+      rw [shifts source.entry]
+      exact agPrefixEntryImages_correct _ _
+    exact CosetRowSource.sound_recorded (entrySound _) images (seeds _) route
   · have same : corner = agPrefixPartialCorner (Fin.ofNat _ (code >>> 1)) := by
       simpa only [checkAGPrefixRow, h, ite_true, beq_iff_eq] using checked
     rw [same]
     exact partialRows _
+
+theorem checkAGPrefixRow_sound
+    (seeds : ∀ i, RowSound (agPrefixSeed i).1 (agPrefixSeed i).2 physicalBits)
+    (partialRows : ∀ i, CosetRowSound (eval action (agPrefix.map turnAt)) 18
+      (agPrefixPartialCorner i) physicalBits)
+    {corner : Fin 40320} {code : Nat} (checked : checkAGPrefixRow corner code = true) :
+    CosetRowSound (eval action (agPrefix.map turnAt)) 18 corner physicalBits :=
+  checkAGPrefixRow_of_entries (entries := agPrefixDirectEntry) (fun _ => agPrefixEntry_checked _)
+    (fun _ => rfl) (fun _ _ h => h) seeds partialRows checked
+
+/-- The recorded routes can be reused by cosets whose entry shifts and budgets support the same rows. -/
+theorem solvedBy_of_agPrefix_geometry {base : List (Fin 18)} {budget : Nat}
+    {entries : Fin 2 → CosetEntryWord}
+    (entrySound : ∀ j, (entries j).check base = true)
+    (shifts : ∀ j, (entries j).shift = (agPrefixDirectEntry j).shift)
+    (fits : ∀ j n, (agPrefixDirectEntry j).moves.length + n ≤ 18 → (entries j).moves.length + n ≤ budget)
+    (seeds : ∀ i, RowSound (agPrefixSeed i).1 (agPrefixSeed i).2 physicalBits)
+    (partialRows : ∀ i, CosetRowSound (eval action (base.map turnAt)) budget
+      (agPrefixPartialCorner i) physicalBits)
+    (blocks : ∀ b, ∃ data, checkAGPrefixBlock b data = true)
+    {g : PositionPerm} (reachable : g ∈ cubeGroup)
+    (phase : phaseOne g = phaseOne (eval action (base.map turnAt))) : SolvedBy budget g := by
+  apply solvedBy_of_full_coset_rows base _ reachable phase
+  intro corner
+  let b : Fin 630 := ⟨corner.val / 64, by have := corner.isLt; omega⟩
+  let i : Fin 64 := ⟨corner.val % 64, Nat.mod_lt _ (by decide)⟩
+  have eq : agPrefixCorner b i = corner := Fin.ext (Nat.div_add_mod corner.val 64)
+  obtain ⟨data, checked⟩ := blocks b
+  exact eq ▸ checkAGPrefixRow_of_entries entrySound shifts fits seeds partialRows
+    (List.all_eq_true.mp checked i (List.mem_finRange i))
 
 theorem agPrefix_solved_of_rows
     (seeds : ∀ i, RowSound (agPrefixSeed i).1 (agPrefixSeed i).2 physicalBits)
@@ -257,15 +297,9 @@ theorem agPrefix_solved_of_rows
       (agPrefixPartialCorner i) physicalBits)
     (blocks : ∀ b, ∃ data, checkAGPrefixBlock b data = true)
     {g : PositionPerm} (reachable : g ∈ cubeGroup)
-    (phase : phaseOne g = phaseOne (eval action (agPrefix.map turnAt))) : SolvedBy 18 g := by
-  apply solvedBy_of_full_coset_rows agPrefix _ reachable phase
-  intro corner
-  let b : Fin 630 := ⟨corner.val / 64, by have := corner.isLt; omega⟩
-  let i : Fin 64 := ⟨corner.val % 64, Nat.mod_lt _ (by decide)⟩
-  have eq : agPrefixCorner b i = corner := Fin.ext (Nat.div_add_mod corner.val 64)
-  obtain ⟨data, checked⟩ := blocks b
-  exact eq ▸ checkAGPrefixRow_sound seeds partialRows
-    (List.all_eq_true.mp checked i (List.mem_finRange i))
+    (phase : phaseOne g = phaseOne (eval action (agPrefix.map turnAt))) : SolvedBy 18 g :=
+  solvedBy_of_agPrefix_geometry (entries := agPrefixDirectEntry) (fun _ => agPrefixEntry_checked _)
+    (fun _ => rfl) (fun _ _ h => h) seeds partialRows blocks reachable phase
 
 def agPrefixRowGroup (b : Fin 126) (i : Fin 5) : Fin 630 :=
   ⟨5 * b.val + i.val, by have := b.isLt; have := i.isLt; omega⟩
