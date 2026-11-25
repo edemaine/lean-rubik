@@ -1,6 +1,7 @@
 module
 
 public import Rubik.OddHTMKernelPhaseFacts
+public import Rubik.OddHTMStabilizer
 import Mathlib.Tactic
 
 /-! Offline products can certify transversals without checking closure of

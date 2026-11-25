@@ -1,7 +1,6 @@
 module
 
-public import Rubik.OddHTMChainData
-public meta import Rubik.OddHTMChainData
+public import Rubik.OddHTMCubeGroup
 public import Mathlib.Algebra.Group.Subgroup.Finite
 public import Mathlib.Data.Fintype.CardEmbedding
 public import Mathlib.Data.List.NodupEquivFin
