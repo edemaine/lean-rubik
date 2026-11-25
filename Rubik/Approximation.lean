@@ -26,15 +26,10 @@ private theorem countingConstant_pos : 0 < cubeCountingConstant := by
   have h : (1 : ℝ) < (orbitColorCount : ℝ) := by exact_mod_cast (show 1 < orbitColorCount by decide)
   exact div_pos (Real.logb_pos (by norm_num) h) (by norm_num)
 
-/-- A move budget with a small positive slack implies the desired approximation
-ratio on states outside a vanishing exceptional set. -/
-theorem approximation_budget_of_ratio (ratio : ℝ)
+theorem approximation_slack_of_ratio (ratio : ℝ)
     (hRatio : (61 / 2 : ℝ) / cubeCountingConstant < ratio) :
-    ∃ ε : ℝ, 0 < ε ∧ ∃ cutoff : ℕ → ℕ,
-      Tendsto (fun m => shortFraction m (cutoff m)) atTop (𝓝 0) ∧
-      ∀ (m : ℕ) (q : State m), ¬ Within (cutoff m) q →
-        ∀ other : List (Move m), Solves other q →
-          (61 / 2 + ε) * side m ^ 2 / lg (side m) ≤ ratio * other.length := by
+    ∃ ε : ℝ, 0 < ε ∧ 0 < ratio ∧ 0 ≤ cubeCountingConstant - ε ∧
+      61 / 2 + ε ≤ ratio * (cubeCountingConstant - ε) := by
   have hpos : 0 < ratio := (div_pos (by norm_num) countingConstant_pos).trans hRatio
   let gap := ratio * cubeCountingConstant - 61 / 2
   have hgap : 0 < gap := sub_pos.mpr ((div_lt_iff₀ countingConstant_pos).mp hRatio)
@@ -50,6 +45,18 @@ theorem approximation_budget_of_ratio (ratio : ℝ)
     by_contra! h
     have hp := mul_neg_of_pos_of_neg hpos h
     linarith
+  exact ⟨ε, hε, hpos, hc, hcompare⟩
+
+/-- A move budget with a small positive slack implies the desired approximation
+ratio on states outside a vanishing exceptional set. -/
+theorem approximation_budget_of_ratio (ratio : ℝ)
+    (hRatio : (61 / 2 : ℝ) / cubeCountingConstant < ratio) :
+    ∃ ε : ℝ, 0 < ε ∧ ∃ cutoff : ℕ → ℕ,
+      Tendsto (fun m => shortFraction m (cutoff m)) atTop (𝓝 0) ∧
+      ∀ (m : ℕ) (q : State m), ¬ Within (cutoff m) q →
+        ∀ other : List (Move m), Solves other q →
+          (61 / 2 + ε) * side m ^ 2 / lg (side m) ≤ ratio * other.length := by
+  obtain ⟨ε, hε, hpos, hc, hcompare⟩ := approximation_slack_of_ratio ratio hRatio
   let cutoff (m : ℕ) : ℕ := ⌊(cubeCountingConstant - ε) * side m ^ 2 / lg (side m)⌋₊
   have hside (m : ℕ) : 0 < lg (side m) :=
     Real.logb_pos (by norm_num) (by unfold side; linarith [Nat.cast_nonneg (α := ℝ) m])
