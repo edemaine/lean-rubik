@@ -93,7 +93,7 @@ private theorem view_key (v : Fin 3) (p : PackedEdges) (f : EdgeMask) :
   rw [ha]
 
 set_option maxRecDepth 8192 in
-private theorem coverMiddleMasks_eq : coverMiddleMasks.toList = middleMasks := by
+theorem coverMiddleMasks_eq : coverMiddleMasks.toList = middleMasks := by
   decide +kernel
 
 set_option maxRecDepth 8192 in
@@ -145,16 +145,21 @@ set_option maxHeartbeats 0 in
 private theorem evenFlipsBits_eq : evenFlipsBits = computedEven := by
   decide +kernel
 
-private theorem evenFlipsBits_true (f : EdgeMask) (hf : f.cpop.toNat % 2 = 0) :
-    evenFlipsBits.testBit f.toNat = true := by
+theorem evenFlipsBits_testBit (f : EdgeMask) :
+    evenFlipsBits.testBit f.toNat = decide (f.cpop.toNat % 2 = 0) := by
   have hm : (List.finRange 4096)[f.toNat]? = some ⟨f.toNat, f.isLt⟩ := by
     simp [f.isLt]
   have ht := packRows_testBit 1
     ((List.finRange 4096).map fun i =>
       if (BitVec.ofNat 12 i.val).cpop.toNat % 2 = 0 then 1 else 0) f.toNat 0 (by decide)
   rw [evenFlipsBits_eq, computedEven]
-  simpa only [one_mul, Nat.add_zero, List.getElem?_map, hm, Option.map_some, Option.getD_some,
-    ofNat_mask, ite_eq_left hf, show (1 : Nat).testBit 0 = true from rfl] using ht
+  simp only [one_mul, Nat.add_zero, List.getElem?_map, hm, Option.map_some, Option.getD_some,
+    ofNat_mask] at ht
+  by_cases hf : f.cpop.toNat % 2 = 0 <;> simpa [hf] using ht
+
+private theorem evenFlipsBits_true (f : EdgeMask) (hf : f.cpop.toNat % 2 = 0) :
+    evenFlipsBits.testBit f.toNat = true := by
+  simp only [evenFlipsBits_testBit, hf, decide_true]
 
 private theorem exists_coverIndex {m : EdgeMask} (hm : m ∈ middleMasks) :
     ∃ i : Fin 495, coverMiddleMasks[i.val] = m := by
