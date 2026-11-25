@@ -1,9 +1,9 @@
 module
 
 public import Rubik.OddHTMEdgeModel
-public import Rubik.OddHTMPackedJob
+public import Rubik.OddHTMSuperflip
 public meta import Rubik.OddHTMEdgeModel
-public meta import Rubik.OddHTMPackedJob
+public meta import Rubik.OddHTMSuperflip
 import Std.Data.HashSet.Lemmas
 import Mathlib.Tactic
 
@@ -77,20 +77,6 @@ private theorem foldCodes_eq {α : Type} (emit : α → Code → α)
 
 private def signature (p : Code) : UInt64 :=
   p.toArray.foldl (fun key i => (key <<< 5) ||| UInt64.ofNat i.val) 0
-
-/-- The twenty-turn superflip sequence from the [cube diameter computation](https://www.cube20.org/). -/
-def superflip : List Turn :=
-  (decodePackedWord "CDHOGJNBQDHMRIBJNIBI").getD []
-
-set_option maxRecDepth 4096 in
-private theorem superflip_checked :
-    (edgeStickers.all fun e =>
-      (eval action superflip (edgeSticker e)).val == (edgeSticker (e.1, e.2 + 1)).val) = true := by
-  decide +native
-
-theorem superflip_edges (e : EdgeSticker) :
-    eval action superflip (edgeSticker e) = edgeSticker (e.1, e.2 + 1) :=
-  Subtype.ext (beq_iff_eq.mp (List.all_eq_true.mp superflip_checked e (mem_edgeStickers e)))
 
 private def forwardKeys : Std.HashSet UInt64 :=
   Std.HashSet.ofList <| (List.range 6).flatMap fun n =>
