@@ -51,6 +51,17 @@ def recordCommon : Code .standard 31 := ram[
 def code : Code .standard 31 := .seq (PreprocessSelectRAM.code.rename selectBank)
   (.seq recordCommon (PreprocessLookupRAM.code.rename lookupBank))
 
+def Result {m : Nat} (s : PreprocessSelectRAM.Layout) (t : PreprocessLookupRAM.Layout)
+    (bound : Nat) (q : State m) (x y : Data 31) : Prop :=
+  let i := y.regs winner
+  let common := PreprocessTable.commonPacket bound i
+  let packets := fun j : Fin m => PreprocessTable.localPacket bound (y.mem (s.dest + j.val))
+  i < s.count ∧ common.length ≤ bound ∧ (∀ u ∈ common, scope u = none) ∧
+  (∀ j, (packets j).length ≤ bound ∧ refPrepCheck (eval permutation common) (refColors j.succ q) (packets j)) ∧
+  y.mem t.dest = PreprocessReplay.evenCommonID bound i ∧
+  (∀ j : Fin m, y.mem (t.dest + 1 + j.val) = PreprocessReplay.evenLocalID bound (y.mem (s.dest + j.val))) ∧
+  ∀ a, (a < t.keys ∨ t.keys + t.count ≤ a) → (a < t.dest ∨ t.dest + t.count ≤ a) → y.mem a = x.mem a
+
 set_option maxHeartbeats 900000 in
 /-- One selector execution leaves the odd packet identifiers and their
 even projections in separate contiguous regions. -/
@@ -79,17 +90,7 @@ theorem exec {W n m bound : Nat} (e : Sticker 1 ≃ Fin n)
     (ta : x.regs commonAddr = t.keys) (tag : x.regs commonTag = localCount bound)
     (translations : ∀ key < t.tableSize, x.mem (t.table + key) = translationEntry bound key) :
     ∃ y, ExecWithin W code x y (s.count * (12 * m + 17) + 24 * m + 30) ∧
-      let i := y.regs winner
-      let common := PreprocessTable.commonPacket bound i
-      let packets := fun j : Fin m => PreprocessTable.localPacket bound (y.mem (s.dest + j.val))
-      i < s.count ∧ common.length ≤ bound ∧ (∀ u ∈ common, scope u = none) ∧
-      (∀ j, (packets j).length ≤ bound ∧
-        refPrepCheck (eval permutation common) (refColors j.succ (execute scramble solved)) (packets j)) ∧
-      y.mem t.dest = PreprocessReplay.evenCommonID bound i ∧
-      (∀ j : Fin m, y.mem (t.dest + 1 + j.val) = PreprocessReplay.evenLocalID bound
-        (y.mem (s.dest + j.val))) ∧
-      ∀ a, (a < t.keys ∨ t.keys + t.count ≤ a) → (a < t.dest ∨ t.dest + t.count ≤ a) →
-        y.mem a = x.mem a := by
+      Result s t bound (execute scramble solved) x y := by
   obtain ⟨u, runSelect, ⟨papers, chosen, ods, frameSelect⟩, regsSelect⟩ :=
     ExecWithin.rename_post selectBank_injective
       (PreprocessTable.exec e s (x.comap selectBank) hr sc sw sr ss sd sk st sf scf
@@ -162,7 +163,7 @@ theorem exec {W n m bound : Nat} (e : Sticker 1 ≃ Fin n)
     change y.mem (t.dest + j) = v.mem (t.table + v.mem (t.keys + j)) at eq
     exact eq.trans (lookupTable _ (validKeys j hj))
   refine ⟨y, (runSelect.seq (record.seq runLookup)).mono (by rw [td]; omega), ?_⟩
-  dsimp only
+  dsimp only [Result]
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simpa only [winnerSame] using chosen
   · simpa only [winnerSame] using papers.1

@@ -75,7 +75,7 @@ theorem lower_bound_almost_all (ε : ℝ) (hε : 0 < ε) (radius : ℕ → ℕ)
         (((9 * (2 * (m + 1) + 1) + 1) ^ radius m : ℕ) : ℝ))
   · exact_mod_cast card_reachable_ge m
 
-private theorem scramble_of_solution {m : ℕ} {q : State m} {word : List (Move m)}
+theorem scramble_of_solution {m : ℕ} {q : State m} {word : List (Move m)}
     (h : execute word q = solved) : execute (undo inverse word) solved = q := by
   rw [← h]
   funext s
