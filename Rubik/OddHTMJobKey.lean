@@ -59,10 +59,11 @@ theorem wordEdgePattern_label (w : List Turn) (e : EdgeSticker) :
 private def modeledStickers : List (Sticker 0) :=
   (edgeStickers.map edgeSticker ++ cornerStickers.map cornerSticker) ++ faces.map faceCenter
 
+set_option maxHeartbeats 0 in
 set_option maxRecDepth 8192 in
 private theorem modeledStickers_check :
     (referenceStickers.all fun s => modeledStickers.any fun t => t.val == s.val) = true := by
-  decide +native
+  decide +kernel
 
 private theorem sticker_cases (s : Sticker 0) :
     (∃ e, edgeSticker e = s) ∨ (∃ c, cornerSticker c = s) ∨ (∃ f, faceCenter f = s) := by
