@@ -38,12 +38,12 @@ private def nonHalf (t : Turn) : Bool := decide (t.2 ≠ Angle.half)
 
 /-- Change the orientation convention so that only quarter turns about the
 specified axis flip the edges they move. -/
-private def orientationMask : Axis → Nat
+def orientationMask : Axis → Nat
   | .x => 0
   | .y => 0x606
   | .z => 0xf0
 
-private def gauge (axis : Axis) (i : EdgeIndex) : EdgeOrientation :=
+def gauge (axis : Axis) (i : EdgeIndex) : EdgeOrientation :=
   if (orientationMask axis).testBit i.val then 1 else 0
 
 private def reframed (r : Axis) (a : EdgeAction) (i : EdgeIndex) : EdgeOrientation :=
@@ -177,6 +177,48 @@ theorem superflip_turn_counts {w : List Turn} (hlen : w.length ≤ 11)
   have hsum := quarter_count_partition w
   have htot := half_count_partition w
   have hmod := Nat.even_iff.mp (even_quarter_count h)
+  omega
+
+/-- The orientation change in the chosen frame along a tracked edge. -/
+def frameValue (r : Axis) (i : EdgeIndex) (image : EdgeSticker) : Nat :=
+  (image.2 + gauge r i + gauge r image.1).val
+
+private theorem edgeAction_eq (a b : EdgeAction) (hp : a.piece = b.piece)
+    (hf : a.flip = b.flip) : a = b := by
+  rcases a with ⟨p, f, ha⟩
+  rcases b with ⟨q, g, hb⟩
+  change p = q at hp
+  change f = g at hf
+  subst q g
+  rfl
+
+private theorem wordEdgeAction_append (u v : List Turn) :
+    wordEdgeAction (u ++ v) = (wordEdgeAction v).comp (wordEdgeAction u) := by
+  let a := wordEdgeAction (u ++ v)
+  let b := (wordEdgeAction v).comp (wordEdgeAction u)
+  have h (i : EdgeIndex) : a.onSticker (i, 0) = b.onSticker (i, 0) := by
+    apply (show Function.LeftInverse edgeCode edgeSticker from edgeCode_sticker).injective
+    simp only [a, b, wordEdgeAction_apply, eval_append, EdgeAction.comp_apply, Equiv.Perm.mul_apply]
+  have hp : a.piece = b.piece := Equiv.ext fun i => congrArg Prod.fst (h i)
+  have hf : a.flip = b.flip := funext fun i => by
+    simpa only [EdgeAction.onSticker, zero_add] using congrArg Prod.snd (h i)
+  exact edgeAction_eq a b hp hf
+
+/-- The prefix's current orientation weight bounds the remaining quarter turns. -/
+theorem remaining_quarter_count (r : Axis) (u v : List Turn)
+    (h : ∀ e : EdgeSticker, eval action (u ++ v) (edgeSticker e) =
+      eval action superflip (edgeSticker e)) :
+    12 ≤ (∑ i : EdgeIndex, frameValue r i ((wordEdgeAction u).onSticker (i, 0))) +
+      4 * v.countP (quarterOn r) := by
+  have he := weight_superflip r h
+  rw [wordEdgeAction_append] at he
+  have hm := flipWeight_comp r (wordEdgeAction v) (wordEdgeAction u)
+  rw [he] at hm
+  have hn := wordFlipWeight_le r v
+  have hsum : (∑ i : EdgeIndex, frameValue r i ((wordEdgeAction u).onSticker (i, 0))) =
+      flipWeight r (wordEdgeAction u) := by
+    simp only [frameValue, EdgeAction.onSticker, zero_add, flipWeight, reframed]
+  rw [hsum]
   omega
 
 end Rubik.Cube.Odd.HTM.EdgeEleven
