@@ -41,4 +41,13 @@ theorem aPrefix_solved_of_shared_rows
   solvedBy_of_agPrefix_geometry aPrefixDirectEntry_checked aPrefixDirectEntry_shift
     aPrefixDirectEntry_fits seeds partialRows blocks reachable phase
 
+theorem aPrefix_maskedRows_of_shared (wanted : Fin 40320 → Nat)
+    (seeds : ∀ i, RowSound (agPrefixSeed i).1 (agPrefixSeed i).2 physicalBits)
+    (partialRows : ∀ i, CosetRowSound (eval action (aPrefix.map turnAt)) 17
+      (agPrefixPartialCorner i) (wanted (agPrefixPartialCorner i)))
+    (blocks : ∀ b, ∃ data, checkAGPrefixBlock b data = true)
+    (c : Fin 40320) : CosetRowSound (eval action (aPrefix.map turnAt)) 17 c (wanted c) :=
+  cosetRows_of_agPrefix_geometry aPrefixDirectEntry_checked aPrefixDirectEntry_shift
+    aPrefixDirectEntry_fits seeds partialRows blocks c
+
 end Rubik.Cube.Odd.HTM.PairedBitmap.Routed
