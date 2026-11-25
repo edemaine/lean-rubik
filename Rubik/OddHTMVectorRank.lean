@@ -17,12 +17,6 @@ private theorem rankFactorial_eq (n : Nat) : rankFactorial n = n.factorial := by
   | zero => rfl
   | succ n ih => simp only [rankFactorial, ih, Nat.factorial_succ]
 
-private theorem permIndex_decomposed (n : Nat) (a : Fin (n + 1)) (p : Equiv.Perm (Fin n)) :
-    ((permIndex (n + 1)) (Equiv.Perm.decomposeFin.symm (a, p))).val =
-      ((permIndex n) p).val + n.factorial * a.val := by
-  simp only [permIndex, Equiv.trans_apply, Equiv.apply_symm_apply, Equiv.prodCongr_apply]
-  rfl
-
 private theorem swap_zero_digit {n : Nat} (a : Fin (n + 1)) (j : Fin n) :
     (Equiv.swap 0 a j.succ).val = (if j.val + 1 == a.val then 0 else j.val + 1) := by
   by_cases h : j.succ = a

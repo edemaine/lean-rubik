@@ -1,6 +1,7 @@
 module
 
 public import Rubik.OddHTMPairedBridge
+public import Rubik.OddHTMRowMissing
 import Mathlib.Tactic
 
 /-! Read legacy masks directly from paired storage. The indexed reader also

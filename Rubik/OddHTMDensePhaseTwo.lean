@@ -24,6 +24,12 @@ def permIndex : (n : ℕ) → Equiv.Perm (Fin n) ≃ Fin n.factorial
       (Equiv.prodCongr (.refl _) (permIndex n)).trans <|
         finProdFinEquiv.trans (finCongr (Nat.factorial_succ n).symm)
 
+theorem permIndex_decomposed (n : Nat) (a : Fin (n + 1)) (p : Equiv.Perm (Fin n)) :
+    ((permIndex (n + 1)) (Equiv.Perm.decomposeFin.symm (a, p))).val =
+      ((permIndex n) p).val + n.factorial * a.val := by
+  simp only [permIndex, Equiv.trans_apply, Equiv.apply_symm_apply, Equiv.prodCongr_apply]
+  rfl
+
 def pairEmbedding (a : Fin 4) (b : Fin 3) : Fin 2 ↪ Fin 4 :=
   ⟨![a, a.succAbove b], by
     intro i j h
@@ -57,7 +63,7 @@ def middleIndex : (Fin 2 ↪ Fin 4) ≃ Fin 12 :=
 set_option maxRecDepth 8192 in
 theorem phaseMarkNodup :
     (markedStickers 3 .y).Nodup ∧ (markedStickers 2 .y).Nodup ∧ (markedStickers 2 .x).Nodup := by
-  decide +native
+  decide +kernel
 
 def phaseCornerIndex : Mark 3 .y ≃ Fin 8 :=
   (phaseMarkNodup.1.getEquiv _).symm.trans (finCongr marked_sizes.1)

@@ -21,21 +21,63 @@ def edgePairRank (p : Equiv.Perm (Fin 8)) : Fin 20160 :=
     have h : ((permIndex 8) p).val < 40320 := ((permIndex 8) p).isLt
     omega⟩
 
-private def adjacentRanksCheck : Bool :=
-  (List.finRange 40320).all fun r =>
-    ((permIndex 8) ((permIndex 8).symm r * swapLastEdges)).val ==
-      2 * (r.val / 2) + (1 - r.val % 2)
+/-- Swapping the last two domain indices toggles the low factorial digit. -/
+private def swapFinal (n : Nat) : Equiv.Perm (Fin (n + 2)) :=
+  Equiv.swap (Fin.last n).castSucc (Fin.last (n + 1))
 
-set_option maxRecDepth 8192 in
-private theorem adjacentRanksCheck_true : adjacentRanksCheck = true := by
-  decide +native
+private theorem swapFinal_succ_zero (n : Nat) : swapFinal (n + 1) 0 = 0 := by
+  have ha : (Fin.last (n + 1)).castSucc ≠ (0 : Fin (n + 3)) := by
+    intro h
+    have h' := congrArg Fin.val h
+    change n + 1 = 0 at h'
+    omega
+  have hb : Fin.last (n + 2) ≠ (0 : Fin (n + 3)) := by
+    intro h
+    have h' := congrArg Fin.val h
+    change n + 2 = 0 at h'
+    omega
+  rw [swapFinal, Equiv.swap_apply_of_ne_of_ne ha.symm hb.symm]
+
+private theorem swapFinal_succ_apply (n : Nat) (i : Fin (n + 2)) :
+    swapFinal (n + 1) i.succ = (swapFinal n i).succ := by
+  have ha : (Fin.last n).castSucc.succ = (Fin.last (n + 1)).castSucc := Fin.ext rfl
+  have hb : (Fin.last (n + 1)).succ = Fin.last (n + 2) := Fin.ext rfl
+  simp only [swapFinal, ← ha, ← hb, Equiv.swap_apply_def, Fin.succ_inj]
+  split
+  · rfl
+  · split <;> rfl
+
+private theorem swapFinal_decompose (n : Nat) (a : Fin (n + 3)) (p : Equiv.Perm (Fin (n + 2))) :
+    Equiv.Perm.decomposeFin.symm (a, p) * swapFinal (n + 1) =
+      Equiv.Perm.decomposeFin.symm (a, p * swapFinal n) := by
+  apply Equiv.ext
+  intro i
+  refine Fin.cases ?_ (fun j => ?_) i
+  · simp only [Equiv.Perm.mul_apply, swapFinal_succ_zero, Equiv.Perm.decomposeFin_symm_apply_zero]
+  · simp only [Equiv.Perm.mul_apply, swapFinal_succ_apply, Equiv.Perm.decomposeFin_symm_apply_succ]
+
+private theorem permIndex_mul_swapFinal (n : Nat) (p : Equiv.Perm (Fin (n + 2))) :
+    ((permIndex (n + 2)) (p * swapFinal n)).val =
+      2 * (((permIndex (n + 2)) p).val / 2) + (1 - ((permIndex (n + 2)) p).val % 2) := by
+  induction n with
+  | zero =>
+    obtain ⟨⟨a, q⟩, rfl⟩ := Equiv.Perm.decomposeFin.symm.surjective p
+    rw [show q = 1 from Subsingleton.elim _ _]
+    fin_cases a <;> decide +kernel
+  | succ n ih =>
+    obtain ⟨⟨a, q⟩, rfl⟩ := Equiv.Perm.decomposeFin.symm.surjective p
+    rw [swapFinal_decompose, permIndex_decomposed, permIndex_decomposed, ih]
+    have hfact : 2 ∣ (n + 2).factorial := by
+      simpa only [show (2 : Nat).factorial = 2 by decide] using
+        Nat.factorial_dvd_factorial (show 2 ≤ n + 2 by omega)
+    have hoffset : ((n + 2).factorial * a.val) % 2 = 0 :=
+      Nat.mod_eq_zero_of_dvd (dvd_mul_of_dvd_left hfact _)
+    omega
 
 theorem swapLastEdges_rank (p : Equiv.Perm (Fin 8)) :
     ((permIndex 8) (p * swapLastEdges)).val =
       2 * (((permIndex 8) p).val / 2) + (1 - ((permIndex 8) p).val % 2) := by
-  let r := (permIndex 8) p
-  have h := beq_iff_eq.mp (List.all_eq_true.mp adjacentRanksCheck_true r (List.mem_finRange r))
-  simpa only [r, Equiv.symm_apply_apply] using h
+  exact permIndex_mul_swapFinal 6 p
 
 @[simp] theorem edgePairRank_swap (p : Equiv.Perm (Fin 8)) :
     edgePairRank (p * swapLastEdges) = edgePairRank p := by
@@ -104,7 +146,7 @@ private def generatorsEven : Bool :=
 
 set_option maxRecDepth 8192 in
 private theorem generatorsEven_checked : generatorsEven = true := by
-  decide +native
+  decide +kernel
 
 theorem parity_eq_one (p : preservedPhase) : parity p = 1 := by
   let subgroup := parity.ker.map preservedPhase.subtype

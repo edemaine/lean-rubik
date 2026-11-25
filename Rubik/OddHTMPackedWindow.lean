@@ -1,5 +1,6 @@
 module
 
+public import Rubik.OddHTMEntryLayers
 public import Rubik.OddHTMPackedJob
 import Mathlib.Tactic
 
@@ -11,21 +12,6 @@ Each layer can be paired with its own phase-one entry depth. -/
 namespace Rubik.Cube.Odd.HTM
 
 open CosetBitmap
-
-structure PackedEntryLayer where
-  entryDepth : Nat
-  radius : Nat
-  bitmap : ByteArray
-
-def PackedEntryLayer.valid (budget : Nat) (layer : PackedEntryLayer) : Prop :=
-  RowSound 1 layer.radius layer.bitmap ∧ layer.entryDepth + layer.radius ≤ budget
-
-structure PackedLayerWindow where
-  main : PackedEntryLayer
-  lower : List PackedEntryLayer
-
-def PackedLayerWindow.layers (window : PackedLayerWindow) : List PackedEntryLayer :=
-  window.main :: window.lower
 
 def phaseTwoEntryWindow (budget start : Nat) : Nat → PackedLayerWindow
   | 0 =>
