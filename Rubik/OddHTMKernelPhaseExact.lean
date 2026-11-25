@@ -12,10 +12,6 @@ the remaining pair. -/
 
 namespace Rubik.Cube.Odd.HTM.WordCertificate
 
-private theorem cornerCode_sticker (e : CornerSticker) : cornerCode (cornerSticker e) = e := by
-  obtain ⟨i, b⟩ := e
-  fin_cases i <;> fin_cases b <;> decide +kernel
-
 private theorem edgeCode_sticker (e : EdgeSticker) : edgeCode (edgeSticker e) = e := by
   obtain ⟨i, b⟩ := e
   fin_cases i <;> fin_cases b <;> decide +kernel
