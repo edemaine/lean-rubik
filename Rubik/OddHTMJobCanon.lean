@@ -1,5 +1,6 @@
 module
 
+public import Rubik.OddHTMAxialGroup
 public import Rubik.OddHTMJobCount
 public import Rubik.OddHTMPublishedCover
 public meta import Rubik.OddHTMCoverView
@@ -11,29 +12,6 @@ import Mathlib.Tactic
 @[expose] public section
 
 namespace Rubik.Cube.Odd.HTM
-
-set_option maxRecDepth 8192 in
-private theorem axialIdentity_check : (sourceFamily (1 : PositionPerm) == .y) = true := by
-  decide +native
-
-theorem identity_mem_axialSymmetries : (1 : PositionPerm) ∈ axialSymmetries :=
-  List.mem_filter.mpr ⟨identity_mem_symmetries, axialIdentity_check⟩
-
-theorem axialSymmetries_ne_nil : axialSymmetries ≠ [] :=
-  List.ne_nil_of_mem identity_mem_axialSymmetries
-
-set_option maxRecDepth 8192 in
-private theorem axialMul_check :
-    (let signatures := axialSymmetries.map stickerSignature
-     axialSymmetries.all fun a => axialSymmetries.all fun b =>
-       signatures.contains (stickerSignature (a * b))) = true := by
-  decide +native
-
-theorem axialSymmetries_mul {a b : PositionPerm} (ha : a ∈ axialSymmetries)
-    (hb : b ∈ axialSymmetries) : a * b ∈ axialSymmetries := by
-  have h := List.all_eq_true.mp (List.all_eq_true.mp axialMul_check a ha) b hb
-  obtain ⟨s, hs, he⟩ := List.mem_map.mp (List.contains_iff_mem.mp h)
-  exact stickerSignature_inj he ▸ hs
 
 def jobOrder (key : CoverKey × TwistKey) : ℕ :=
   key.1.code * 2187 + twistCode key.2
