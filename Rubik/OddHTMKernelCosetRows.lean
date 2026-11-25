@@ -66,6 +66,19 @@ theorem RowSound.translated {base : PositionPerm} {depth radius bits : Nat}
   apply cosetHit_of_translated_ball (g := q⁻¹) entry
   simpa only [inv_inv] using row (a * q) hcorner hb
 
+/-- A translated full row only needs the corner action of the entry. -/
+theorem RowSound.translated_full {base : PositionPerm} {depth radius : Nat}
+    {c : Fin 40320} {a : preservedPhase} (entry : CosetHit base depth a.val)
+    (row : RowSound radius (step a (c, 0, 0)).1 physicalBits) :
+    CosetRowSound base (depth + radius) c physicalBits := by
+  intro q corner _
+  have hcorner : (PairedPhaseTwo.coords (a * q)).1 = (step a (c, 0, 0)).1 := by
+    rw [← step_correct]
+    simp only [step, corner]
+    rfl
+  apply cosetHit_of_translated_ball (g := q⁻¹) entry
+  simpa only [inv_inv] using row (a * q) hcorner (physicalBits_marked _ _)
+
 def RowPull.identity : RowPull := ⟨id, [], id⟩
 
 def RowPull.comp (a b : RowPull) : RowPull :=

@@ -40,19 +40,25 @@ private theorem rowBits_mem {qs : List PairedPhaseTwo.Coordinates} {q : PairedPh
       · exact List.mem_cons_of_mem _ (ih tail)
     · exact List.mem_cons_of_mem _ (ih (by simpa only [rowBits, hc, ite_false] using marked))
 
+theorem exceptionBits_clear (g : preservedPhase) (missing : rowCoords g ∉ radius17Exceptions) :
+    let q := PairedPhaseTwo.coords g
+    (exceptionBits q.1).testBit (bitIndex q.2.1 q.2.2) = false := by
+  dsimp only
+  cases h : (exceptionBits (PairedPhaseTwo.coords g).1).testBit
+    (bitIndex (PairedPhaseTwo.coords g).2.1 (PairedPhaseTwo.coords g).2.2)
+  · rfl
+  · obtain ⟨a, ha, he⟩ := List.mem_map.mp (rowBits_mem h)
+    have eq : a = rowCoords g := pairedOfLegacy_injective (he.trans (pairedOfLegacy_rowCoords g).symm)
+    exact (missing (eq ▸ ha)).elim
+
 theorem phase17Ball_of_remaining (rows : ∀ c, PairedBitmap.Routed.RowSound 17 c (remainingRow c)) :
     Phase17BallSound := by
   intro g missing
   let q := PairedPhaseTwo.coords g
-  have hx : (exceptionBits q.1).testBit (bitIndex q.2.1 q.2.2) = false := by
-    cases h : (exceptionBits q.1).testBit (bitIndex q.2.1 q.2.2)
-    · rfl
-    · obtain ⟨a, ha, he⟩ := List.mem_map.mp (rowBits_mem h)
-      have eq : a = rowCoords g := pairedOfLegacy_injective (he.trans (pairedOfLegacy_rowCoords g).symm)
-      exact (missing (eq ▸ ha)).elim
   apply rows q.1 g rfl
   change (remainingRow q.1).testBit (bitIndex q.2.1 q.2.2) = true
-  simp only [remainingRow, Nat.testBit_and, Nat.testBit_xor, physicalBits_marked, Bool.true_and, hx,
+  simp only [remainingRow, Nat.testBit_and, Nat.testBit_xor, physicalBits_marked, Bool.true_and,
+    show (exceptionBits q.1).testBit (bitIndex q.2.1 q.2.2) = false from exceptionBits_clear g missing,
     Bool.xor_false]
 
 /-- Project the recorded exception rows onto the corner and edge ranks. -/
