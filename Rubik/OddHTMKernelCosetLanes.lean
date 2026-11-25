@@ -88,25 +88,42 @@ private theorem coverLane_sound (e : Fin 20160) (m : Fin 24) (bits : Nat)
 def checkCosetLanes (points : Nat) (sources : List (RowPull × SavedLanes)) : Bool :=
   (List.finRange 24).all fun m => coverCosetLane m (laneAt points m) sources
 
-theorem CosetRowSound.of_checked_lanes_with_points {base : PositionPerm} {budget points : Nat}
+/-- The checker may skip coordinates outside the requested bitmap. -/
+def checkCosetLanesFor (wanted points : Nat) (sources : List (RowPull × SavedLanes)) : Bool :=
+  checkCosetLanes (points ||| (physicalBits ^^^ (physicalBits &&& wanted))) sources
+
+theorem CosetRowSound.of_checked_lanes_for {base : PositionPerm} {budget wanted points : Nat}
     {corner : Fin 40320} {sources : List (RowPull × SavedLanes)}
     (initial : CosetRowSound base budget corner points)
     (valid : ∀ s ∈ sources, TranslatedRowSound base budget corner (s.1, packSavedLanes s.2))
-    (checked : checkCosetLanes points sources = true) : CosetRowSound base budget corner physicalBits := by
-  intro g hc _
+    (checked : checkCosetLanesFor wanted points sources = true) : CosetRowSound base budget corner wanted := by
+  intro g hc marked
   let q := PairedPhaseTwo.coords g
+  let initialBits := points ||| (physicalBits ^^^ (physicalBits &&& wanted))
   have hx := List.all_eq_true.mp checked q.2.2 (List.mem_finRange q.2.2)
   have moves : ∀ s ∈ sources, ∃ a, s.1.Valid a := by
     intro s hs
     obtain ⟨a, _, _, _, h, _, _⟩ := valid s hs
     exact ⟨a, h⟩
-  rcases coverLane_sound q.2.1 q.2.2 (laneAt points q.2.2) sources moves hx with point | ⟨s, hs, hit⟩
+  rcases coverLane_sound q.2.1 q.2.2 (laneAt initialBits q.2.2) sources moves hx with point | ⟨s, hs, hit⟩
   · have bounded : q.2.1.val < 20160 := q.2.1.isLt
     simp only [laneAt, Nat.testBit_mod_two_pow, Nat.testBit_shiftRight, decide_eq_true bounded,
       Bool.true_and] at point
+    change initialBits.testBit (bitIndex q.2.1 q.2.2) = true at point
+    change wanted.testBit (bitIndex q.2.1 q.2.2) = true at marked
+    simp only [initialBits, Nat.testBit_or, Nat.testBit_and, Nat.testBit_xor, physicalBits_marked,
+      Bool.true_and, marked, Bool.xor_self, Bool.or_false] at point
     exact initial g hc point
   · obtain ⟨_, _, _, entry, move, row, fit⟩ := valid s hs
     exact ((row.translated entry move).mono fit) g hc hit
+
+theorem CosetRowSound.of_checked_lanes_with_points {base : PositionPerm} {budget points : Nat}
+    {corner : Fin 40320} {sources : List (RowPull × SavedLanes)}
+    (initial : CosetRowSound base budget corner points)
+    (valid : ∀ s ∈ sources, TranslatedRowSound base budget corner (s.1, packSavedLanes s.2))
+    (checked : checkCosetLanes points sources = true) : CosetRowSound base budget corner physicalBits := by
+  apply CosetRowSound.of_checked_lanes_for initial valid
+  simpa only [checkCosetLanesFor, Nat.and_self, Nat.xor_self, Nat.or_zero] using checked
 
 /-- Check that the saved sources cover every lane of a coset row. -/
 def checkFullCosetLanes (sources : List (RowPull × SavedLanes)) : Bool :=
