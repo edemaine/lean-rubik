@@ -67,7 +67,7 @@ public import Rubik.OddHTMPhaseTwo17
 public import Rubik.OddHTMPhaseTwoExceptionWords
 public import Rubik.OddHTMRoutedPhaseComplete
 public import Rubik.OddHTMRoutedPhaseRemainder
-public import Rubik.OddHTMRoutedPhaseTraceNine
+public import Rubik.OddHTMRoutedPhaseTraceTen
 public import Rubik.OddHTMTranslatedCosets
 public import Rubik.OddHTMCompactPhase
 public import Rubik.OddHTMEntryCensus
