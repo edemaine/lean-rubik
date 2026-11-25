@@ -12,33 +12,6 @@ namespace CornerAnchor
 
 open CosetBitmap
 
-private theorem denseKey_fst (k : Key) : (denseKey k).1 = permIndex 7 k.1 := rfl
-
-private theorem denseKey_snd (k : Key) : (denseKey k).2 = twistIndex k.2 := rfl
-
-private theorem step_fst (t : Turn) (p : Equiv.Perm (Fin 7))
-    (a b : Fin 6 → CornerTwist) : (step t (p, a)).1 = (step t (p, b)).1 := rfl
-
-private theorem step_snd (t : Turn) (a b : Equiv.Perm (Fin 7))
-    (q : Fin 6 → CornerTwist) : (step t (a, q)).2 = (step t (b, q)).2 := rfl
-
-private theorem table_apply (t : Turn) (k : Key) :
-    (table t).apply (rank k) = rank (step t k) := by
-  rcases k with ⟨p, q⟩
-  simp only [MoveTable.apply, rank, Equiv.trans_apply, Equiv.symm_apply_apply, table,
-    Vector.getElem_ofFn, Fin.eta, denseKey_fst, denseKey_snd]
-  apply congrArg finProdFinEquiv
-  apply Prod.ext
-  · let i : Fin 5040 := permIndex 7 p
-    let f (j : Fin 5040) : Fin 5040 := permIndex 7 (step t ((permIndex 7).symm j, fun _ => 0)).1
-    change (Vector.ofFn f)[i.val] = _
-    rw [Vector.getElem_ofFn]
-    change f i = _
-    simp only [f, i, Equiv.symm_apply_apply, denseKey_fst]
-    exact congrArg (permIndex 7) (step_fst t p _ q)
-  · rw [denseKey_snd]
-    exact congrArg twistIndex (step_snd t 1 p q)
-
 private def Reached (radius : Nat) (i : Index) : Prop :=
   ∃ w : List Turn, w.length ≤ radius ∧ Anchored (wordCornerAction w) ∧
     rank (encode (wordCornerAction w)) = i
