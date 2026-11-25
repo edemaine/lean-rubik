@@ -4,7 +4,6 @@ public import Rubik.OddHTMPairedPhaseTwo
 public import Rubik.OddHTMBitmap
 import Init.Data.ByteArray.Lemmas
 import Mathlib.Tactic
-import Std.Tactic.BVDecide
 
 /-! Store the 24 middle-edge marks of each paired row in three bytes. -/
 
@@ -57,6 +56,33 @@ theorem readRow_pushRow_old (bytes : ByteArray) (bits : UInt32) (row : Nat)
   have h₀ : (pushRow bytes bits)[3 * row]! = bytes[3 * row]! := by simpa using hb 0 (by decide)
   simp only [readRow, h₀, hb 1 (by decide), hb 2 (by decide)]
 
+private theorem reconstruct24 (b : UInt32) :
+    b.toUInt8.toUInt32 ||| ((b >>> 8).toUInt8.toUInt32 <<< 8) |||
+      ((b >>> 16).toUInt8.toUInt32 <<< 16) = b &&& 16777215 := by
+  apply UInt32.eq_of_toBitVec_eq
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  have hm : ((16777215 : UInt32).toBitVec).getLsbD i = decide (i < 24) := by
+    exact Nat.testBit_two_pow_sub_one 24 i
+  simp only [UInt32.toBitVec_or, UInt32.toBitVec_and, UInt32.toBitVec_shiftLeft,
+    UInt32.toBitVec_shiftRight, UInt8.toBitVec_toUInt32, UInt32.toBitVec_toUInt8,
+    show (((8 : UInt32).toBitVec % 32).toNat) = 8 by decide,
+    show (((16 : UInt32).toBitVec % 32).toNat) = 16 by decide,
+    BitVec.shiftLeft_eq', BitVec.ushiftRight_eq', BitVec.getLsbD_or, BitVec.getLsbD_and,
+    BitVec.getLsbD_shiftLeft, BitVec.getLsbD_ushiftRight, BitVec.getLsbD_setWidth, hm]
+  interval_cases i <;> simp
+
+private theorem assemble24 (lo mid hi : UInt8) :
+    (lo.toUInt32 ||| (mid.toUInt32 <<< 8) ||| (hi.toUInt32 <<< 16)).toBitVec =
+    ((hi.toBitVec ++ mid.toBitVec) ++ lo.toBitVec).setWidth 32 := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi'
+  simp only [UInt32.toBitVec_or, UInt32.toBitVec_shiftLeft, UInt8.toBitVec_toUInt32,
+    show (((8 : UInt32).toBitVec % 32).toNat) = 8 by decide,
+    show (((16 : UInt32).toBitVec % 32).toNat) = 16 by decide, BitVec.shiftLeft_eq',
+    BitVec.getLsbD_or, BitVec.getLsbD_shiftLeft, BitVec.getLsbD_setWidth, BitVec.getLsbD_append]
+  interval_cases i <;> simp [BitVec.getLsbD_of_ge]
+
 theorem readRow_pushRow_new (bytes : ByteArray) (bits : UInt32) (row : Nat)
     (h : bytes.size = 3 * row) : readRow (pushRow bytes bits) row = bits &&& fullMask := by
   have h₁ : (bytes.push bits.toUInt8).size = 3 * row + 1 := by
@@ -75,7 +101,7 @@ theorem readRow_pushRow_new (bytes : ByteArray) (bits : UInt32) (row : Nat)
     rw [← h₂, ByteArray.getElem!_push_eq]
   simp only [readRow, hn, hm, hh]
   clear h h₁ h₂ hn hm hh bytes row
-  bv_decide
+  exact reconstruct24 bits
 
 theorem appendRows_spec {n : Nat} (f : Fin n → UInt32) (start : Nat) (bytes : ByteArray)
     (hsize : bytes.size = 3 * start) :
@@ -113,8 +139,7 @@ theorem readRow_bitVec (bytes : ByteArray) (r : Nat) :
   let hi := bytes[3 * r + 2]!
   change (lo.toUInt32 ||| (mid.toUInt32 <<< 8) ||| (hi.toUInt32 <<< 16)).toBitVec =
     ((hi.toBitVec ++ mid.toBitVec) ++ lo.toBitVec).setWidth 32
-  clear_value lo mid hi
-  bv_decide
+  exact assemble24 lo mid hi
 
 def bitIndex (q : PairedPhaseTwo.Coordinates) : Nat :=
   24 * rowIndex q.1 q.2.1 + q.2.2.val
