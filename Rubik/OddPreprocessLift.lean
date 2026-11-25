@@ -82,6 +82,29 @@ theorem assemblePackets_correct {m : Nat} (q : State m) (common : List (Move 1))
   rw [product, (check i).2] at he
   exact congrFun he s
 
+theorem assemblePackets_prepares {m : Nat} (q : State m) (common : List (Move 1))
+    (packets : Fin m → List (Move 1)) (hcommon : ∀ t ∈ common, scope t = none)
+    (check : ∀ i, refPrepCheck (eval permutation common) (refColors i.succ q) (packets i))
+    (d : Fin (m + 1)) (s : Sticker m) (hd : d ≠ 0) (localSticker : LocalSticker d s) :
+    execute (assemblePackets common packets) q s = solved s := by
+  cases d using Fin.cases with
+  | zero => exact (hd rfl).elim
+  | succ i => exact assemblePackets_correct q common packets hcommon check i s localSticker
+
+theorem assemblePackets_length_le {m bound : Nat} (common : List (Move 1))
+    (packets : Fin m → List (Move 1)) (hcommon : common.length ≤ bound)
+    (hpacket : ∀ i, (packets i).length ≤ bound) :
+    (assemblePackets common packets).length ≤ bound * (m + 1) := by
+  have hsum : ((List.finRange m).map (fun i => (packets i).length)).sum ≤ m * bound := by
+    simpa only [List.length_map, List.length_finRange, Nat.nsmul_eq_mul] using
+      List.sum_le_length_nsmul ((List.finRange m).map (fun i => (packets i).length)) bound (by
+        intro a ha
+        obtain ⟨i, _, rfl⟩ := List.mem_map.mp ha
+        exact hpacket i)
+  simp only [assemblePackets, List.length_append, List.length_flatMap, liftPacket, List.length_map]
+  rw [Nat.mul_succ, Nat.mul_comm bound m]
+  exact (Nat.add_le_add hcommon hsum).trans_eq (Nat.add_comm ..)
+
 theorem project_liftPacket {m : Nat} (d : Fin (m + 1)) (w : List (Move 1)) :
     (liftPacket d w).flatMap projectMove = Cube.depthWord d (w.flatMap projectMove) := by
   induction w with
