@@ -4,6 +4,7 @@ public import Rubik.OddHTMKernelAPrefixEntries
 public import Rubik.OddHTMKernelAPrefixOrigins
 public import Rubik.OddHTMKernelAPrefixPoints
 public import Rubik.OddHTMKernelCosetLanes
+public import Rubik.OddHTMKernelCosetSourceCorners
 public import Rubik.OddHTMKernelCosetExtension
 import Mathlib.Tactic
 
@@ -181,14 +182,11 @@ def aPrefixPartialEntries (i : Fin 1092) : List (Fin 638) :=
   (aPrefixPartialOrigins i).map Prod.fst
 
 def checkAPrefixPartialOrigins (i : Fin 1092) : Bool :=
-  (aPrefixPartialOrigins i).all fun (j, c) =>
-    routedCornerImage (aPrefixEntry j).shift (agPrefixPartialCorner i) == c
+  checkCosetSourceCorners aPrefixEntry (agPrefixPartialCorner i) (aPrefixPartialOrigins i)
 
 noncomputable def aPrefixPartialProbes (layers : Nat → Fin 40320 → SavedLanes) (i : Fin 1092) :
     List (RowPull × SavedLanes) :=
-  (aPrefixPartialOrigins i).map fun (j, corner) =>
-    let entry := aPrefixEntry j
-    (RowPull.ofMoves entry.shift, layers (17 - entry.moves.length) corner)
+  recordedCosetSources aPrefixEntry 17 layers (aPrefixPartialOrigins i)
 
 noncomputable def checkAPrefixMaskedPartial (layers : Nat → Fin 40320 → SavedLanes) (i : Fin 1092) : Bool :=
   let c := agPrefixPartialCorner i
@@ -202,13 +200,7 @@ theorem checkAPrefixMaskedPartial_sound (layers : Nat → Fin 40320 → SavedLan
       (agPrefixPartialCorner i) (physicalBits ^^^ aPrefixHoles (agPrefixPartialCorner i)) := by
   obtain ⟨origins, coverage⟩ := Bool.and_eq_true_iff.mp check
   apply CosetRowSound.of_checked_lanes_for (aPrefixPointRowsFor_sound _) _ coverage
-  intro source member
-  obtain ⟨⟨j, c⟩, used, rfl⟩ := List.mem_map.mp member
-  have route : routedCornerImage (aPrefixEntry j).shift (agPrefixPartialCorner i) = c :=
-    beq_iff_eq.mp (List.all_eq_true.mp origins (j, c) used)
-  subst c
-  exact translatedRowSound_of_entry (aPrefixEntry_checked j) (sound _ _)
-    (by have := aPrefixEntry_fits j; omega)
+  exact recordedCosetSources_sound sound aPrefixEntry_checked aPrefixEntry_fits origins
 
 theorem aPrefixExtension_solved_of_repairs (suffix : List (Fin 18))
     (rows : ∀ c, CosetRowSound (eval action (aPrefix.map turnAt)) 17 c (physicalBits ^^^ aPrefixHoles c))
