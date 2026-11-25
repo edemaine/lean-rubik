@@ -19,6 +19,35 @@ theorem CosetColumnSource.pullFused_eq {n : Nat} (source : CosetColumnSource n) 
     (prior : Fin 40320 → Nat) : source.pullFused route prior = source.pull route prior := by
   simp only [CosetColumnSource.pullFused, CosetColumnSource.pull, phaseFusedOrbitRoute_apply]
 
+def cosetColumnFusedUnion {n : Nat} (route : Fin n → RawColumnRoute) (prior : Fin 40320 → Nat) :
+    List (CosetColumnSource n) → Nat
+  | [] => 0
+  | source :: rest => source.pullFused route prior ||| cosetColumnFusedUnion route prior rest
+
+private theorem cosetColumnFusedUnion_eq {n : Nat} (route : Fin n → RawColumnRoute)
+    (prior : Fin 40320 → Nat) (sources : List (CosetColumnSource n)) :
+    cosetColumnFusedUnion route prior sources = cosetColumnUnion route prior sources := by
+  induction sources with
+  | nil => rfl
+  | cons source rest ih => simp only [cosetColumnFusedUnion, cosetColumnUnion, source.pullFused_eq, ih]
+
+def cosetColumnsFusedCovered {n : Nat} (route : Fin n → RawColumnRoute) (prior : Fin 40320 → Nat)
+    (holes : List (Fin 40320)) (sources : List (CosetColumnSource n)) : Bool :=
+  sources.any (fun source => prior source.anchor == rawFullColumns) ||
+    ((cosetColumnFusedUnion route prior sources ||| rawColumnHoleMask holes) == rawFullColumns)
+
+def checkCosetColumnsFused {n : Nat} (entries : Fin n → CosetEntryWord)
+    (route : Fin n → RawColumnRoute) (prior : Fin 40320 → Nat) (corner : Fin 40320)
+    (holes : List (Fin 40320)) (sources : List (CosetColumnSource n)) : Bool :=
+  sources.all (fun source => source.check entries corner) && cosetColumnsFusedCovered route prior holes sources
+
+theorem checkCosetColumnsFused_eq {n : Nat} (entries : Fin n → CosetEntryWord)
+    (route : Fin n → RawColumnRoute) (prior : Fin 40320 → Nat) (corner : Fin 40320)
+    (holes : List (Fin 40320)) (sources : List (CosetColumnSource n)) :
+    checkCosetColumnsFused entries route prior corner holes sources =
+      checkCosetColumns entries route prior corner holes sources := by
+  simp only [checkCosetColumnsFused, checkCosetColumns, cosetColumnsFusedCovered, cosetColumnFusedUnion_eq]
+
 def CosetColumnSource.pullLaneFused {n : Nat} (source : CosetColumnSource n)
     (move : Fin n → Fin 24 → Fin 24) (route : Fin n → RawColumnRoute)
     (prior : Fin n → Fin 40320 → RawLanes) (lane : Fin 24) : Nat :=
