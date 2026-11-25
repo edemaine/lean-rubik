@@ -130,6 +130,7 @@ public import Rubik.ExceptionalBound
 public import Rubik.WholeCube
 public import Rubik.Independence
 public import Rubik.Approximation
+public import Rubik.OddApproximation
 public import Rubik.Physical72
 public import Rubik.Physical62
 public import Rubik.CenterCycles
