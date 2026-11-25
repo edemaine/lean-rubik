@@ -1,7 +1,7 @@
 module
 
 public import Rubik.OddHTMPairedLayer
-public import Rubik.OddHTMPackedWindow
+public import Rubik.OddHTMEntryLayers
 import Mathlib.Data.Int.Order.Units
 import Mathlib.Tactic
 
@@ -38,17 +38,10 @@ def restoreMiddle (isEven : Bool) (i : Fin 12) : Fin 24 :=
   ((List.finRange 24).find? (fun lane =>
     projectMiddle lane == i && even ((permIndex 4).symm lane) == isEven)).getD 0
 
-private def restoreMiddleCheck : Bool :=
-  (List.finRange 24).all fun lane =>
-    restoreMiddle (even ((permIndex 4).symm lane)) (projectMiddle lane) == lane
-
 set_option maxRecDepth 8192 in
-private theorem restoreMiddleCheck_true : restoreMiddleCheck = true := by
-  decide +native
-
 theorem restoreMiddle_project (lane : Fin 24) :
-    restoreMiddle (even ((permIndex 4).symm lane)) (projectMiddle lane) = lane :=
-  beq_iff_eq.mp (List.all_eq_true.mp restoreMiddleCheck_true lane (List.mem_finRange lane))
+    restoreMiddle (even ((permIndex 4).symm lane)) (projectMiddle lane) = lane := by
+  fin_cases lane <;> decide +kernel
 
 private theorem middle_witness_index (i : Fin 2) :
     phaseMiddleIndex (middleWitness i) = Fin.castLE (show 2 ≤ 4 by decide) i := by
