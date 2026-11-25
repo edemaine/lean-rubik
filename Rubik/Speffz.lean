@@ -40,8 +40,8 @@ def speffz {m : ℕ} (rowDepth colDepth : Fin (m + 1)) (i : Fin 24) : Sticker m 
 
 /-- Read a turn in the appendix's notation. The leading depths in this
 certificate are at most three, including depth one when omitted. -/
-def parseReferenceTurn (token : String) : Option (Move 2) := do
-  let (depth, core) : Fin 3 × List Char := match token.toList with
+def parseReferenceTurnChars (token : List Char) : Option (Move 2) := do
+  let (depth, core) : Fin 3 × List Char := match token with
     | '2' :: rest => (1, rest)
     | '3' :: rest => (2, rest)
     | rest => (0, rest)
@@ -61,7 +61,17 @@ def parseReferenceTurn (token : String) : Option (Move 2) := do
     | _ => none
   pure (singmaster side depth suffix)
 
+def parseReferenceTurn (token : String) : Option (Move 2) :=
+  parseReferenceTurnChars token.toList
+
+/-- Split at literal spaces, retaining empty tokens so the parser rejects them. -/
+def splitReferenceTokens : List Char → List Char → List (List Char)
+  | [], acc => [acc.reverse]
+  | c :: rest, acc =>
+    if c = ' ' then acc.reverse :: splitReferenceTokens rest []
+    else splitReferenceTokens rest (c :: acc)
+
 def parseReferenceWord (text : String) : Option (List (Move 2)) :=
-  (text.splitOn " ").mapM parseReferenceTurn
+  (splitReferenceTokens text.toList []).mapM parseReferenceTurnChars
 
 end Rubik.Cube
