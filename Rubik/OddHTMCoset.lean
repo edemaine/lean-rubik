@@ -90,7 +90,7 @@ private def phaseTwoCheck : Bool :=
   phaseTwoMoves.all fun t => phaseOne (action t) == phaseOne 1
 
 set_option maxRecDepth 4096 in
-private theorem phaseTwoCheck_correct : phaseTwoCheck = true := by decide +native
+private theorem phaseTwoCheck_correct : phaseTwoCheck = true := by decide +kernel
 
 theorem phaseTwo_preserves {t : Turn} (ht : t ∈ phaseTwoMoves) :
     action t ∈ phaseStabilizer :=
