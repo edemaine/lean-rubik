@@ -31,7 +31,7 @@ def stickerIndex (s : Sticker 0) : ℕ := stickerIndices[stickerAddress s]?.getD
 set_option maxRecDepth 4096 in
 private theorem stickerIndex_check :
     (referenceStickers.all fun s => stickerIndex s == referenceStickers.idxOf s) = true := by
-  decide +native
+  decide +kernel
 
 theorem stickerIndex_eq (s : Sticker 0) : stickerIndex s = referenceStickers.idxOf s :=
   beq_iff_eq.mp (List.all_eq_true.mp stickerIndex_check s (mem_referenceStickers s))
@@ -478,26 +478,10 @@ theorem chainGroup_eq {source : List Turn} {script : List (List Int)}
   obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hg
   exact hs t ht
 
-set_option maxRecDepth 16384 in
-theorem cubeChain_verified : verifies cubeChain turns 43252003274489856000 = true := by
-  decide +native
-
-set_option maxRecDepth 16384 in
-theorem phaseTwoChain_verified : verifies phaseTwoChain phaseTwoMoves 19508428800 = true := by
-  decide +native
-
 theorem cubeGroup_order : Nat.card cubeGroup = 43252003274489856000 :=
   WordCertificate.cubeGroup_order
 
 theorem phaseTwoGroup_order : Nat.card phaseTwoGroup = 19508428800 :=
   WordCertificate.phaseTwoGroup_order
-
-theorem cubeGroup_products (p : PositionPerm) : p ∈ cubeGroup ↔ p ∈ cubeChain.products := by
-  have h : cubeGroup = cubeChain.generated := chainGroup_eq cubeChain_verified
-  have hcheck : cubeChain.check = true := by
-    have h := cubeChain_verified
-    simp only [verifies, Bool.and_eq_true] at h
-    exact h.1.1.1
-  rw [h, cubeChain.products_eq_generated hcheck p]
 
 end Rubik.Cube.Odd.HTM
