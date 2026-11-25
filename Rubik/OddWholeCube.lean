@@ -184,7 +184,7 @@ private theorem collapse_local {m : ℕ} (d : Fin (m + 1)) (p : Cube.Sticker (m 
   · subst e
     simp at hc
 
-private theorem collapse_local_at {m : ℕ} (hm : 0 < m) (i : Fin (m + 1)) (p : Cube.Sticker (m + 1))
+theorem collapse_local_at {m : ℕ} (hm : 0 < m) (i : Fin (m + 1)) (p : Cube.Sticker (m + 1))
     (h : Cube.DepthsIn (fun x => x = 0 ∨ x = i.succ ∨ x = Fin.last (m + 1)) p) :
     ∃ d : Fin (m + 1), d ≠ 0 ∧ LocalSticker d (collapseSticker p) := by
   rcases Fin.eq_castSucc_or_eq_last i with ⟨i, rfl⟩ | rfl
@@ -197,7 +197,7 @@ private theorem collapse_local_at {m : ℕ} (hm : 0 < m) (i : Fin (m + 1)) (p : 
     · exact .inr (.inr hlast)
     · exact .inr (.inr hlast)
 
-private theorem speffz_depths {m : ℕ} (d e : Fin (m + 1)) (k : Fin 24) :
+theorem speffz_depths {m : ℕ} (d e : Fin (m + 1)) (k : Fin 24) :
     Cube.DepthsIn (fun x => x = 0 ∨ x = d ∨ x = e) (speffz d e k) := by
   intro a
   fin_cases k <;> cases a <;> simp [speffz, speffzFace, faceSticker, upFace, leftFace,
