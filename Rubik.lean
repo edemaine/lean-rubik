@@ -61,7 +61,7 @@ public import Rubik.OddHTMKernelCosetRows
 public import Rubik.OddHTMKernelCosetLanes
 public import Rubik.OddHTMKernelRoster
 public import Rubik.OddHTMKernelDeeperCover
-public import Rubik.OddHTMKernelANPrefixCensus
+public import Rubik.OddHTMKernelFourTurnRoster
 public import Rubik.OddHTMTranslatedCosets
 public import Rubik.OddHTMCompactPhase
 public import Rubik.OddHTMEntryCensus
