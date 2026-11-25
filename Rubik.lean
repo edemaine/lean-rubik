@@ -181,6 +181,7 @@ public import Rubik.RawRAMReference
 public import Rubik.RawRAMBounds
 public import Rubik.RawRAMOutput
 public import Rubik.RawRAMAsymptotics
+public import Rubik.OddCenterRAM
 public import Rubik.ColumnRunsRAM
 public import Rubik.StripWorkspace
 public import Rubik.Solver61
