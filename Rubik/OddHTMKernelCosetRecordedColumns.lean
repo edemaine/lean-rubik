@@ -16,7 +16,7 @@ def CosetColumnSource.checkRecorded {n : Nat} (images : Fin n → Vector (Fin 8)
   checkRecordedCornerTranslation (images source.entry) corner source.mappedCorner &&
     checkRecordedOrbitCorner source.axis source.invert source.mappedCorner source.anchor
 
-private theorem CosetColumnSource.check_of_recorded {n : Nat} {images : Fin n → Vector (Fin 8) 8}
+theorem CosetColumnSource.check_of_recorded {n : Nat} {images : Fin n → Vector (Fin 8) 8}
     {entries : Fin n → CosetEntryWord} {source : CosetColumnSource n} {corner : Fin 40320}
     (correct : ∀ (j : Fin n) (k : Fin 8), (images j)[k.val] = corners (routedPhaseWord (entries j).shift) k)
     (checked : source.checkRecorded images corner = true) : source.check entries corner = true := by
