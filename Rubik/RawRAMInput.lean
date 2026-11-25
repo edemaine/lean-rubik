@@ -41,19 +41,17 @@ def replayEntry (r bound address : ℕ) : ℕ :=
   (CenterReplayRAM.sourceSlot
     (CenterReplayPass.replayWord bound (q / r / r) (q / r % r) (q % r) (decide (24 ≤ address % 48))) k).val
 
-private theorem replayEntry_eq {m w n bound i a b : ℕ} (f : Bool) (k : Fin 24)
-    (ha : a < (replayLayout m w n bound i).radix)
-    (hb : b < (replayLayout m w n bound i).radix) :
-    let l := replayLayout m w n bound i
+theorem replayEntry_eq {l : CenterReplayPass.Layout} {bound a b : ℕ} (f : Bool) (k : Fin 24)
+    (ha : a < l.radix) (hb : b < l.radix) :
     replayEntry l.radix bound (CenterReplayPass.replayAddress l a b f + k.val - l.table) =
-      (CenterReplayRAM.sourceSlot (CenterReplayPass.replayWord bound i a b f) k).val := by
-  let l := replayLayout m w n bound i
+      (CenterReplayRAM.sourceSlot (CenterReplayPass.replayWord bound l.prefixID a b f) k).val := by
+  let i := l.prefixID
   let r := l.radix
   let p := i * r + a
   let q := p * r + b
   let offset := (if f then 24 else 0) + k.val
   let address := q * 48 + offset
-  have hpos : 0 < r := Nat.succ_pos _
+  have hpos : 0 < r := Nat.zero_lt_of_lt ha
   have hk := k.isLt
   change replayEntry r bound (l.table + q * 48 + (if f then 24 else 0) + k.val - l.table) = _
   rw [show l.table + q * 48 + (if f then 24 else 0) + k.val - l.table = address by
@@ -78,6 +76,7 @@ private theorem replayEntry_eq {m w n bound i a b : ℕ} (f : Bool) (k : Fin 24)
       _ = a % r := by simp [Nat.add_mod]
       _ = a := Nat.mod_eq_of_lt ha
   simp only [replayEntry, hmod, hf, hq, hbdiv, hbmod, hadiv, hamod, Fin.eta]
+  rfl
 
 def initialMemory {m n : ℕ} (w bound : ℕ) (e : Sticker 1 ≃ Fin n) (q : State m) (a : ℕ) : ℕ :=
   let l := selectLayout m w n bound
@@ -193,7 +192,7 @@ private theorem prepared_memory {m w n bound : ℕ} (e : Sticker 1 ≃ Fin n) (q
       ite_eq_right (by dsimp [address]; omega : ¬address < l.table),
       ite_eq_right (by dsimp [address]; omega : ¬address < l.dest),
       ite_eq_left (show l'.table ≤ address ∧ address < l'.scratch from ⟨by dsimp [address]; omega, hs⟩)]
-    exact replayEntry_eq (m := m) (w := w) (n := n) (bound := bound) (i := i) f k ha hb
+    exact replayEntry_eq (l := lᵢ) f k ha hb
   · intro j
     have hj : j.val < 61 * CenterSolverRAM.Params.headerSpan p :=
       j.isLt.trans_eq (headers_length p 0 (headerBase m) 61)
