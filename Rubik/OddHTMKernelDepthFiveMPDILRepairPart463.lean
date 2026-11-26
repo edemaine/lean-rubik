@@ -1,0 +1,66 @@
+module
+
+public import Rubik.OddHTMKernelDepthFiveMPDILRepairModel
+public import Rubik.OddHTMProjectedCosetWords
+import Mathlib.Tactic
+
+@[expose] public section
+
+namespace Rubik.Cube.Odd.HTM.PairedBitmap.Routed
+
+open WordCertificate
+
+set_option maxHeartbeats 0
+set_option maxRecDepth 16384
+set_option Elab.async false
+
+def depthFiveMPDILProjectedRepairs463 : List CosetProjectedSolutionColumn := [
+  ⟨⟨38801, 4381, #v[
+    (19, 0x2d037b02621da16913050521), (19, 0x2d037b02b69c300b5243b501), (19, 0x2d037b028811a13b4d050504),
+    (19, 0x2d037b02622a048052d38521), (19, 0x2d037b02621da1691043b501), (19, 0x2d037b028811a13b56454124),
+    (19, 0x2d037b028811a13b504534c4), (19, 0x2d037b02621da16916154161), (19, 0x2d037b02621da1690cd390c1),
+    (19, 0x2d037b028811a13b53051164), (19, 0x2d037b02b6a88d2412153501), (19, 0x2d037b02622a04804d0510c1)
+  ]⟩, #v[52, 44, 20, 41, 49, 28, 23, 31], #v[3, 47, 8, 26, 39, 10, 5, 18]⟩,
+  ⟨⟨38801, 17358, #v[
+    (20, 0x5a06f604c4305a44350453501), (20, 0x5a071610c1691aa22da768504), (20, 0x5a0716110d234276ada7690c1),
+    (20, 0x5a0716110d234276988724161), (20, 0x5a06f604c4305a4490c153561), (20, 0x5a06f6056d59201441013b501),
+    (20, 0x5a06f604c4305a4434d0504c1), (20, 0x5a071610c1691a7098270c124), (20, 0x5a06f604c4305a44911038521),
+    (20, 0x5a071610c1806070a48a234c4), (20, 0x5a06f6056d3402d4050d50521), (20, 0x5a06f604c45c02d4050d50521)
+  ]⟩, #v[52, 44, 20, 41, 49, 28, 23, 31], #v[10, 18, 8, 39, 26, 5, 3, 47]⟩,
+  ⟨⟨38801, 20661, #v[
+    (20, 0x5a06f6117024087819aa2208d), (20, 0x5a06f60501691aa0988d54101), (20, 0x5a06f6050d0c08a6a60438524),
+    (20, 0x5a06f60524686070a1a150524), (20, 0x5a06f604cd512016a20139104), (20, 0x5a06f60501691a7218303c101),
+    (20, 0x5a06f604c13c0900ac903c121), (20, 0x5a06f604cd385a4821a451104), (20, 0x5a06f604cd385a4824903b524),
+    (20, 0x5a06f6050d0c087825a150524), (20, 0x5a06f604c15342d22c2d54121), (20, 0x5a06f604c13c09009a0138501)
+  ]⟩, #v[52, 44, 20, 41, 49, 28, 23, 31], #v[18, 5, 39, 10, 47, 8, 3, 26]⟩,
+  ⟨⟨38801, 22085, #v[
+    (20, 0x5a06f604c43b4900a42a6a08d), (20, 0x5a06f604c45402d221a70a48d), (20, 0x5a06f605100b427698278242d),
+    (20, 0x5a06f605100b4276ae0a0a02d), (20, 0x5a06f6056d512016a02a6a08d), (20, 0x5a06f604c43b4900a20a0a48d),
+    (20, 0x5a06f604c45402d22e0a2188d), (20, 0x5a06f6056d385a4820876a08d), (20, 0x5a06f605100b4276a20a22c2d),
+    (20, 0x5a06f605100b4276a4276982d), (20, 0x5a06f604c43b4900ada72188d), (20, 0x5a06f604c43b4900988782c8d)
+  ]⟩, #v[52, 44, 20, 41, 49, 28, 23, 31], #v[18, 10, 39, 5, 3, 47, 26, 8]⟩,
+  ⟨⟨38801, 22806, #v[
+    (20, 0x5a06f610d0484898260a68561), (20, 0x42c71704c454124312044b4c4), (20, 0x5a06f610d0436092248a0c0c1),
+    (20, 0x5a06f610d0436086a5a768561), (20, 0x5a06f610d0484882248a0c0c1), (20, 0x5a06f610d0484898208a0c0c1),
+    (20, 0x5a06f610d0436086a0270c0c1), (20, 0x5a06f611644b6086a5a768561), (20, 0x5a06f61164404880a20a68561),
+    (20, 0x42c717050d505615c03049164), (20, 0x5a06f610d043609221a768561), (20, 0x5a06f61164404896a0270c0c1)
+  ]⟩, #v[52, 44, 20, 41, 49, 28, 23, 31], #v[18, 3, 39, 10, 26, 5, 8, 47]⟩,
+  ⟨⟨38801, 39951, #v[
+    (20, 0x5a06f61110335414348622a0b), (20, 0x5a06f611104b4e15c0286a829), (20, 0x5a06f61110404f03402621dab),
+    (20, 0x5a06f611104b4e1305a682826), (20, 0x5a06f611104b5443120809da8), (20, 0x5a06f611104b5445b48881c29),
+    (20, 0x5a06f61110334e44402882889), (20, 0x5a06f61110334e4485a80aa08), (20, 0x5a06f61110334e4485a66a886),
+    (20, 0x5a06f61110335414920821e08), (20, 0x5a06f61110335414348869c89), (20, 0x5a06f61110334e44402609e0b)
+  ]⟩, #v[52, 44, 20, 41, 49, 28, 23, 31], #v[47, 3, 18, 5, 39, 8, 10, 26]⟩
+]
+
+def depthFiveMPDILRepairs463 : List CosetSolutionColumn := depthFiveMPDILProjectedRepairs463.map CosetProjectedSolutionColumn.column
+
+private theorem depthFiveMPDILProjectedRepairs463_checked :
+    depthFiveMPDILProjectedRepairs463.all (CosetProjectedSolutionColumn.check depthFiveMPDILUndo 20) = true := by
+  decide +kernel
+
+theorem depthFiveMPDILRepairs463_checked :
+    depthFiveMPDILRepairs463.all (CosetSolutionColumn.check depthFiveMPDILUndo 20) = true :=
+  cosetProjectedSolutionColumns_checked depthFiveMPDILProjectedRepairs463_checked
+
+end Rubik.Cube.Odd.HTM.PairedBitmap.Routed
