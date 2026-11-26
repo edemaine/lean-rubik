@@ -1,0 +1,19 @@
+# Lean Rubik
+
+Lean 4 formalization of results from Mrzyglocki, Rokicki, Perroni-Scharf, and Demaine’s [*Solving Large Rubik’s Cubes within a Factor of 2.37 + o(1) of Optimal*](https://arxiv.org/abs/2611.11018).
+
+## Main results
+
+- Every reachable cube of sufficiently large side length $n$ can be solved in at most $(30.5 + \varepsilon)n^2/\log_2 n$ slice turns for any $\varepsilon > 0$. [Even](Rubik/WholeCube.lean#L234) · [Odd](Rubik/OddWholeCube.lean#L356)
+- The solution length is within a factor of 2.37 of optimal for all but a vanishing fraction of reachable states. [Even](Rubik/Approximation.lean#L111) · [Odd](Rubik/OddApproximation.lean#L119)
+- The formalized word-RAM solver achieves the same move bound in $O(N)$ time and $O(\sqrt{N}\log N)$ auxiliary words from an encoded coloring of size $N = \Theta(n^2)$. [Even](Rubik/RawRAMAsymptotics.lean#L19) · [Odd](Rubik/OddRawRAMAsymptotics.lean#L77)
+
+## Other bounds
+
+- Flat cubes have an asymptotic upper bound with leading coefficient 1.5 in the same $n^2/\log_2 n$ scale. [Even](Rubik/FlatAsymptotics.lean#L51) · [Odd](Rubik/FlatOdd.lean#L359)
+- The development includes [finite bounds for even cubes](Rubik/EvenFinite.lean#L181) and a [14-turn bound for solving their corners](Rubik/CornerDiameter.lean#L85).
+- Lean proves a [330-face-turn bound for 3×3×3 outer-turn scrambles](Rubik/OddHTMDiameterBound.lean#L441) and a [332-move bound for the reduced pieces of odd cubes](Rubik/OddHTMDiameterBound.lean#L459), including center alignment. The exact 20-turn bound remains open in this formalization.
+
+## Build
+
+With Elan installed, run `lake build` from the repository root. The library entry point is [`Rubik.lean`](Rubik.lean).
