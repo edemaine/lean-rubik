@@ -40,17 +40,17 @@ def checkCosetLaneCoverage (corner : Fin 40320) (columns : Nat)
     let required := missing &&& allowedRawEdgeRanks corner m
     if required = 0 then true else (required &&& (lanes m ||| repairs m)) == required
 
-theorem checkCosetLaneCoverage_sound {base : PositionPerm} {budget columns : Nat} {corner : Fin 40320}
-    {lanes repairs : Fin 24 → Nat} (whole : RawCosetColumnSound base budget corner columns)
-    (laneSound : RawCosetLaneSound base budget corner lanes)
-    (patch : RawCosetLaneSound base budget corner repairs)
-    (checked : checkCosetLaneCoverage corner columns lanes repairs = true) :
-    CosetRowSound base budget corner physicalBits := by
-  intro g hc _
+theorem checkCosetLaneCoverage_covered {columns : Nat} {corner : Fin 40320} {lanes repairs : Fin 24 → Nat}
+    (checked : checkCosetLaneCoverage corner columns lanes repairs = true) (g : preservedPhase)
+    (hc : (PairedPhaseTwo.coords g).1 = corner) :
+    let m := (PairedPhaseTwo.coords g).2.2
+    let e := (rawEdgeRank g).val
+    columns.testBit e = true ∨ (lanes m).testBit e = true ∨ (repairs m).testBit e = true := by
+  dsimp only
   let e := rawEdgeRank g
   let m := (PairedPhaseTwo.coords g).2.2
   by_cases covered : columns.testBit e.val = true
-  · exact whole g hc covered
+  · exact Or.inl covered
   have full : rawFullColumns.testBit e.val = true := by
     rw [rawFullColumns, Nat.testBit_two_pow_sub_one, decide_eq_true e.isLt]
   have missing : (rawFullColumns ^^^ columns).testBit e.val = true := by
@@ -82,7 +82,19 @@ theorem checkCosetLaneCoverage_sound {base : PositionPerm} {budget columns : Nat
   have equality : required m &&& (lanes m ||| repairs m) = required m := beq_iff_eq.mp laneResult
   have bit := congrArg (fun mask : Nat => mask.testBit e.val) equality
   simp only [Nat.testBit_and, Nat.testBit_or, marked, Bool.true_and] at bit
-  exact (Bool.or_eq_true_iff.mp bit).elim (laneSound g hc) (patch g hc)
+  exact Or.inr (Bool.or_eq_true_iff.mp bit)
+
+theorem checkCosetLaneCoverage_sound {base : PositionPerm} {budget columns : Nat} {corner : Fin 40320}
+    {lanes repairs : Fin 24 → Nat} (whole : RawCosetColumnSound base budget corner columns)
+    (laneSound : RawCosetLaneSound base budget corner lanes)
+    (patch : RawCosetLaneSound base budget corner repairs)
+    (checked : checkCosetLaneCoverage corner columns lanes repairs = true) :
+    CosetRowSound base budget corner physicalBits := by
+  intro g hc _
+  rcases checkCosetLaneCoverage_covered checked g hc with column | lane | repair
+  · exact whole g hc column
+  · exact laneSound g hc lane
+  · exact patch g hc repair
 
 /-- Index the saved repair points in the ordinary outer-edge rank of each lane. -/
 def cosetRepairLane (points : List DensePhaseTwo) (corner : Fin 40320) (m : Fin 24) : Nat :=
@@ -101,11 +113,10 @@ private theorem rowBits_marked_of_mem {points : List Coordinates} {p : Coordinat
       · simp only [rowBits, hc, ite_true, Nat.testBit_or, ih tail, Bool.or_true]
       · simpa only [rowBits, hc, ite_false] using ih tail
 
-theorem cosetRepairLane_sound {base : PositionPerm} {budget : Nat} {corner : Fin 40320}
-    {points : List DensePhaseTwo} (proved : CosetRowSound base budget corner
-      (rowBits corner (points.map pairedOfLegacy))) :
-    RawCosetLaneSound base budget corner (cosetRepairLane points corner) := by
-  intro g hc marked
+theorem cosetRepairLane_mem {corner : Fin 40320} {points : List DensePhaseTwo} {g : preservedPhase}
+    (hc : (PairedPhaseTwo.coords g).1 = corner)
+    (marked : (cosetRepairLane points corner (PairedPhaseTwo.coords g).2.2).testBit (rawEdgeRank g).val = true) :
+    CosetBitmap.rowCoords g ∈ points := by
   have used := (rawColumnHoleMask_marked _ _).mp marked
   obtain ⟨q, filtered, hedge⟩ := List.mem_map.mp used
   obtain ⟨member, test⟩ := List.mem_filter.mp filtered
@@ -114,8 +125,42 @@ theorem cosetRepairLane_sound {base : PositionPerm} {budget : Nat} {corner : Fin
     Fin.ext (congrArg (fun e : Fin 40320 => e.val / 2) hedge)
   have coordEq : pairedOfLegacy q = PairedPhaseTwo.coords g :=
     Prod.ext ((beq_iff_eq.mp qcorner).trans hc.symm) (Prod.ext edgeEq (beq_iff_eq.mp middleEq))
+  have same : q = CosetBitmap.rowCoords g :=
+    pairedOfLegacy_injective (coordEq.trans (pairedOfLegacy_rowCoords g).symm)
+  exact same ▸ member
+
+theorem cosetRepairLane_marked {corner : Fin 40320} {points : List DensePhaseTwo} {g : preservedPhase}
+    (hc : (PairedPhaseTwo.coords g).1 = corner)
+    (marked : (cosetRepairLane points corner (PairedPhaseTwo.coords g).2.2).testBit (rawEdgeRank g).val = true) :
+    (rowBits corner (points.map pairedOfLegacy)).testBit
+      (bitIndex (PairedPhaseTwo.coords g).2.1 (PairedPhaseTwo.coords g).2.2) = true := by
   have belongs : PairedPhaseTwo.coords g ∈ points.map pairedOfLegacy :=
-    List.mem_map.mpr ⟨q, member, coordEq⟩
-  exact proved g hc (hc ▸ rowBits_marked_of_mem belongs)
+    List.mem_map.mpr ⟨CosetBitmap.rowCoords g, cosetRepairLane_mem hc marked, pairedOfLegacy_rowCoords g⟩
+  exact hc ▸ rowBits_marked_of_mem belongs
+
+theorem cosetRepairLane_sound {base : PositionPerm} {budget : Nat} {corner : Fin 40320}
+    {points : List DensePhaseTwo} (proved : CosetRowSound base budget corner
+      (rowBits corner (points.map pairedOfLegacy))) :
+    RawCosetLaneSound base budget corner (cosetRepairLane points corner) :=
+  fun g hc marked => proved g hc (cosetRepairLane_marked hc marked)
+
+theorem checkCosetLaneCoverage_sound_except {base : PositionPerm} {budget columns : Nat} {corner : Fin 40320}
+    {lanes repairs : Fin 24 → Nat} {exceptions : List DensePhaseTwo}
+    (whole : RawCosetColumnSound base budget corner columns)
+    (laneSound : RawCosetLaneSound base budget corner lanes)
+    (patch : RawCosetLaneSound base budget corner repairs)
+    (checked : checkCosetLaneCoverage corner columns lanes
+      (fun m => repairs m ||| cosetRepairLane exceptions corner m) = true) :
+    CosetRowSound base budget corner (physicalBits ^^^ rowBits corner (exceptions.map pairedOfLegacy)) := by
+  intro g hc wanted
+  rcases checkCosetLaneCoverage_covered checked g hc with column | lane | repair
+  · exact whole g hc column
+  · exact laneSound g hc lane
+  · rw [Nat.testBit_or, Bool.or_eq_true_iff] at repair
+    rcases repair with repaired | excepted
+    · exact patch g hc repaired
+    · have excluded := cosetRepairLane_marked hc excepted
+      rw [Nat.testBit_xor, physicalBits_marked, excluded] at wanted
+      exact Bool.noConfusion wanted
 
 end Rubik.Cube.Odd.HTM.PairedBitmap.Routed

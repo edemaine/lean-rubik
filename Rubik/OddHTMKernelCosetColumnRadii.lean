@@ -17,7 +17,7 @@ def cosetColumnUnionAt {n : Nat} (routes : Fin n → RawColumnRoute) (prior : Co
   | [] => 0
   | source :: rest => source.pullFused routes (prior source.entry) ||| cosetColumnUnionAt routes prior rest
 
-private theorem cosetColumnUnionAt_sound {n budget : Nat} {base : List (Fin 18)}
+theorem cosetColumnUnionAt_sound {n budget : Nat} {base : List (Fin 18)}
     {entries : Fin n → CosetEntryWord} {radius : Fin n → Nat}
     {routes : Fin n → RawColumnRoute} {prior : CosetColumnRows n} {corner : Fin 40320}
     {sources : List (CosetColumnSource n)}
@@ -44,6 +44,23 @@ def checkCosetColumnsAt {n : Nat} (images : Fin n → Vector (Fin 8) 8)
     (sources.any (fun source => prior source.entry source.anchor == rawFullColumns) ||
       ((cosetColumnUnionAt routes prior sources ||| rawColumnHoleMask holes) == rawFullColumns))
 
+theorem CosetColumnSource.sound_full {n radius budget : Nat} {base : List (Fin 18)}
+    {entries : Fin n → CosetEntryWord} {routes : Fin n → RawColumnRoute} {prior : Fin 40320 → Nat}
+    {source : CosetColumnSource n} {corner : Fin 40320}
+    (hit : (entries source.entry).check base = true)
+    (fit : (entries source.entry).moves.length + radius ≤ budget)
+    (valid : (routes source.entry).Valid (rawEdgeMul (routedPhaseWord (entries source.entry).shift)))
+    (solved : ∀ c, RawColumnSound radius c (prior c)) (checked : source.check entries corner = true)
+    (entire : prior source.anchor = rawFullColumns) (g : preservedPhase) (hc : (PairedPhaseTwo.coords g).1 = corner) :
+    CosetHit (eval action (base.map turnAt)) budget (g⁻¹).val := by
+  have sound := CosetColumnSource.sound hit fit valid solved checked
+  apply sound g hc
+  unfold CosetColumnSource.pull
+  rw [(routes source.entry).apply_testBit valid,
+    (phaseRawOrbitRoute source.axis source.invert).apply_testBit (phaseRawOrbitRoute_valid _ _),
+    entire, rawFullColumns, Nat.testBit_two_pow_sub_one]
+  exact decide_eq_true (Fin.isLt _)
+
 theorem checkCosetColumnsAt_sound {n budget : Nat} {base : List (Fin 18)}
     {entries : Fin n → CosetEntryWord} {radius : Fin n → Nat}
     {images : Fin n → Vector (Fin 8) 8} {routes : Fin n → RawColumnRoute} {prior : CosetColumnRows n}
@@ -62,15 +79,9 @@ theorem checkCosetColumnsAt_sound {n budget : Nat} {base : List (Fin 18)}
       (List.all_eq_true.mp geometry source used)
   rcases Bool.or_eq_true_iff.mp covered with full | combined
   · obtain ⟨source, used, entire⟩ := List.any_eq_true.mp full
-    have sound := CosetColumnSource.sound (hits source.entry) (fit source.entry) (valid source.entry)
-      (solved source.entry) (List.all_eq_true.mp sourcesChecked source used)
     intro g hc _
-    apply sound g hc
-    unfold CosetColumnSource.pull
-    rw [(routes source.entry).apply_testBit (valid source.entry),
-      (phaseRawOrbitRoute source.axis source.invert).apply_testBit (phaseRawOrbitRoute_valid _ _),
-      beq_iff_eq.mp entire, rawFullColumns, Nat.testBit_two_pow_sub_one]
-    exact decide_eq_true (Fin.isLt _)
+    exact CosetColumnSource.sound_full (hits source.entry) (fit source.entry) (valid source.entry)
+      (solved source.entry) (List.all_eq_true.mp sourcesChecked source used) (beq_iff_eq.mp entire) g hc
   · exact (cosetColumnUnionAt_sound hits fit valid solved sourcesChecked).with_holes repairs
       (beq_iff_eq.mp combined)
 
