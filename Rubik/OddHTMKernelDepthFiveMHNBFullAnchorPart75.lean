@@ -1,0 +1,49 @@
+module
+
+public import Rubik.OddHTMKernelDepthFiveMHNBFullAnchorRows
+
+@[expose] public section
+
+namespace Rubik.Cube.Odd.HTM.PairedBitmap.Routed
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 0
+set_option Elab.async false
+
+def mhnbFullAnchorBatch75 : List Nat := [
+  0xe70c4550176aa, 0xbdfc4568176ad, 0x584bb590076b2, 0x6a13b5a0076b4, 0x87dbb5c8076b9,
+  0x79d09418376bb, 0x363b5e0076bc, 0x7993b5f8076bf, 0x15e3b610076c2, 0x9cdbb638076c7,
+  0x1afc4350176ca, 0x1a244360176cc, 0x5293b678076cf, 0xa209250376d0, 0x27fc4390176d2,
+  0x3a33b6a0076d4, 0x4e93b6c0076d8, 0x4d93b6c8076d9, 0xad805d0276de, 0x54fc43f8176df,
+  0x27244590176e0, 0x232445a8176e4, 0x24dbb740076e8, 0x23dbb748076e9, 0xbe644600176eb,
+  0xe7c445b0176ee, 0x29dbb778076ef, 0x1113b798076f3, 0x27dbb7a0076f4, 0x2edbb7b0076f6,
+  0x1da3b7e0076fc, 0x9213b7f8076ff, 0xbebc46e017701, 0x9793b81007702, 0xbd2446b817706,
+  0x7693b84007708, 0x9093b8b807717, 0x6613b8d80771b, 0x667bb8f80771f, 0x8513b92007724,
+  0xeb0c407817729, 0x6a93b9600772c, 0x200010027730, 0x8ddbb98807731, 0x31b3b9b007736,
+  0x7813b9c807739, 0xec0c40f81773b, 0x2b888503773e, 0x6293ba2807745, 0x3993ba4007748,
+  0x2013ba680774d, 0x3933ba700774e, 0x3964401817753, 0x62fc403017756, 0x3313bad80775b,
+  0x4bdbbae80775d, 0x3113bb0007760, 0xbf64424817762, 0xec9c420817765, 0x28002b027766,
+  0x56dbbb700776e, 0x8293bb9807773, 0x2713bba807775, 0x9193bbb007776, 0x2d13bbd00777a,
+  0x963bbe00777c, 0x68508a883777d, 0xa7fc42c017785, 0x9c13bc3807787, 0x2fbbc500778a,
+  0x1c23bc600778c, 0xeb6c3d781778f, 0xec6c3d8817791, 0x3fbbcb007796, 0x65fbbcc007798,
+  0x2580bf02779a, 0xea8c3dd81779b, 0x9d13bd00077a0, 0xe76c3c90177a8, 0x6c13bd58077ab,
+  0x94dbbd68077ad, 0x54643ce8177af, 0x6f13bd80077b0, 0xbdbc3d28177b4, 0xa580d50277b6,
+  0x1d23bde0077bc, 0x34c43be8177bd, 0x7e4bbe00077c0, 0xa16c3c08177c1, 0x3bb3be20077c4,
+  0x349c3c28177c5, 0x9713be70077ce, 0xa10c3c78177cf, 0x4823be88077d1, 0x58dbbeb0077d6,
+  0x1e643e60177d8, 0x4adbbed8077db, 0xa19c3e38177df, 0x47dbbf08077e1, 0x5f608d98377e4,
+  0x37dbbf28077e5, 0x5edbbf30077e6, 0x5723bf58077eb, 0xfc43ec8177ed, 0x9113bf70077ee,
+  0x33643f50177f2, 0x95dbbfa0077f4, 0x98dbbfa8077f5, 0x9b13bfd8077fb, 0x8813bfe8077fd,
+  0xa0c43ef0177fe, 0x275097e837801, 0x6224489017802, 0x670bc03807807, 0x47bc04007808,
+  0x647bc08007810, 0x680bc08807811, 0x693c09007812, 0xa7bc493017816, 0x6bdbc0d80781b,
+  0xbd6448181781d, 0x3b13c0f00781e, 0x7edbc10007820, 0x76d098c037822, 0xbefc48601782d,
+  0x2124472017834, 0x28fc472817835, 0x3a93c1b007836]
+
+theorem mhnbFullAnchorBatch75_checked : checkMHNBFullAnchorBatch mhnbFullAnchorBatch75 = true := by
+  decide +kernel
+
+theorem mhnbFullAnchorBatch75_sound (m : Fin 2) {corner : Fin 40320}
+    (member : corner ∈ mhnbFullAnchorBatchCorners mhnbFullAnchorBatch75) :
+    CosetRowSound (mhnbFamilyPosition m) 20 corner physicalBits :=
+  mhnbFullAnchorBatch_sound m mhnbFullAnchorBatch75_checked member
+
+end Rubik.Cube.Odd.HTM.PairedBitmap.Routed
