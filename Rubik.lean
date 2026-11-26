@@ -11,6 +11,7 @@ public import Rubik.OddHTMSearch
 public import Rubik.OddHTMSymmetry
 public import Rubik.OddHTMPruning
 public import Rubik.OddHTMStabilizer
+public import Rubik.OddHTMDiameterBound
 public import Rubik.OddHTMChainData
 public import Rubik.OddHTMPhaseTwo
 public import Rubik.OddHTMRank
