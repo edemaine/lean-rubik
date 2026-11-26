@@ -1,0 +1,72 @@
+module
+
+public import Rubik.OddHTMKernelDepthFiveMPDILRepairModel
+public import Rubik.OddHTMProjectedCosetWords
+import Mathlib.Tactic
+
+@[expose] public section
+
+namespace Rubik.Cube.Odd.HTM.PairedBitmap.Routed
+
+open WordCertificate
+
+set_option maxHeartbeats 0
+set_option maxRecDepth 16384
+set_option Elab.async false
+
+def depthFiveMPDILProjectedRepairs262 : List CosetProjectedSolutionColumn := [
+  ⟨⟨22490, 6993, #v[
+    (20, 0x5a06f605a82350d810cd410c4), (20, 0x5a06f62029685103051009a09), (20, 0x5a06f605a82350d81161490c4),
+    (20, 0x5a06f605a9811012416d410c4), (20, 0x5a06f605a82350d810cd4c164), (20, 0x5a06f605a981101240c444164),
+    (20, 0x5a06f611a9691013342440561), (20, 0x5a06f610c4540d03408622c2a), (20, 0x5a06f6110d50510591ab0ac87),
+    (20, 0x5a06f610c43b4cd334260ac87), (20, 0x5a06f605a8235212416d4c164), (20, 0x5a06f610c43b5613060b22c2a)
+  ]⟩, #v[41, 20, 31, 44, 23, 49, 28, 52], #v[5, 10, 39, 18, 26, 8, 47, 3]⟩,
+  ⟨⟨22511, 5749, #v[
+    (20, 0x5a06f6182681da1340e440608), (20, 0x5a06f6182b21c305b54440608), (20, 0x5a06f6182681da1410f030608),
+    (20, 0x5a06f62e0621c304354158608), (20, 0x42cb17052d305a60b56d09121), (20, 0x5a06f6182681da14c14434089),
+    (20, 0x5a06f6182681da1341414c089), (20, 0x5a06f6182b21c30434e434089), (20, 0x5a06f6182b21c30310ed48608),
+    (20, 0x5a06f6182681da1590ed48608), (20, 0x5a06f6182b21c30310ed44089), (20, 0x5a06f6182681da1410f05c089)
+  ]⟩, #v[41, 20, 31, 44, 52, 23, 28, 49], #v[5, 3, 47, 8, 39, 26, 10, 18]⟩,
+  ⟨⟨22511, 10201, #v[
+    (20, 0x5a06f610c1411303402622c8b), (20, 0x5a06f610ed334d021c2b22c8b), (20, 0x5a06f610c141130592066ada6),
+    (20, 0x5a06f610ed584c469e0b6988b), (20, 0x5a06f610ed3356469e0b6988b), (20, 0x5a06f610c14c1103402b6988b),
+    (20, 0x5a06f610c141130592066988b), (20, 0x5a06f610ed334d02288b099a6), (20, 0x5a06f610c141104312066988b),
+    (20, 0x5a06f610c1411043120b099a6), (20, 0x5a06f610c141104312066ada6), (20, 0x5a06f610c14c121305ab22c8b)
+  ]⟩, #v[41, 20, 31, 44, 52, 23, 28, 49], #v[8, 5, 10, 3, 18, 26, 47, 39]⟩,
+  ⟨⟨22511, 15353, #v[
+    (20, 0x42cb1710c16a02b2416d340e1), (20, 0x42cb1710c16a02b240c45c0e1), (20, 0x42cb1710c16a5ab804d033541),
+    (20, 0x42cb1711700a426804d033541), (20, 0x42cb1710c16a026805645c0e1), (20, 0x42cb1710c16a026804d033541),
+    (20, 0x42cb1711700a206240c45c0e1), (20, 0x42cb1711700a42b2416d340e1), (20, 0x42cb1711700a2062416d340e1),
+    (20, 0x42cb1710c16a5a60b4c15b541), (20, 0x5a0af605a80a48b820303054d), (20, 0x5a0af6050d098880b52143544)
+  ]⟩, #v[41, 20, 31, 44, 52, 23, 28, 49], #v[10, 5, 3, 47, 39, 8, 26, 18]⟩,
+  ⟨⟨22511, 34103, #v[
+    (20, 0x5a06f611505b4266a0266912d), (20, 0x5a06f610ed3060b8208b2410d), (20, 0x42cb170504334cd541046c124),
+    (20, 0x5a06f610ed5c08b2248b2410d), (20, 0x5a06f61150311a62248b2410d), (20, 0x5a06f610ed5c08b221a62410d),
+    (20, 0x42cb1705305b50d405b038564), (20, 0x42cb17050433524491b050564), (20, 0x5a06f610ed306060a4266912d),
+    (20, 0x5a06f610ed5c0868208b2410d), (20, 0x42cb1705045852d4b424540c4), (20, 0x42cb170504334cd5413009104)
+  ]⟩, #v[41, 20, 31, 44, 52, 23, 28, 49], #v[39, 3, 18, 10, 47, 8, 26, 5]⟩,
+  ⟨⟨22540, 22522, #v[
+    (20, 0x5a06f604cd4c0870a42623609), (20, 0x5a06f604cd4c08a221ab23609), (20, 0x5a06f605a16a0866a8890ae08),
+    (20, 0x5a06f604cd4c08a221a680488), (20, 0x5a06f605614342a0a42623609), (20, 0x5a06f604cd411aa6a02623609),
+    (20, 0x5a06f60561491aa6a5ab23609), (20, 0x5a06f6056143427221a680488), (20, 0x5a06f605a16a0866a88881a08),
+    (20, 0x5a06f604cd411aa6a5ab23609), (20, 0x5a06f60561434272248b80488), (20, 0x5a06f604cd411a78208b80488)
+  ]⟩, #v[41, 20, 31, 52, 23, 28, 49, 44], #v[18, 3, 10, 39, 26, 47, 8, 5]⟩,
+  ⟨⟨22540, 39738, #v[
+    (20, 0x5a0af619a882c8982da90a826), (20, 0x5a0af619a881a090a48a225a9), (20, 0x5a0af619a881a08825a7821a9),
+    (20, 0x5a0af619a881a08825a782488), (20, 0x5a0af619a9098296ae0921c26), (20, 0x5a0af619a881a0909a086a9ab),
+    (20, 0x5a0af619a882c89818880a826), (20, 0x5a0af619a881a0882da90a826), (20, 0x5a0af619a882c8982027225a9),
+    (20, 0x5a0af619a881a0882027225a9), (20, 0x5a0af619a881a0909a0921c26), (20, 0x5a0af619a881a08818880a826)
+  ]⟩, #v[41, 20, 31, 52, 23, 28, 49, 44], #v[47, 3, 10, 8, 5, 26, 39, 18]⟩
+]
+
+def depthFiveMPDILRepairs262 : List CosetSolutionColumn := depthFiveMPDILProjectedRepairs262.map CosetProjectedSolutionColumn.column
+
+private theorem depthFiveMPDILProjectedRepairs262_checked :
+    depthFiveMPDILProjectedRepairs262.all (CosetProjectedSolutionColumn.check depthFiveMPDILUndo 20) = true := by
+  decide +kernel
+
+theorem depthFiveMPDILRepairs262_checked :
+    depthFiveMPDILRepairs262.all (CosetSolutionColumn.check depthFiveMPDILUndo 20) = true :=
+  cosetProjectedSolutionColumns_checked depthFiveMPDILProjectedRepairs262_checked
+
+end Rubik.Cube.Odd.HTM.PairedBitmap.Routed
