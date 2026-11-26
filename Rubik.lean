@@ -73,6 +73,7 @@ public import Rubik.OddHTMShiftTable
 public import Rubik.OddHTMJobReachable
 public import Rubik.OddHTMPackedJobIndex
 public import Rubik.OddWholeCube
+public import Rubik.Abstract
 public import Rubik.FlatAsymptotics
 public import Rubik.FlatCounting
 public import Rubik.FlatFive

@@ -4,7 +4,7 @@ Lean 4 formalization of results from Mrzyglocki, Rokicki, Perroni-Scharf, and De
 
 ## Main results
 
-- Every reachable cube of sufficiently large side length $n$ can be solved in at most $(30.5 + \varepsilon)n^2/\log_2 n$ slice turns for any $\varepsilon > 0$. [Even](Rubik/WholeCube.lean#L234) · [Odd](Rubik/OddWholeCube.lean#L356)
+- Every reachable cube of sufficiently large side length $n$ can be solved in at most $(30.5 + \varepsilon)n^2/\log_2 n$ slice turns for any $\varepsilon > 0$. [Formal abstract](Rubik/Abstract.lean)
 - The solution length is within a factor of 2.37 of optimal for all but a vanishing fraction of reachable states. [Even](Rubik/Approximation.lean#L111) · [Odd](Rubik/OddApproximation.lean#L119)
 - The formalized word-RAM solver achieves the same move bound in $O(N)$ time and $O(\sqrt{N}\log N)$ auxiliary words from an encoded coloring of size $N = \Theta(n^2)$. [Even](Rubik/RawRAMAsymptotics.lean#L19) · [Odd](Rubik/OddRawRAMAsymptotics.lean#L77)
 
@@ -17,3 +17,5 @@ Lean 4 formalization of results from Mrzyglocki, Rokicki, Perroni-Scharf, and De
 ## Build
 
 With Elan installed, run `lake build` from the repository root. The library entry point is [`Rubik.lean`](Rubik.lean).
+
+Import `Rubik.Abstract` for the self-contained cube definitions and move-bound theorem. Lean checks the proof through [`Rubik.AbstractBridge`](Rubik/AbstractBridge.lean).
