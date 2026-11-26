@@ -34,7 +34,7 @@ private theorem applyRawColumnStage_eq {width : Nat} (positive : 0 < width) (sta
   · simp only [Nat.testBit_shiftLeft, Nat.testBit_and, Nat.testBit_xor,
       decide_eq_false h, Bool.false_and, Bool.and_false]
 
-private theorem applyRawColumns_eq {width : Nat} (positive : 0 < width) (stages : List BitRouteStage)
+theorem applySingleRowRoute_eq {width : Nat} (positive : 0 < width) (stages : List BitRouteStage)
     (bound : ∀ s ∈ stages, s.lower <<< s.distance < 2 ^ width)
     (value : Nat) : applyLaneRoute stages value = applyRowsRoute width 1 stages value := by
   induction stages generalizing value with
@@ -47,6 +47,6 @@ private theorem applyRawColumns_eq {width : Nat} (positive : 0 < width) (stages 
 
 theorem RawColumnRoute.applyFast_eq {route : RawColumnRoute} {f : Fin 40320 → Fin 40320}
     (valid : route.Valid f) (bits : Nat) : route.applyFast bits = route.apply bits :=
-  applyRawColumns_eq (by decide : 0 < 40320) route.stages valid.bounds bits
+  applySingleRowRoute_eq (by decide : 0 < 40320) route.stages valid.bounds bits
 
 end Rubik.Cube.Odd.HTM.PairedBitmap.Routed

@@ -60,7 +60,7 @@ theorem aPrefixShortMiddlePull_valid (i : Fin 2) (m : Fin 24) :
     exact (recordedPulls_valid 0).middle (0, 0, m)
 
 def aPrefixShortRepairs (extra : Fin 40320 → Fin 24 → Nat) (c : Fin 40320) (m : Fin 24) : Nat :=
-  cosetRepairLane ((aPrefixPointWordsFor c).map CosetSolutionWord.position) c m ||| extra c m
+  cosetRepairLaneFast ((aPrefixPointWordsFor c).map CosetSolutionWord.position) c m ||| extra c m
 
 private theorem aPrefixShortRepairs_sound {extra : Fin 40320 → Fin 24 → Nat}
     (proved : ∀ c, RawCosetLaneSound (eval action (aPrefix.map turnAt)) 17 c (extra c)) (c : Fin 40320) :
@@ -68,7 +68,7 @@ private theorem aPrefixShortRepairs_sound {extra : Fin 40320 → Fin 24 → Nat}
   have recorded := cosetRepairLane_sound (points := (aPrefixPointWordsFor c).map CosetSolutionWord.position)
     (by simpa only [CosetSolutionWord.rows, List.map_map, Function.comp_def] using aPrefixPointRowsFor_sound c)
   intro g hc marked
-  simp only [aPrefixShortRepairs, Nat.testBit_or, Bool.or_eq_true] at marked
+  simp only [aPrefixShortRepairs, cosetRepairLaneFast_eq, Nat.testBit_or, Bool.or_eq_true] at marked
   exact marked.elim (recorded g hc) (proved c g hc)
 
 abbrev APrefixShortBlock := Vector (CosetColumnLaneSources 2) 64

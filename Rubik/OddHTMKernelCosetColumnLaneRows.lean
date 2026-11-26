@@ -1,7 +1,7 @@
 module
 
 public import Rubik.OddHTMKernelCosetColumnRadii
-public import Rubik.OddHTMKernelCosetLaneCoverage
+public import Rubik.OddHTMKernelFastRepairLanes
 
 /-! A coset row can use complete columns, partial lanes, and explicit exceptions. -/
 
@@ -46,7 +46,7 @@ def CosetColumnLaneSources.check {n : Nat} (row : CosetColumnLaneSources n)
       (row.lanes.all (fun source => source.checkRecorded images corner) &&
         checkCosetLaneCoverage corner (cosetColumnUnionAt routes columns row.columns)
           (fun m => cosetLaneFusedUnion middlePull routes lanes m row.lanes)
-          (fun m => repairs m ||| cosetRepairLane exceptions corner m)))
+          (fun m => repairs m ||| cosetRepairLaneFast exceptions corner m)))
 
 theorem CosetColumnLaneSources.sound {n budget : Nat} {base : List (Fin 18)}
     {entries : Fin n → CosetEntryWord} {radius : Fin n → Nat}
@@ -84,6 +84,6 @@ theorem CosetColumnLaneSources.sound {n budget : Nat} {base : List (Fin 18)}
         lanesSound (checkSources laneGeometry)
       simpa only [← cosetLaneFusedUnion_eq middleValid] using solved
     · exact repairsSound
-    · exact cover
+    · simpa only [cosetRepairLaneFast_eq] using cover
 
 end Rubik.Cube.Odd.HTM.PairedBitmap.Routed
