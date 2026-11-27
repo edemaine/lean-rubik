@@ -33,23 +33,31 @@ abbrev Face := Axis × Bool
 /-- A slot specifies a cubie and a face. Exterior slots carry the stickers. -/
 abbrev Slot (n : ℕ) := Position n × Face
 
-def OnSurface {n : ℕ} (s : Slot n) : Prop :=
-  (s.1 s.2.1).val = if s.2.2 then n - 1 else 0
+/-- A slot lies on its specified face when its coordinate along the face's
+axis is `n - 1` on the positive side or `0` on the negative side. -/
+def OnSurface {n : ℕ} (slot : Slot n) : Prop :=
+  let (position, (axis, positive)) := slot
+  (position axis).val = if positive then n - 1 else 0
 
-abbrev Sticker (n : ℕ) := {s : Slot n // OnSurface s}
+/-- A sticker is an exterior slot. Lean's `Subtype` pairs the slot with a
+proof that it lies on the specified face. -/
+abbrev Sticker (n : ℕ) := Subtype (fun slot : Slot n => OnSurface slot)
 
 /-- A coloring assigns a color to each sticker. The six colors are named
 after the faces they occupy on the solved cube. -/
 abbrev Coloring (n : ℕ) := Sticker n → Face
 
-def solved {n : ℕ} : Coloring n := fun s => s.val.2
+/-- In the solved coloring, each sticker has the color of its face. -/
+def solved {n : ℕ} : Coloring n := fun sticker =>
+  let (_, face) := sticker.val
+  face
 
 /-- A slice turn selects an axis, a coordinate along that axis, and an angle.
 The angle index `k` represents `k + 1` positive quarter turns. All three
 angles cost one move. -/
 abbrev Move (n : ℕ) := Axis × Fin n × Fin 3
 
-/-- A positive quarter turn about axis `a) carries the next axis `b`
+/-- A positive quarter turn about axis `a` carries the next axis `b`
 toward `c`, in cyclic order. It rotates the position and the outward
 normal together. The map `Fin.rev` reflects a coordinate about the center. -/
 def rotate {n : ℕ} (a : Axis) (s : Slot n) : Slot n :=
@@ -61,7 +69,8 @@ def rotate {n : ℕ} (a : Axis) (s : Slot n) : Slot n :=
 
 /-- A slice quarter turn fixes every slot outside the selected layer. -/
 def quarter {n : ℕ} (a : Axis) (layer : Fin n) (s : Slot n) : Slot n :=
-  if s.1 a = layer then rotate a s else s
+  let (position, _) := s
+  if position a = layer then rotate a s else s
 
 /-- The source of a sticker after a move is given by the inverse turn. -/
 def before {n : ℕ} (move : Move n) (s : Sticker n) : Sticker n :=
