@@ -59,11 +59,36 @@ theorem combined_of_checks {i : FrontIndex} {j : TailIndex}
       pairImage (frontEntry i) (pairImage (tailEntry j) (edge k)) := by
   rw [combined, image_of_check ha, image_of_check hb]
 
+private theorem image_value (code : Nat) (i : Fin 16) :
+    (image code i).val = packedImage (code / 32) i.val := by
+  change (((code / 32) >>> (4 * i.val)) % 16) % 16 = _
+  simp only [packedImage, Nat.mod_mod]
+
+private theorem forward_value (s i : Fin 16) :
+    (forward s i).val = packedImage forwardCodes[s.val] i.val := by
+  change ((forwardCodes[s.val] >>> (4 * i.val)) % 16) % 16 = _
+  simp only [packedImage, Nat.mod_mod]
+
+private theorem backward_value (s i : Fin 16) :
+    (backward s i).val = packedImage inverseCodes[s.val] i.val := by
+  change ((inverseCodes[s.val] >>> (4 * i.val)) % 16) % 16 = _
+  simp only [packedImage, Nat.mod_mod]
+
+/-- The packed comparison certifies agreement at each of the seven active pivots. -/
+theorem route_of_check {i : FrontIndex} {j : TailIndex} {r : Route}
+    (h : checkRoute i j r = true) : fits r.front r.tail = true ∧ ∀ k : Fin 7,
+      combined (frontRecord r.front) (tailRecord r.tail) (active k) =
+        forward r.symmetry (combined (frontRecord i) (tailRecord j) (backward r.symmetry (active k))) := by
+  simp only [checkRoute, Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at h
+  refine ⟨h.1, fun k => Fin.ext ?_⟩
+  simpa only [combined, image_value, forward_value, backward_value] using
+    h.2 k (List.mem_finRange k)
+
 set_option maxRecDepth 16384 in
 set_option maxHeartbeats 0 in
 private theorem expensiveTails_eq (n : Fin 13) :
     expensiveTails n.val = (List.finRange 960).filter
-      (fun j => decide (24 < n.val + lengthOf (tailRecord j))) := by
+      (fun j => decide (23 < n.val + lengthOf (tailRecord j))) := by
   fin_cases n <;> decide +kernel
 
 private theorem code_checked {i : FrontIndex} {j : TailIndex} {row : Nat}
@@ -81,7 +106,7 @@ theorem choice_of_row {i : FrontIndex} {j : TailIndex} {row : Nat}
     (h : checkRow i row = true) (hlen : lengthOf (frontRecord i) ≤ 12) :
     fits i j = true ∨ (∃ route, checkRoute i j route = true) ∨
       ∃ reply, checkDirect i j reply = true := by
-  by_cases hshort : lengthOf (frontRecord i) + lengthOf (tailRecord j) ≤ 24
+  by_cases hshort : lengthOf (frontRecord i) + lengthOf (tailRecord j) ≤ 23
   · exact Or.inl (by simp only [fits, decide_eq_true hshort, Bool.true_or])
   have hj : j ∈ expensiveTails (lengthOf (frontRecord i)) := by
     rw [expensiveTails_eq ⟨lengthOf (frontRecord i), by omega⟩]
