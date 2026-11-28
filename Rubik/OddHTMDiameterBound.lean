@@ -7,6 +7,7 @@ import Rubik.OddHTMCornerDiameter
 import Rubik.OddHTMPackedWordCertificate
 import Rubik.OddHTMDiameterTailData
 import Rubik.OddHTMDiameterPairData
+import Rubik.OddHTMDiameterTripleData
 import Mathlib.Tactic
 
 /-! A stabilizer chain gives a short certificate for a uniform 3×3×3 face-turn
@@ -701,8 +702,8 @@ theorem outerDiameter_le_98 : OuterDiameterLE 98 := by
       _ = 1 := by
         rw [eval_undo _ _ inverseTurn_action, eval_append, hmEval, htEval, hmt, inv_mul_cancel]
 
-/-! A word that agrees with a position on two pivots at once can remove
-both levels of the stabilizer chain. -/
+/-! A word that agrees with a position on several pivots can remove
+those levels of the stabilizer chain together. -/
 
 private theorem products_suffix_fixes {ls : StabilizerChain} (hc : StabilizerChain.separated ls = true)
     (k : ℕ) {p : PositionPerm} (hp : p ∈ StabilizerChain.products (ls.drop k)) :
@@ -733,28 +734,51 @@ private theorem suffix_fixes {k : ℕ} {p : PositionPerm}
     simpa only [chain, List.map_take] using List.mem_map_of_mem (f := fun l : WordLevel =>
       (⟨stickerAt l.1, l.2.map wordAction⟩ : StabilizerLevel)) hl)
 
-private def pairKey (i j : Fin 54) : ℕ := i.val + 54 * j.val
+private def blockKey (pivots : List (Fin 54)) (image : Fin 54 → Fin 54) : ℕ :=
+  pivots.foldr (fun i key => (image i).val + 54 * key) 0
 
-private theorem pairKey_eq {a b c d : Fin 54} (h : pairKey a b = pairKey c d) :
-    a = c ∧ b = d := by
-  unfold pairKey at h
-  have ha := a.isLt
-  have hb := b.isLt
-  have hc := c.isLt
-  have hd := d.isLt
-  exact ⟨Fin.ext (by omega), Fin.ext (by omega)⟩
+private theorem blockKey_agree {pivots : List (Fin 54)} {a b : Fin 54 → Fin 54}
+    (h : blockKey pivots a = blockKey pivots b) {i : Fin 54} (hi : i ∈ pivots) :
+    a i = b i := by
+  induction pivots with
+  | nil => cases hi
+  | cons j js ih =>
+    change (a j).val + 54 * blockKey js a = (b j).val + 54 * blockKey js b at h
+    have ha := (a j).isLt
+    have hb := (b j).isLt
+    rcases List.mem_cons.mp hi with rfl | hj
+    · exact Fin.ext (by omega)
+    · exact ih (by omega) hj
 
-private def pairKeys (l r : WordLevel) : List ℕ :=
-  l.2.flatMap fun u => r.2.map fun v =>
-    pairKey (wordImage u (wordImage v l.1)) (wordImage u (wordImage v r.1))
+private def blockWords : List WordLevel → List (List (Fin 18))
+  | [] => [[]]
+  | l :: ls => l.2.flatMap fun u => (blockWords ls).map fun v => v ++ u
 
-private def checkPairEntry (bound : ℕ) (fixed : List (Fin 54)) (left right : Fin 54)
+private theorem word_of_block_products (levels : List WordLevel) {p : PositionPerm}
+    (hp : p ∈ StabilizerChain.products (chain levels)) :
+    ∃ w ∈ blockWords levels, wordAction w = p := by
+  induction levels generalizing p with
+  | nil =>
+    change p = 1 at hp
+    subst p
+    exact ⟨[], by simp [blockWords], rfl⟩
+  | cons l ls ih =>
+    obtain ⟨r, hr, q, hq, rfl⟩ := hp
+    obtain ⟨u, hu, rfl⟩ := List.mem_map.mp hr
+    obtain ⟨v, hv, rfl⟩ := ih hq
+    refine ⟨v ++ u, List.mem_flatMap.mpr ⟨u, hu, List.mem_map.mpr ⟨v, hv, rfl⟩⟩, ?_⟩
+    simp only [wordAction, List.map_append, eval_append]
+
+private def blockKeys (levels : List WordLevel) : List ℕ :=
+  (blockWords levels).map fun w => blockKey (levels.map Prod.fst) (wordImage w)
+
+private def checkBlockEntry (bound : ℕ) (fixed pivots : List (Fin 54))
     (entry : DiameterTail.Entry) : Bool :=
   decide (entry.turnCount ≤ bound) &&
     fixed.all (fun i => tailImage entry i == i) &&
-    (pairKey (tailImage entry left) (tailImage entry right) == entry.key)
+    (blockKey pivots (tailImage entry) == entry.key)
 
-private theorem checkPairEntry_of_mem {n : ℕ} {data : Vector (List DiameterTail.Entry) n}
+private theorem checked_entry_of_mem {n : ℕ} {data : Vector (List DiameterTail.Entry) n}
     {check : DiameterTail.Entry → Bool}
     (hc : ∀ i : Fin n, data[i.val].all check = true) {entry : DiameterTail.Entry}
     (he : entry ∈ data.toList.flatten) : check entry = true := by
@@ -765,63 +789,47 @@ private theorem checkPairEntry_of_mem {n : ℕ} {data : Vector (List DiameterTai
   simp only [show i.val = j from rfl] at hbatch
   exact List.all_eq_true.mp hbatch entry hm
 
-private theorem solve_pair {start bound : ℕ} {l r : WordLevel} {rest : List WordLevel}
+private theorem solve_block {start width bound : ℕ}
     {entries : List DiameterTail.Entry} {p : PositionPerm}
-    (hdrop : wordLevels.drop start = l :: r :: rest)
-    (hkeys : entries.map DiameterTail.Entry.key = pairKeys l r)
-    (hcheck : ∀ e ∈ entries,
-      checkPairEntry bound ((wordLevels.take start).map Prod.fst) l.1 r.1 e = true)
+    (hkeys : entries.map DiameterTail.Entry.key = blockKeys ((wordLevels.drop start).take width))
+    (hcheck : ∀ e ∈ entries, checkBlockEntry bound ((wordLevels.take start).map Prod.fst)
+      (((wordLevels.drop start).take width).map Prod.fst) e = true)
     (hp : p ∈ StabilizerChain.products (chain (wordLevels.drop start))) :
     ∃ w : List Turn, w.length ≤ bound ∧
-      eval action w * p ∈ StabilizerChain.products (chain (wordLevels.drop (start + 2))) := by
-  have htake : wordLevels.take (start + 2) = wordLevels.take start ++ [l, r] := by
-    rw [List.take_add, hdrop]
-    rfl
-  have hrest : wordLevels.drop (start + 2) = rest := by
-    rw [← List.drop_drop, hdrop]
-    rfl
+      eval action w * p ∈ StabilizerChain.products (chain (wordLevels.drop (start + width))) := by
+  let block := (wordLevels.drop start).take width
+  have htake : wordLevels.take (start + width) = wordLevels.take start ++ block := List.take_add
+  have hsplit := chain_split (wordLevels.drop start) width
+  rw [List.drop_drop] at hsplit
   have hp' := hp
-  rw [hdrop] at hp'
-  obtain ⟨a, ha, bq, hbq, habq⟩ := hp'
-  obtain ⟨b, hb, q, hq, rfl⟩ := hbq
-  obtain ⟨u, hu, rfl⟩ := List.mem_map.mp ha
-  obtain ⟨v, hv, rfl⟩ := List.mem_map.mp hb
-  have hq' : q ∈ StabilizerChain.products (chain (wordLevels.drop (start + 2))) := by
-    rw [hrest]
-    exact hq
-  have hqFix (row : WordLevel) (hr : row ∈ [l, r]) :
-      q (stickerAt row.1) = stickerAt row.1 := by
-    apply suffix_fixes hq'
-    rw [htake]
-    exact List.mem_append_right _ hr
-  let key := pairKey (wordImage u (wordImage v l.1)) (wordImage u (wordImage v r.1))
+  rw [← hsplit] at hp'
+  obtain ⟨r, hr, q, hq, heq⟩ := products_split hp'
+  obtain ⟨u, hu, rfl⟩ := word_of_block_products _ hr
+  let key := blockKey (block.map Prod.fst) (wordImage u)
   have hk : key ∈ entries.map DiameterTail.Entry.key := by
     rw [hkeys]
-    exact List.mem_flatMap.mpr ⟨u, hu, List.mem_map.mpr ⟨v, hv, rfl⟩⟩
+    exact List.mem_map.mpr ⟨u, hu, rfl⟩
   obtain ⟨e, he, heKey⟩ := List.mem_map.mp hk
   have h := hcheck e he
-  simp only [checkPairEntry, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, beq_iff_eq] at h
+  simp only [checkBlockEntry, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, beq_iff_eq] at h
   obtain ⟨⟨hlen, hf⟩, hsignature⟩ := h
-  have himages := pairKey_eq (hsignature.trans heKey)
   let word := (tailWord e).map turnAt
   refine ⟨undo inverseTurn word, ?_, ?_⟩
   · simpa only [undo_length, word, List.length_map, tailWord, decodeWord_length] using hlen
-  have hAgree (row : WordLevel) (hr : row ∈ wordLevels.take (start + 2)) :
+  have hAgree (row : WordLevel) (hr : row ∈ wordLevels.take (start + width)) :
       wordAction (tailWord e) (stickerAt row.1) = p (stickerAt row.1) := by
     rw [htake, List.mem_append] at hr
     rcases hr with hr | hr
-    · rw [suffix_fixes hp hr, ← tailImage_matches,
-        hf _ (List.mem_map_of_mem hr)]
-    · have himage : tailImage e row.1 = wordImage u (wordImage v row.1) := by
-        rcases List.mem_cons.mp hr with rfl | hr
-        · exact himages.1
-        · have hr' : row = r := List.mem_singleton.mp hr
-          subst row
-          exact himages.2
-      rw [← habq, Equiv.Perm.mul_apply, Equiv.Perm.mul_apply, hqFix row hr]
-      rw [← wordImage_matches v row.1, ← wordImage_matches u (wordImage v row.1),
+    · rw [suffix_fixes hp hr, ← tailImage_matches, hf _ (List.mem_map_of_mem hr)]
+    · have himage : tailImage e row.1 = wordImage u row.1 :=
+        blockKey_agree (hsignature.trans heKey) (List.mem_map_of_mem hr)
+      have hmem : row ∈ wordLevels.take (start + width) := by
+        rw [htake]
+        exact List.mem_append_right _ hr
+      have hqFix := suffix_fixes hq hmem
+      rw [← heq, Equiv.Perm.mul_apply, hqFix, ← wordImage_matches u row.1,
         ← tailImage_matches, himage]
-  apply wordLevels_drop_fixed (start + 2)
+  apply wordLevels_drop_fixed (start + width)
   · obtain ⟨source, _, hsource⟩ := word_of_products _ hp
     rw [← hsource, ← eval_append]
     exact wordAction_mem_products _
@@ -834,7 +842,7 @@ private def pair8Fixed : List (Fin 54) := [20, 23, 28, 31, 41, 44, 49, 52]
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 0 in
 private theorem pair8_checked (i : Fin 17) :
-    DiameterPair.levels8[i.val].all (checkPairEntry 10 pair8Fixed 3 5) = true := by
+    DiameterPair.levels8[i.val].all (checkBlockEntry 10 pair8Fixed [3, 5]) = true := by
   fin_cases i <;> decide +kernel
 
 private theorem solve_pair8 {p : PositionPerm}
@@ -842,19 +850,18 @@ private theorem solve_pair8 {p : PositionPerm}
     ∃ w : List Turn, w.length ≤ 10 ∧
       eval action w * p ∈ StabilizerChain.products (chain (wordLevels.drop 10)) := by
   have hf : (wordLevels.take 8).map Prod.fst = pair8Fixed := by decide +kernel
-  apply solve_pair (l := wordLevels[8]) (r := wordLevels[9])
-    (rest := wordLevels.drop 10) (entries := DiameterPair.levels8.toList.flatten)
-    (by rfl) (by decide +kernel) ?_ hp
+  apply solve_block (start := 8) (width := 2) (entries := DiameterPair.levels8.toList.flatten)
+    (by decide +kernel) ?_ hp
   intro e he
   rw [hf]
-  exact checkPairEntry_of_mem pair8_checked he
+  exact checked_entry_of_mem pair8_checked he
 
 private def pair10Fixed : List (Fin 54) := [20, 23, 28, 31, 41, 44, 49, 52, 3, 5]
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 0 in
 private theorem pair10_checked (i : Fin 12) :
-    DiameterPair.levels10[i.val].all (checkPairEntry 11 pair10Fixed 8 10) = true := by
+    DiameterPair.levels10[i.val].all (checkBlockEntry 11 pair10Fixed [8, 10]) = true := by
   fin_cases i <;> decide +kernel
 
 private theorem solve_pair10 {p : PositionPerm}
@@ -862,19 +869,18 @@ private theorem solve_pair10 {p : PositionPerm}
     ∃ w : List Turn, w.length ≤ 11 ∧
       eval action w * p ∈ StabilizerChain.products (chain (wordLevels.drop 12)) := by
   have hf : (wordLevels.take 10).map Prod.fst = pair10Fixed := by decide +kernel
-  apply solve_pair (l := wordLevels[10]) (r := wordLevels[11])
-    (rest := wordLevels.drop 12) (entries := DiameterPair.levels10.toList.flatten)
-    (by rfl) (by decide +kernel) ?_ hp
+  apply solve_block (start := 10) (width := 2) (entries := DiameterPair.levels10.toList.flatten)
+    (by decide +kernel) ?_ hp
   intro e he
   rw [hf]
-  exact checkPairEntry_of_mem pair10_checked he
+  exact checked_entry_of_mem pair10_checked he
 
 private def pair12Fixed : List (Fin 54) := [20, 23, 28, 31, 41, 44, 49, 52, 3, 5, 8, 10]
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 0 in
 private theorem pair12_checked (i : Fin 7) :
-    DiameterPair.levels12[i.val].all (checkPairEntry 10 pair12Fixed 18 26) = true := by
+    DiameterPair.levels12[i.val].all (checkBlockEntry 10 pair12Fixed [18, 26]) = true := by
   fin_cases i <;> decide +kernel
 
 private theorem solve_pair12 {p : PositionPerm}
@@ -882,12 +888,11 @@ private theorem solve_pair12 {p : PositionPerm}
     ∃ w : List Turn, w.length ≤ 10 ∧
       eval action w * p ∈ StabilizerChain.products (chain (wordLevels.drop 14)) := by
   have hf : (wordLevels.take 12).map Prod.fst = pair12Fixed := by decide +kernel
-  apply solve_pair (l := wordLevels[12]) (r := wordLevels[13])
-    (rest := wordLevels.drop 14) (entries := DiameterPair.levels12.toList.flatten)
-    (by rfl) (by decide +kernel) ?_ hp
+  apply solve_block (start := 12) (width := 2) (entries := DiameterPair.levels12.toList.flatten)
+    (by decide +kernel) ?_ hp
   intro e he
   rw [hf]
-  exact checkPairEntry_of_mem pair12_checked he
+  exact checked_entry_of_mem pair12_checked he
 
 private theorem solve_last_five {p : PositionPerm}
     (hp : p ∈ StabilizerChain.products (chain (wordLevels.drop 14))) : SolvedBy 25 p := by
@@ -920,6 +925,42 @@ theorem outerDiameter_le_69 : OuterDiameterLE 69 := by
     omega
   · simpa only [eval_append, mul_assoc] using hsolve
 
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 0 in
+private theorem triple12_checked (i : Fin 84) :
+    DiameterTriple.levels12[i.val].all (checkBlockEntry 12 pair12Fixed [18, 26, 39]) = true := by
+  fin_cases i <;> decide +kernel
+
+set_option maxRecDepth 16384 in
+set_option maxHeartbeats 0 in
+private theorem solve_triple12 {p : PositionPerm}
+    (hp : p ∈ StabilizerChain.products (chain (wordLevels.drop 12))) :
+    ∃ w : List Turn, w.length ≤ 12 ∧
+      eval action w * p ∈ StabilizerChain.products (chain (wordLevels.drop tailStart)) := by
+  have hf : (wordLevels.take 12).map Prod.fst = pair12Fixed := by decide +kernel
+  apply solve_block (start := 12) (width := 3) (entries := DiameterTriple.levels12.toList.flatten)
+    (by decide +kernel) ?_ hp
+  intro e he
+  rw [hf]
+  exact checked_entry_of_mem triple12_checked he
+
+/-- Thirteen turns solve the corners. Two pairs and a triple of edge
+levels take at most 33 turns, and the final four levels take at most 16. -/
+theorem outerDiameter_le_62 : OuterDiameterLE 62 := by
+  apply outerDiameter_of_word_bound
+  intro w
+  obtain ⟨setup, hs, h8⟩ := corner_solved_in_edge_chain w
+  obtain ⟨first, hf, h10⟩ := solve_pair8 h8
+  obtain ⟨second, hg, h12⟩ := solve_pair10 h10
+  obtain ⟨third, hh, h15⟩ := solve_triple12 h12
+  obtain ⟨tail, hl, htail⟩ := tail_of_products h15
+  refine ⟨setup ++ first ++ second ++ third ++ undo inverseTurn tail, ?_, ?_⟩
+  · simp only [List.length_append, undo_length]
+    omega
+  · simp only [eval_append, eval_undo _ _ inverseTurn_action, mul_assoc]
+    simp only [eval_append] at htail
+    rw [← htail, inv_mul_cancel]
+
 /-- Every outer-turn scramble of a 3×3×3 cube can be solved within 163 face turns. -/
 theorem outerDiameter_le_163 : OuterDiameterLE 163 := by
   apply outerDiameter_of_word_bound
@@ -942,6 +983,13 @@ theorem outerDiameter_le_330 : OuterDiameterLE 330 := by
 end Rubik.Cube.Odd.HTM
 
 namespace Rubik.Cube.Odd
+
+/-- The reduced stickers of an odd cube can be solved in at most 64 moves,
+including face-center alignment. -/
+theorem solve_reduced_le_64 {m : ℕ} (scramble : List (Move m)) :
+    ∃ word : List (Move m), word.length ≤ 64 ∧
+      ∀ s : Sticker m, ReducedSticker s → execute word (execute scramble solved) s = solved s :=
+  solve_reduced HTM.outerDiameter_le_62 scramble
 
 /-- The reduced stickers of an odd cube can be solved in at most 71 moves,
 including face-center alignment. -/
