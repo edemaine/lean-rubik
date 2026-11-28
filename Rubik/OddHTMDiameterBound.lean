@@ -9,15 +9,9 @@ import Rubik.OddHTMDiameterTailData
 import Rubik.OddHTMDiameterPairData
 import Rubik.OddHTMDiameterTripleData
 import Rubik.OddHTMDiameterFinishData
-import Rubik.OddHTMDiameterJointPart0
-import Rubik.OddHTMDiameterJointPart1
-import Rubik.OddHTMDiameterJointPart2
-import Rubik.OddHTMDiameterJointPart3
-import Rubik.OddHTMDiameterJointPart4
-import Rubik.OddHTMDiameterJointPart5
-import Rubik.OddHTMDiameterJointPart6
-import Rubik.OddHTMDiameterJointPart7
-import Rubik.OddHTMDiameterJointPart8
+import Rubik.OddHTMDiameterOrbitCache
+import Rubik.OddHTMDiameterOrbitCoverage
+import Rubik.OddHTMDiameterOrbitGeometry
 import Mathlib.Tactic
 
 /-! A stabilizer chain gives a short certificate for a uniform 3×3×3 face-turn
@@ -1143,106 +1137,192 @@ theorem outerDiameter_le_60 : OuterDiameterLE 60 := by
     omega
   · simpa only [eval_append, mul_assoc] using hsolve
 
-/-! Only pairs of words whose lengths add to more than eighteen need joint
-representatives. The batch lemmas check the action on the twelve pivots. -/
-
-private theorem checked_joint_reply {a b : DiameterTail.Entry}
-    (ha : a ∈ DiameterPair.levels8.toList.flatten) (hb : b ∈ DiameterPair.levels10.toList.flatten)
-    (hblen : b.turnCount ≤ 11) (hbudget : 18 < a.turnCount + b.turnCount) :
-    ∃ reply, DiameterJoint.checkReply a b reply = true := by
-  have batch_reply (i : Fin 17) (hm : a ∈ DiameterPair.levels8[i.val]) :
-      ∃ reply, DiameterJoint.checkReply a b reply = true := by
-    fin_cases i
-    · exact DiameterJoint.exists_reply0 hm hb hblen hbudget
-    · exact DiameterJoint.exists_reply1 hm hb hblen hbudget
-    · exact DiameterJoint.exists_reply2 hm hb hblen hbudget
-    · exact DiameterJoint.exists_reply3 hm hb hblen hbudget
-    · exact DiameterJoint.exists_reply4 hm hb hblen hbudget
-    · exact DiameterJoint.exists_reply5 hm hb hblen hbudget
-    · exact DiameterJoint.exists_reply6 hm hb hblen hbudget
-    · exact DiameterJoint.exists_reply7 hm hb hblen hbudget
-    · exact DiameterJoint.exists_reply8 hm hb hblen hbudget
-    · exact DiameterJoint.exists_reply9 hm hb hblen hbudget
-    · exact DiameterJoint.exists_reply10 hm hb hblen hbudget
-    · exact DiameterJoint.exists_reply11 hm hb hblen hbudget
-    · exact DiameterJoint.exists_reply12 hm hb hblen hbudget
-    · exact DiameterJoint.exists_reply13 hm hb hblen hbudget
-    · exact DiameterJoint.exists_reply14 hm hb hblen hbudget
-    · exact DiameterJoint.exists_reply15 hm hb hblen hbudget
-    · exact DiameterJoint.exists_reply16 hm hb hblen hbudget
-  obtain ⟨batch, hbatch, hm⟩ := List.mem_flatten.mp ha
-  obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hbatch
-  let i : Fin 17 := ⟨j, by simpa only [Vector.length_toList] using hj⟩
-  exact batch_reply i hm
+/-! Use short pair words in a suitable cube symmetry to solve the four
+edge pivots. The certificate supplies a direct word for the exceptions. -/
 
 private theorem jointImage_matches (reply : DiameterJoint.Reply) (i : Fin 54) :
     stickerAt (reply.image i) = wordAction reply.word (stickerAt i) := by
   rw [DiameterJoint.Reply.image, applyPackedWord_eq]
   exact word_matches _ i
 
-private theorem solve_first_four_edges {p : PositionPerm}
-    (hp : p ∈ StabilizerChain.products (chain (wordLevels.drop 8))) :
-    ∃ w : List Turn, w.length ≤ 18 ∧
-      eval action w * p ∈ StabilizerChain.products (chain (wordLevels.drop 12)) := by
-  obtain ⟨a, ha, _, h10⟩ := choose_pair8_entry hp
-  obtain ⟨b, hb, hbLen, h12⟩ := choose_pair10_entry h10
-  by_cases hbudget : a.turnCount + b.turnCount ≤ 18
-  · let word := ((tailWord b ++ tailWord a).map turnAt)
-    refine ⟨undo inverseTurn word, ?_, ?_⟩
-    · simpa only [undo_length, word, List.length_map, List.length_append, tailWord,
-        decodeWord_length, Nat.add_comm] using hbudget
-    · simp only [word, eval_undo _ _ inverseTurn_action, List.map_append, eval_append, mul_inv_rev,
-        mul_assoc]
-      exact h12
-  obtain ⟨reply, hc⟩ := checked_joint_reply ha hb hbLen (Nat.lt_of_not_le hbudget)
-  simp only [DiameterJoint.checkReply, show DiameterJoint.pairImage = tailImage from rfl,
-    Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, beq_iff_eq] at hc
-  obtain ⟨⟨⟨hLen, hOld⟩, hFirst⟩, hSecond⟩ := hc
-  let first := wordAction (tailWord a)
-  let second := wordAction (tailWord b)
-  have hfirst : first * (first⁻¹ * p) = p := by group
-  have hboth : first * (second * (second⁻¹ * (first⁻¹ * p))) = p := by group
-  have hAgree (row : WordLevel) (hr : row ∈ wordLevels.take 12) :
-      wordAction reply.word (stickerAt row.1) = p (stickerAt row.1) := by
-    have hfull := hr
-    have hsplit : wordLevels.take 12 =
-        (wordLevels.take 8 ++ [wordLevels[8], wordLevels[9]]) ++ [wordLevels[10], wordLevels[11]] := by
-      rfl
-    rw [hsplit, List.mem_append, List.mem_append] at hr
-    rcases hr with (hr | hr) | hr
-    · have hf : (wordLevels.take 8).map Prod.fst = pair8Fixed := by decide +kernel
-      have hm : row.1 ∈ pair8Fixed := hf ▸ List.mem_map_of_mem hr
-      rw [suffix_fixes hp hr, ← jointImage_matches, hOld _ hm]
-    · have hmem : row ∈ wordLevels.take 10 := by
-        change row ∈ wordLevels.take 8 ++ [wordLevels[8], wordLevels[9]]
-        exact List.mem_append_right _ hr
-      have hm : row.1 ∈ ([3, 5] : List (Fin 54)) := List.mem_map_of_mem (f := Prod.fst) hr
-      rw [← hfirst, Equiv.Perm.mul_apply, suffix_fixes h10 hmem]
-      change wordAction reply.word (stickerAt row.1) =
-        wordAction (tailWord a) (stickerAt row.1)
-      rw [← jointImage_matches reply, ← tailImage_matches a, hFirst _ hm]
-    · have hm : row.1 ∈ ([8, 10] : List (Fin 54)) := List.mem_map_of_mem (f := Prod.fst) hr
-      rw [← hboth, Equiv.Perm.mul_apply, Equiv.Perm.mul_apply, suffix_fixes h12 hfull]
-      change wordAction reply.word (stickerAt row.1) =
-        wordAction (tailWord a) (wordAction (tailWord b) (stickerAt row.1))
-      rw [← tailImage_matches b, ← tailImage_matches a, ← jointImage_matches reply, hSecond _ hm]
-  refine ⟨undo inverseTurn (reply.word.map turnAt), ?_, ?_⟩
-  · simpa only [undo_length, List.length_map, DiameterJoint.Reply.word, decodeWord_length] using hLen
-  · rw [eval_undo _ _ inverseTurn_action]
-    exact matching_word_drops 12 hp reply.word hAgree
+private def orbitPairWord (i : DiameterOrbit.LeftIndex) (j : DiameterOrbit.RightIndex) :
+    List (Fin 18) :=
+  tailWord (DiameterOrbit.rightEntry j) ++ tailWord (DiameterOrbit.leftEntry i)
 
-/-- The corners take at most thirteen turns, the first four edge levels
-take at most eighteen, and the remaining edge levels take at most twenty-six. -/
-theorem outerDiameter_le_57 : OuterDiameterLE 57 := by
+private theorem orbitPairAction (i : DiameterOrbit.LeftIndex) (j : DiameterOrbit.RightIndex) :
+    wordAction (orbitPairWord i j) =
+      wordAction (tailWord (DiameterOrbit.leftEntry i)) *
+        wordAction (tailWord (DiameterOrbit.rightEntry j)) := by
+  simp only [orbitPairWord, wordAction, List.map_append, eval_append]
+
+private theorem orbitRightFixed (j : DiameterOrbit.RightIndex) :
+    ∀ k ∈ pair10Fixed, tailImage (DiameterOrbit.rightEntry j) k = k := by
+  have h := checked_entry_of_mem pair10_checked (DiameterOrbit.rightEntry_mem j)
+  simp only [checkBlockEntry, Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at h
+  exact h.1.2
+
+private theorem orbitPairCorners (i : DiameterOrbit.LeftIndex) (j : DiameterOrbit.RightIndex) :
+    ∀ k ∈ DiameterOrbit.cornerMarks,
+      wordAction (orbitPairWord i j) (stickerAt k) = stickerAt k := by
+  have h := checked_entry_of_mem pair8_checked (DiameterOrbit.leftEntry_mem i)
+  simp only [checkBlockEntry, Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at h
+  intro k hk
+  have hj : k ∈ pair10Fixed := List.mem_append_left ([3, 5] : List (Fin 54)) hk
+  rw [orbitPairAction, Equiv.Perm.mul_apply, ← tailImage_matches, orbitRightFixed j k hj,
+    ← tailImage_matches, h.1.2 k hk]
+
+private theorem orbitPairProjection (i : DiameterOrbit.LeftIndex) (j : DiameterOrbit.RightIndex)
+    (ha : DiameterOrbit.checkLeft i = true) (hb : DiameterOrbit.checkRight j = true)
+    (k : Fin 4) :
+    wordAction (orbitPairWord i j) (stickerAt (DiameterOrbit.pivot k)) =
+      stickerAt (DiameterOrbit.edge
+        (DiameterOrbit.projection (DiameterOrbit.leftRecord i) (DiameterOrbit.rightRecord j) k)) := by
+  have hfix : ∀ l ∈ ([3, 5] : List (Fin 54)), tailImage (DiameterOrbit.rightEntry j) l = l :=
+    fun l hl => orbitRightFixed j l (List.mem_append_right DiameterOrbit.cornerMarks hl)
+  rw [orbitPairAction, Equiv.Perm.mul_apply, ← tailImage_matches, ← tailImage_matches,
+    DiameterOrbit.projection_of_checks ha hb hfix]
+  rfl
+
+private theorem orbitPairLength (i : DiameterOrbit.LeftIndex) (j : DiameterOrbit.RightIndex)
+    (ha : DiameterOrbit.checkLeft i = true) (hb : DiameterOrbit.checkRight j = true)
+    (h : DiameterOrbit.lengthOf (DiameterOrbit.leftRecord i) +
+      DiameterOrbit.lengthOf (DiameterOrbit.rightRecord j) ≤ 17) :
+    (orbitPairWord i j).length ≤ 17 := by
+  rw [DiameterOrbit.length_of_checks ha hb, Nat.add_comm] at h
+  simpa only [orbitPairWord, List.length_append, tailWord, decodeWord_length] using h
+
+private theorem orbitPivots :
+    (wordLevels.take 12).map Prod.fst =
+      DiameterOrbit.cornerMarks ++ (List.finRange 4).map DiameterOrbit.pivot := by
+  decide +kernel
+
+private theorem solve_from_orbit_word {p : PositionPerm} {word : List (Fin 18)}
+    (hp : p ∈ StabilizerChain.products (chain wordLevels)) (hlen : word.length ≤ 17)
+    (hcorner : ∀ k ∈ DiameterOrbit.cornerMarks,
+      wordAction word (stickerAt k) = p (stickerAt k))
+    (hedge : ∀ k : Fin 4,
+      wordAction word (stickerAt (DiameterOrbit.pivot k)) = p (stickerAt (DiameterOrbit.pivot k))) :
+    SolvedBy 43 p := by
+  have hmatch : ∀ row ∈ wordLevels.take 12, wordAction word (stickerAt row.1) = p (stickerAt row.1) := by
+    intro row hr
+    have hk : row.1 ∈ (wordLevels.take 12).map Prod.fst := List.mem_map_of_mem hr
+    rw [orbitPivots, List.mem_append] at hk
+    rcases hk with hc | he
+    · exact hcorner _ hc
+    · obtain ⟨k, _, hk⟩ := List.mem_map.mp he
+      rw [← hk]
+      exact hedge k
+  obtain ⟨tail, ht, hsolved⟩ := solve_after_pairs (matching_word_drops 12 hp word hmatch)
+  refine ⟨undo inverseTurn (word.map turnAt) ++ tail, ?_, ?_⟩
+  · simp only [List.length_append, undo_length, List.length_map]
+    omega
+  · simpa only [eval_append, eval_undo _ _ inverseTurn_action, mul_assoc, wordAction] using hsolved
+
+private theorem solve_after_corners_43
+    (checkedLeft : ∀ i : DiameterOrbit.LeftIndex, ∃ row,
+      DiameterOrbit.checkLeft i = true ∧ DiameterOrbit.checkRow i row = true)
+    (checkedRight : ∀ j : DiameterOrbit.RightIndex, DiameterOrbit.checkRight j = true)
+    {p : PositionPerm} (hp : p ∈ StabilizerChain.products (chain (wordLevels.drop 8))) :
+    SolvedBy 43 p := by
+  obtain ⟨a, ha, _, h10⟩ := choose_pair8_entry hp
+  obtain ⟨b, hb, _, h12⟩ := choose_pair10_entry h10
+  obtain ⟨i, rfl⟩ := DiameterOrbit.exists_leftEntry ha
+  obtain ⟨j, rfl⟩ := DiameterOrbit.exists_rightEntry hb
+  obtain ⟨row, hleft, hrow⟩ := checkedLeft i
+  have hright := checkedRight j
+  have hproj (k : Fin 4) : p (stickerAt (DiameterOrbit.pivot k)) =
+      stickerAt (DiameterOrbit.edge
+        (DiameterOrbit.projection (DiameterOrbit.leftRecord i) (DiameterOrbit.rightRecord j) k)) := by
+    have hmem : DiameterOrbit.pivot k ∈ (wordLevels.take 12).map Prod.fst := by
+      rw [orbitPivots]
+      exact List.mem_append_right _ (List.mem_map_of_mem (List.mem_finRange k))
+    obtain ⟨pivotRow, hpivotRow, hEq⟩ := List.mem_map.mp hmem
+    have heval : wordAction (orbitPairWord i j) *
+        ((wordAction (tailWord (DiameterOrbit.rightEntry j)))⁻¹ *
+         ((wordAction (tailWord (DiameterOrbit.leftEntry i)))⁻¹ * p)) = p := by
+      rw [orbitPairAction]
+      group
+    rw [← heval, Equiv.Perm.mul_apply, ← hEq, suffix_fixes h12 hpivotRow, hEq]
+    exact orbitPairProjection i j hleft hright k
+  have hcorner (k : Fin 54) (hk : k ∈ DiameterOrbit.cornerMarks) :
+      p (stickerAt k) = stickerAt k := by
+    have hmarks : (wordLevels.take 8).map Prod.fst = DiameterOrbit.cornerMarks := by decide +kernel
+    rw [← hmarks] at hk
+    obtain ⟨l, hl, rfl⟩ := List.mem_map.mp hk
+    exact suffix_fixes hp hl
+  obtain ⟨sourceWord, _, hsource⟩ := word_of_block_products (wordLevels.drop 8) hp
+  have hfull : p ∈ StabilizerChain.products (chain wordLevels)  := hsource ▸ wordAction_mem_products (sourceWord.map turnAt)
+  rcases DiameterOrbit.choice_of_checkRow (j := j) hrow with hshort | ⟨reply, hc⟩ | ⟨route, hc⟩
+  · exact solve_from_orbit_word hfull (orbitPairLength i j hleft hright hshort)
+      (fun k hk => (orbitPairCorners i j k hk).trans (hcorner k hk).symm)
+      (fun k => (orbitPairProjection i j hleft hright k).trans (hproj k).symm)
+  · simp only [DiameterOrbit.checkReply, Bool.and_eq_true, decide_eq_true_eq,
+      List.all_eq_true, beq_iff_eq] at hc
+    obtain ⟨⟨hlen, hcorners⟩, hedges⟩ := hc
+    apply solve_from_orbit_word (word := reply.word) hfull
+    · simpa only [DiameterJoint.Reply.word, decodeWord_length] using hlen
+    · intro k hk
+      rw [hcorner k hk, ← jointImage_matches, hcorners k hk]
+    · intro k
+      rw [hproj k, ← jointImage_matches, hedges k (List.mem_finRange k)]
+  · simp only [DiameterOrbit.checkRoute, Bool.and_eq_true, decide_eq_true_eq,
+      List.all_eq_true, beq_iff_eq] at hc
+    obtain ⟨hlen, hagree⟩ := hc
+    let s := DiameterOrbit.symmetry route.symmetry
+    let q := s * p * s⁻¹
+    have hs : s ∈ symmetries := DiameterOrbit.symmetry_mem _
+    obtain ⟨_, hleft', _⟩ := checkedLeft route.left
+    have hright' := checkedRight route.right
+    obtain ⟨word, _, hw⟩ := word_conjugate hs (sourceWord.map turnAt)
+    change eval action word = s * wordAction sourceWord * s⁻¹ at hw
+    rw [hsource] at hw
+    have hq : q ∈ StabilizerChain.products (chain wordLevels) := by
+      change s * p * s⁻¹ ∈ _
+      rw [← hw]
+      exact wordAction_mem_products word
+    have hc' (k : Fin 54) (hk : k ∈ DiameterOrbit.cornerMarks) : q (stickerAt k) = stickerAt k := by
+      change (s * p * s⁻¹) (stickerAt k) = _
+      rw [← hsource]
+      exact DiameterOrbit.rotatedCornerFixed sourceWord route.symmetry
+        (fun i hi => by change wordAction sourceWord _ = _; rw [hsource]; exact hcorner i hi) hk
+    have he' (k : Fin 4) : q (stickerAt (DiameterOrbit.pivot k)) =
+        stickerAt (DiameterOrbit.edge
+          (DiameterOrbit.projection (DiameterOrbit.leftRecord route.left)
+            (DiameterOrbit.rightRecord route.right) k)) := by
+      rw [hagree k (List.mem_finRange k)]
+      have h := DiameterOrbit.rotatedImage sourceWord route.symmetry _ (fun l => by
+        change wordAction sourceWord _ = _
+        rw [hsource]
+        exact hproj l) k
+      change (s * wordAction sourceWord * s⁻¹) _ = _ at h
+      rw [hsource] at h
+      exact h
+    have hqSolved := solve_from_orbit_word hq (orbitPairLength _ _ hleft' hright' hlen)
+      (fun k hk => (orbitPairCorners _ _ k hk).trans (hc' k hk).symm)
+      (fun k => (orbitPairProjection _ _ hleft' hright' k).trans (he' k).symm)
+    have h := solvedBy_conjugate (symmetries_inv hs) hqSolved
+    change SolvedBy 43 (s⁻¹ * (s * p * s⁻¹) * (s⁻¹)⁻¹) at h
+    rwa [show s⁻¹ * (s * p * s⁻¹) * (s⁻¹)⁻¹ = p by group] at h
+
+/-- Every outer-turn scramble of a 3×3×3 cube has a solution in 56 face turns.
+The corners take up to thirteen turns, the four edge pivots up to seventeen,
+and the finish up to twenty-six. -/
+theorem outerDiameter_le_56 : OuterDiameterLE 56 := by
   apply outerDiameter_of_word_bound
   intro w
   obtain ⟨setup, hs, h8⟩ := corner_solved_in_edge_chain w
-  obtain ⟨middle, hm, h12⟩ := solve_first_four_edges h8
-  obtain ⟨last, hl, hsolve⟩ := solve_after_pairs h12
-  refine ⟨setup ++ middle ++ last, ?_, ?_⟩
+  obtain ⟨last, hl, hsolve⟩ :=
+    solve_after_corners_43 DiameterOrbit.leftChecked DiameterOrbit.rightChecked h8
+  refine ⟨setup ++ last, ?_, ?_⟩
   · simp only [List.length_append]
     omega
   · simpa only [eval_append, mul_assoc] using hsolve
+
+/-- The 57-turn bound follows from the 56-turn bound. -/
+theorem outerDiameter_le_57 : OuterDiameterLE 57 := by
+  intro w hw
+  obtain ⟨u, hlen, houter, hsolve⟩ := outerDiameter_le_56 w hw
+  exact ⟨u, hlen.trans (by decide), houter, hsolve⟩
 
 /-- The 58-turn bound follows from the 57-turn bound. -/
 theorem outerDiameter_le_58 : OuterDiameterLE 58 := by
@@ -1272,6 +1352,13 @@ theorem outerDiameter_le_330 : OuterDiameterLE 330 := by
 end Rubik.Cube.Odd.HTM
 
 namespace Rubik.Cube.Odd
+
+/-- The reduced stickers of an odd cube can be solved in at most 58 moves,
+including face-center alignment. -/
+theorem solve_reduced_le_58 {m : ℕ} (scramble : List (Move m)) :
+    ∃ word : List (Move m), word.length ≤ 58 ∧
+      ∀ s : Sticker m, ReducedSticker s → execute word (execute scramble solved) s = solved s :=
+  solve_reduced HTM.outerDiameter_le_56 scramble
 
 /-- The reduced stickers of an odd cube can be solved in at most 59 moves,
 including face-center alignment. -/
