@@ -104,31 +104,56 @@ structure Route where
 def decodeRoute (code : Nat) : Route :=
   ⟨Fin.ofNat 16 (code / (528 * 360)), Fin.ofNat 528 code, Fin.ofNat 360 (code / 528)⟩
 
+/-- Check that a symmetry sends the input projection to the selected projection. -/
+def checkProjection (a b : Nat) (r : Route) : Bool :=
+  (List.finRange 4).all fun i =>
+    projection (leftRecord r.left) (rightRecord r.right) i ==
+      target r.symmetry (projection a b (source r.symmetry i))
+
 def checkRoute (a b : Nat) (r : Route) : Bool :=
-  let a' := leftRecord r.left
-  let b' := rightRecord r.right
-  decide (lengthOf a' + lengthOf b' ≤ 17) &&
-    (List.finRange 4).all fun i =>
-      projection a' b' i == target r.symmetry (projection a b (source r.symmetry i))
+  decide (lengthOf (leftRecord r.left) + lengthOf (rightRecord r.right) ≤ 16) &&
+    checkProjection a b r
+
+abbrev DirectIndex := Fin 1149
+
+/-- The pair indices of an orbit representative are packed separately from its word. -/
+def directPair (i : DirectIndex) : Nat :=
+  recordAt directPairCodes 18 ⟨i.val, by have := i.isLt; omega⟩
+
+def directLeft (i : DirectIndex) : LeftIndex := Fin.ofNat 528 (directPair i)
+
+def directRight (i : DirectIndex) : RightIndex := Fin.ofNat 360 (directPair i / 528)
+
+def directReply (i : DirectIndex) : Reply :=
+  let code := recordAt directWordCodes 85 ⟨i.val, by have := i.isLt; omega⟩
+  ⟨code % 32, code / 32⟩
 
 def checkReply (a b : Nat) (reply : Reply) : Bool :=
-  decide (reply.turnCount ≤ 17) &&
+  decide (reply.turnCount ≤ 16) &&
     ([20, 23, 28, 31, 41, 44, 49, 52] : List (Fin 54)).all (fun i => reply.image i == i) &&
     (List.finRange 4).all (fun i => reply.image (pivot i) == edge (projection a b i))
 
-structure Row where
-  routes : Nat
-  replies : List (Nat × Reply)
+def checkDirect (i : DirectIndex) : Bool :=
+  checkReply (leftRecord (directLeft i)) (rightRecord (directRight i)) (directReply i)
 
-def checkCase (a : Nat) (j : RightIndex) (row : Row) : Bool :=
+def directRouteStart : Nat := 1 + 528 * 360 * 16
+
+def directIndex (code : Nat) : DirectIndex := Fin.ofNat 1149 ((code - directRouteStart) / 16)
+
+def decodeDirectRoute (code : Nat) : Route :=
+  let i := directIndex code
+  ⟨Fin.ofNat 16 (code - directRouteStart), directLeft i, directRight i⟩
+
+def checkCase (a : Nat) (j : RightIndex) (row : Nat) : Bool :=
   let b := rightRecord j
-  if lengthOf a + lengthOf b ≤ 17 then true
+  if lengthOf a + lengthOf b ≤ 16 then true
   else
-    let code := field row.routes 22 j.val
-    if code = 0 then ((row.replies.find? fun r => r.1 == j.val).map Prod.snd).any (checkReply a b)
-    else checkRoute a b (decodeRoute (code - 1))
+    let code := field row 22 j.val
+    if code = 0 then false
+    else if code < directRouteStart then checkRoute a b (decodeRoute (code - 1))
+    else checkProjection a b (decodeDirectRoute code)
 
-def checkRow (i : LeftIndex) (row : Row) : Bool :=
+def checkRow (i : LeftIndex) (row : Nat) : Bool :=
   let a := leftRecord i
   (List.finRange 360).all fun j => checkCase a j row
 

@@ -54,23 +54,21 @@ theorem length_of_checks {i : LeftIndex} {j : RightIndex}
       (leftEntry i).turnCount + (rightEntry j).turnCount :=
   congrArg₂ (· + ·) (left_of_check ha).1 (right_of_check hb).1
 
-theorem choice_of_checkRow {i : LeftIndex} {j : RightIndex} {row : Row}
+theorem choice_of_checkRow {i : LeftIndex} {j : RightIndex} {row : Nat}
     (h : checkRow i row = true) :
-    lengthOf (leftRecord i) + lengthOf (rightRecord j) ≤ 17 ∨
-      (∃ reply, checkReply (leftRecord i) (rightRecord j) reply = true) ∨
-      (∃ route, checkRoute (leftRecord i) (rightRecord j) route = true) := by
+    lengthOf (leftRecord i) + lengthOf (rightRecord j) ≤ 16 ∨
+      ∃ route, checkProjection (leftRecord i) (rightRecord j) route = true ∧
+        (lengthOf (leftRecord route.left) + lengthOf (rightRecord route.right) ≤ 16 ∨
+          ∃ d : DirectIndex, directLeft d = route.left ∧ directRight d = route.right) := by
   have hc := List.all_eq_true.mp h j (List.mem_finRange j)
   simp only [checkCase] at hc
   split at hc
   · exact Or.inl ‹_›
   · split at hc
-    · right
-      left
-      generalize heq : ((row.replies.find? fun r => r.1 == j.val).map Prod.snd) = found at hc
-      cases found with
-      | none => simp at hc
-      | some reply =>
-        exact ⟨reply, hc⟩
-    · exact Or.inr (Or.inr ⟨_, hc⟩)
+    · contradiction
+    · split at hc
+      · simp only [checkRoute, Bool.and_eq_true, decide_eq_true_eq] at hc
+        exact Or.inr ⟨_, hc.2, Or.inl hc.1⟩
+      · exact Or.inr ⟨_, hc, Or.inr ⟨directIndex (field row 22 j.val), rfl, rfl⟩⟩
 
 end Rubik.Cube.Odd.HTM.DiameterOrbit
