@@ -77,21 +77,36 @@ private theorem backward_value (s i : Fin 16) :
 private theorem active_mem (k : Fin 7) : (active k).val ∈ activeStickers := by
   fin_cases k <;> decide +kernel
 
-/-- The packed comparison certifies agreement at each of the seven active pivots. -/
-theorem route_of_check {i : FrontIndex} {j : TailIndex} {r : Route}
-    (h : checkRoute i j r = true) : fits r.front r.tail = true ∧ ∀ k : Fin 7,
+/-- An ordinary route agrees with the reoriented source on the active pivots. -/
+theorem match_of_check {i : FrontIndex} {j : TailIndex} {r : Route}
+    (h : checkMatch i j r false = true) : ∀ k : Fin 7,
       combined (frontRecord r.front) (tailRecord r.tail) (active k) =
         forward r.symmetry (combined (frontRecord i) (tailRecord j) (backward r.symmetry (active k))) := by
-  simp only [checkRoute, checkRouteRecords, Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at h
-  refine ⟨h.1, fun k => Fin.ext ?_⟩
+  simp only [checkMatch, checkMatchRecords, Bool.false_eq_true, ite_false, List.all_eq_true,
+    beq_iff_eq] at h
+  intro k
+  apply Fin.ext
   simpa only [combined, image_value, forward_value, backward_value] using
-    h.2 (active k).val (active_mem k)
+    h (active k).val (active_mem k)
+
+/-- For an inverted route, the product with the reoriented source fixes the active pivots. -/
+theorem inverted_match_of_check {i : FrontIndex} {j : TailIndex} {r : Route}
+    (h : checkMatch i j r true = true) : ∀ k : Fin 7,
+      forward r.symmetry
+        (combined (frontRecord i) (tailRecord j)
+          (backward r.symmetry (combined (frontRecord r.front) (tailRecord r.tail) (active k)))) =
+        active k := by
+  simp only [checkMatch, checkMatchRecords, ite_true, List.all_eq_true, beq_iff_eq] at h
+  intro k
+  apply Fin.ext
+  simpa only [combined, image_value, forward_value, backward_value] using
+    h (active k).val (active_mem k)
 
 set_option maxRecDepth 16384 in
 set_option maxHeartbeats 0 in
 private theorem expensiveTails_eq (n : Fin 13) :
     expensiveTails n.val = (List.finRange 960).filter
-      (fun j => decide (22 < n.val + lengthOf (tailRecord j))) := by
+      (fun j => decide (20 < n.val + lengthOf (tailRecord j))) := by
   fin_cases n <;> decide +kernel
 
 private theorem code_in_cases (a : Nat) (js : List TailIndex) (row : Nat) {j : TailIndex}
@@ -103,7 +118,7 @@ private theorem code_in_cases (a : Nat) (js : List TailIndex) (row : Nat) {j : T
     simp only [checkCases, Bool.and_eq_true] at h
     rcases List.mem_cons.mp hj with rfl | hj
     · exact ⟨_, h.1⟩
-    · exact ih (row >>> 26) h.2 hj
+    · exact ih (row >>> 27) h.2 hj
 
 private theorem code_checked {i : FrontIndex} {j : TailIndex} {row : Nat}
     (h : checkRow i row = true) (hj : j ∈ expensiveTails (lengthOf (frontRecord i))) :
@@ -111,11 +126,12 @@ private theorem code_checked {i : FrontIndex} {j : TailIndex} {row : Nat}
   code_in_cases (frontRecord i) _ row h hj
 
 theorem choice_of_row {i : FrontIndex} {j : TailIndex} {row : Nat}
-    (h : checkRow i row = true) (hlen : lengthOf (frontRecord i) ≤ 12) :
-    fits i j = true ∨ (∃ route, checkRoute i j route = true) ∨
-      ∃ reply, checkDirect i j reply = true := by
-  by_cases hshort : lengthOf (frontRecord i) + lengthOf (tailRecord j) ≤ 22
-  · exact Or.inl (by simp only [fits, decide_eq_true hshort, Bool.true_or])
+    (h : checkRow i row = true) (hlen : lengthOf (frontRecord i) ≤ 12)
+    (stored : ∀ d : DirectIndex, checkStored d = true) :
+    fits i j = true ∨ ∃ (r : Route) (reversed : Bool), checkMatch i j r reversed = true ∧
+      (fits r.front r.tail = true ∨ ∃ reply, checkDirect r.front r.tail reply = true) := by
+  by_cases hshort : lengthOf (frontRecord i) + lengthOf (tailRecord j) ≤ 20
+  · exact Or.inl (by simp only [fits, fitsRecords, decide_eq_true hshort, Bool.true_or])
   have hj : j ∈ expensiveTails (lengthOf (frontRecord i)) := by
     rw [expensiveTails_eq ⟨lengthOf (frontRecord i), by omega⟩]
     exact List.mem_filter.mpr ⟨List.mem_finRange _, decide_eq_true (Nat.lt_of_not_le hshort)⟩
@@ -124,8 +140,10 @@ theorem choice_of_row {i : FrontIndex} {j : TailIndex} {row : Nat}
   split at hc
   · exact Or.inl hc
   · split at hc
-    · exact Or.inr (Or.inl ⟨_, hc⟩)
-    · exact Or.inr (Or.inr ⟨_, hc⟩)
+    · simp only [checkRouteRecords, Bool.and_eq_true] at hc
+      exact Or.inr ⟨_, _, hc.2, Or.inl hc.1⟩
+    · exact Or.inr ⟨directRoute code, directReversed code, hc,
+        Or.inr ⟨_, stored (directIndex code)⟩⟩
 
 theorem difficultIndex_entry : tailEntry difficultIndex = DiameterFinish.difficultTail := by
   rfl

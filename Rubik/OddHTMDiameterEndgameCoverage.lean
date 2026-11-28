@@ -42,9 +42,53 @@ public import Rubik.OddHTMDiameterEndgamePart38
 public import Rubik.OddHTMDiameterEndgamePart39
 public import Rubik.OddHTMDiameterEndgamePart40
 public import Rubik.OddHTMDiameterEndgamePart41
-import Mathlib.Tactic
+public import Rubik.OddHTMDiameterEndgamePart42
+public import Rubik.OddHTMDiameterEndgamePart43
+public import Rubik.OddHTMDiameterEndgamePart44
+public import Rubik.OddHTMDiameterEndgamePart45
+public import Rubik.OddHTMDiameterEndgamePart46
+public import Rubik.OddHTMDiameterEndgamePart47
+public import Rubik.OddHTMDiameterEndgamePart48
+public import Rubik.OddHTMDiameterEndgamePart49
+public import Rubik.OddHTMDiameterEndgamePart50
+public import Rubik.OddHTMDiameterEndgamePart51
+public import Rubik.OddHTMDiameterEndgamePart52
+public import Rubik.OddHTMDiameterEndgamePart53
+public import Rubik.OddHTMDiameterEndgamePart54
+public import Rubik.OddHTMDiameterEndgamePart55
+public import Rubik.OddHTMDiameterEndgamePart56
+public import Rubik.OddHTMDiameterEndgamePart57
+public import Rubik.OddHTMDiameterEndgamePart58
+public import Rubik.OddHTMDiameterEndgamePart59
+public import Rubik.OddHTMDiameterEndgamePart60
+public import Rubik.OddHTMDiameterEndgamePart61
+public import Rubik.OddHTMDiameterEndgamePart62
+public import Rubik.OddHTMDiameterEndgamePart63
+public import Rubik.OddHTMDiameterEndgamePart64
+public import Rubik.OddHTMDiameterEndgamePart65
+public import Rubik.OddHTMDiameterEndgamePart66
+public import Rubik.OddHTMDiameterEndgamePart67
+public import Rubik.OddHTMDiameterEndgamePart68
+public import Rubik.OddHTMDiameterEndgamePart69
+public import Rubik.OddHTMDiameterEndgamePart70
+public import Rubik.OddHTMDiameterEndgamePart71
+public import Rubik.OddHTMDiameterEndgamePart72
+public import Rubik.OddHTMDiameterEndgamePart73
+public import Rubik.OddHTMDiameterEndgamePart74
+public import Rubik.OddHTMDiameterEndgamePart75
+public import Rubik.OddHTMDiameterEndgamePart76
+public import Rubik.OddHTMDiameterEndgamePart77
+public import Rubik.OddHTMDiameterEndgamePart78
+public import Rubik.OddHTMDiameterEndgamePart79
+public import Rubik.OddHTMDiameterEndgamePart80
+public import Rubik.OddHTMDiameterEndgamePart81
+public import Rubik.OddHTMDiameterEndgamePart82
+public import Rubik.OddHTMDiameterEndgamePart83
+public import Rubik.OddHTMDiameterEndgameWitnesses
+import Mathlib.Data.Fintype.Fin
+import Mathlib.Tactic.FinCases
 
-/-! Collect the checked front entries and symmetry routes. -/
+/-! Combine the verified endgame rows with the front metadata. -/
 
 public section
 
@@ -52,8 +96,7 @@ namespace Rubik.Cube.Odd.HTM.DiameterEndgame
 
 private theorem block_checked (batch : Fin 84) (offset : Fin 32)
     (h : 32 * batch.val + offset.val < 2688) :
-    ∃ row, checkFront ⟨32 * batch.val + offset.val, h⟩ = true ∧
-      checkRow ⟨32 * batch.val + offset.val, h⟩ row = true := by
+    ∃ row, checkRow ⟨32 * batch.val + offset.val, h⟩ row = true := by
   fin_cases batch
   · exact endgameBlock0 offset
   · exact endgameBlock1 offset
@@ -146,6 +189,7 @@ theorem frontChecked (i : FrontIndex) : ∃ row, checkFront i = true ∧ checkRo
   have he : 32 * batch.val + offset.val = i.val := Nat.div_add_mod _ _
   have hb : 32 * batch.val + offset.val < 2688 := he.symm ▸ i.isLt
   have hi : (⟨32 * batch.val + offset.val, hb⟩ : FrontIndex) = i := Fin.ext he
-  exact hi ▸ block_checked batch offset hb
+  obtain ⟨row, hr⟩ := block_checked batch offset hb
+  exact ⟨row, frontMetadataChecked i, hi ▸ hr⟩
 
 end Rubik.Cube.Odd.HTM.DiameterEndgame
