@@ -12,10 +12,20 @@ Lean 4 formalization of results from Mrzyglocki, Rokicki, Perroni-Scharf, and De
 
 - Flat cubes have an asymptotic upper bound with leading coefficient 1.5 in the same $n^2/\log_2 n$ scale. [Even](Rubik/FlatAsymptotics.lean#L51) · [Odd](Rubik/FlatOdd.lean#L359)
 - The development includes [finite bounds for even cubes](Rubik/EvenFinite.lean#L181) and a [14-turn bound for solving their corners](Rubik/CornerDiameter.lean#L85).
-- Lean proves a [50-face-turn bound for 3×3×3 outer-turn scrambles](Rubik/OddHTMDiameterBound.lean#L1408) and a [52-move bound for the reduced pieces of odd cubes](Rubik/OddHTMDiameterBound.lean#L1486), including center alignment. The exact 20-turn bound remains open in this formalization.
+- Lean proves a [49-face-turn bound for 3×3×3 outer-turn scrambles](Rubik/OddHTMDiameterBound.lean#L1408) and a [51-move bound for the reduced pieces of odd cubes](Rubik/OddHTMDiameterBound.lean#L1492), including center alignment. The exact 20-turn bound remains open in this formalization.
 
 ## Build
 
 With Elan installed, run `lake build` from the repository root. The library entry point is [`Rubik.lean`](Rubik.lean).
+
+To limit memory use on a cold build, check the 3×3×3 certificates in pairs before the full build.
+
+```bash
+parts=(Rubik.OddHTMDiameterEndgamePart{0..20} Rubik.OddHTMCornerElevenPart{0..23})
+for ((i=0; i<${#parts[@]}; i+=2)); do
+  lake build "${parts[@]:i:2}" || exit 1
+done
+lake build
+```
 
 Import `Rubik.Abstract` for the self-contained cube definitions and move-bound theorem. Lean checks the proof through [`Rubik.AbstractBridge`](Rubik/AbstractBridge.lean).

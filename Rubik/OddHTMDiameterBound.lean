@@ -3,7 +3,7 @@ module
 public import Rubik.OddHTMKernelCubeOrder
 public import Rubik.OddHTMVerify
 public import Rubik.OddOrientation
-import Rubik.OddHTMCornerTwelve
+import Rubik.OddHTMCornerEleven
 import Rubik.OddHTMPackedWordCertificate
 import Rubik.OddHTMDiameterTailData
 import Rubik.OddHTMDiameterPairData
@@ -525,9 +525,9 @@ private theorem corner_pivots :
   decide +kernel
 
 private theorem corner_solved_in_edge_chain (w : List Turn) :
-    ∃ u : List Turn, u.length ≤ 12 ∧
+    ∃ u : List Turn, u.length ≤ 11 ∧
       eval action (w ++ u) ∈ StabilizerChain.products (chain (wordLevels.drop 8)) := by
-  obtain ⟨u, hlen, hfix⟩ := CornerAnchor.ShortSetup.corner_solve_twelve w
+  obtain ⟨u, hlen, hfix⟩ := CornerAnchor.Eleven.corner_solve_eleven w
   refine ⟨u, hlen, wordLevels_drop_fixed 8 (wordAction_mem_products _) ?_⟩
   intro l hl
   have he := Subtype.ext (beq_iff_eq.mp (List.all_eq_true.mp corner_pivots l hl))
@@ -644,7 +644,7 @@ private theorem tail_of_products {p : PositionPerm}
   refine ⟨(tailWord e).map turnAt, ?_, heval⟩
   simpa only [List.length_map, tailWord, decodeWord_length] using (tailEntry_checked he).1
 
-/-- Solve the corners in up to twelve moves, use seven edge stabilizer
+/-- Solve the corners in up to eleven moves, use seven edge stabilizer
 representatives in at most sixty-four, and finish the remaining four
 edge levels with a saved word of at most twenty turns. -/
 theorem outerDiameter_le_98 : OuterDiameterLE 98 := by
@@ -920,7 +920,7 @@ private theorem solve_last_five {p : PositionPerm}
     omega
   · rw [eval_undo _ _ inverseTurn_action, eval_append, heEval, htEval, hmt, inv_mul_cancel]
 
-/-- Twelve turns solve the corners. Three pairs of edge levels take
+/-- Eleven turns solve the corners. Three pairs of edge levels take
 at most 31 turns, and the final five levels take at most 25. -/
 theorem outerDiameter_le_69 : OuterDiameterLE 69 := by
   apply outerDiameter_of_word_bound
@@ -960,7 +960,7 @@ private theorem solve_triple12 {p : PositionPerm}
       eval action w * p ∈ StabilizerChain.products (chain (wordLevels.drop tailStart)) :=
   solve_with_entry (choose_triple_entry hp)
 
-/-- Twelve turns solve the corners. Two pairs and a triple of edge
+/-- Eleven turns solve the corners. Two pairs and a triple of edge
 levels take at most 33 turns, and the final four levels take at most 16. -/
 theorem outerDiameter_le_62 : OuterDiameterLE 62 := by
   apply outerDiameter_of_word_bound
@@ -1081,7 +1081,7 @@ private theorem solve_after_pairs {p : PositionPerm}
     · rw [← hprod, hsame]
       exact solve_difficult_tail he hlong (by decide)
 
-/-- The two paired edge levels and the corners take at most 33 turns.
+/-- The two paired edge levels and the corners take at most 32 turns.
 The remaining edge levels take at most 26, using direct solutions for
 the eleven- and twelve-turn triple words followed by the sixteen-turn tail word. -/
 theorem outerDiameter_le_60 : OuterDiameterLE 60 := by
@@ -1402,10 +1402,10 @@ private theorem solve_after_corners_38
     change SolvedBy 38 (s⁻¹ * (s * p * s⁻¹) * (s⁻¹)⁻¹) at h
     rwa [show s⁻¹ * (s * p * s⁻¹) * (s⁻¹)⁻¹ = p by group] at h
 
-/-- Every outer-turn scramble of a 3×3×3 cube has a solution in 50 face turns.
-The corners take up to twelve turns, the four edge pivots up to fifteen,
+/-- Every outer-turn scramble of a 3×3×3 cube has a solution in 49 face turns.
+The corners take up to eleven turns, the four edge pivots up to fifteen,
 and the finish up to twenty-three. -/
-theorem outerDiameter_le_50 : OuterDiameterLE 50 := by
+theorem outerDiameter_le_49 : OuterDiameterLE 49 := by
   apply outerDiameter_of_word_bound
   intro w
   obtain ⟨setup, hs, h8⟩ := corner_solved_in_edge_chain w
@@ -1415,6 +1415,12 @@ theorem outerDiameter_le_50 : OuterDiameterLE 50 := by
   · simp only [List.length_append]
     omega
   · simpa only [eval_append, mul_assoc] using hsolve
+
+/-- The 50-turn bound follows from the 49-turn bound. -/
+theorem outerDiameter_le_50 : OuterDiameterLE 50 := by
+  intro w hw
+  obtain ⟨u, hlen, houter, hsolve⟩ := outerDiameter_le_49 w hw
+  exact ⟨u, hlen.trans (by decide), houter, hsolve⟩
 
 /-- The 51-turn bound follows from the 50-turn bound. -/
 theorem outerDiameter_le_51 : OuterDiameterLE 51 := by
@@ -1480,6 +1486,13 @@ theorem outerDiameter_le_330 : OuterDiameterLE 330 := by
 end Rubik.Cube.Odd.HTM
 
 namespace Rubik.Cube.Odd
+
+/-- The reduced stickers of an odd cube can be solved in at most 51 moves,
+including face-center alignment. -/
+theorem solve_reduced_le_51 {m : ℕ} (scramble : List (Move m)) :
+    ∃ word : List (Move m), word.length ≤ 51 ∧
+      ∀ s : Sticker m, ReducedSticker s → execute word (execute scramble solved) s = solved s :=
+  solve_reduced HTM.outerDiameter_le_49 scramble
 
 /-- The reduced stickers of an odd cube can be solved in at most 52 moves,
 including face-center alignment. -/
