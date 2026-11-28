@@ -1187,8 +1187,8 @@ private theorem orbitPairProjection (i : DiameterOrbit.LeftIndex) (j : DiameterO
 private theorem orbitPairLength (i : DiameterOrbit.LeftIndex) (j : DiameterOrbit.RightIndex)
     (ha : DiameterOrbit.checkLeft i = true) (hb : DiameterOrbit.checkRight j = true)
     (h : DiameterOrbit.lengthOf (DiameterOrbit.leftRecord i) +
-      DiameterOrbit.lengthOf (DiameterOrbit.rightRecord j) ≤ 16) :
-    (orbitPairWord i j).length ≤ 16 := by
+      DiameterOrbit.lengthOf (DiameterOrbit.rightRecord j) ≤ 15) :
+    (orbitPairWord i j).length ≤ 15 := by
   rw [DiameterOrbit.length_of_checks ha hb, Nat.add_comm] at h
   simpa only [orbitPairWord, List.length_append, tailWord, decodeWord_length] using h
 
@@ -1198,12 +1198,12 @@ private theorem orbitPivots :
   decide +kernel
 
 private theorem solve_from_orbit_word {p : PositionPerm} {word : List (Fin 18)}
-    (hp : p ∈ StabilizerChain.products (chain wordLevels)) (hlen : word.length ≤ 16)
+    (hp : p ∈ StabilizerChain.products (chain wordLevels)) (hlen : word.length ≤ 15)
     (hcorner : ∀ k ∈ DiameterOrbit.cornerMarks,
       wordAction word (stickerAt k) = p (stickerAt k))
     (hedge : ∀ k : Fin 4,
       wordAction word (stickerAt (DiameterOrbit.pivot k)) = p (stickerAt (DiameterOrbit.pivot k))) :
-    SolvedBy 42 p := by
+    SolvedBy 41 p := by
   have hmatch : ∀ row ∈ wordLevels.take 12, wordAction word (stickerAt row.1) = p (stickerAt row.1) := by
     intro row hr
     have hk : row.1 ∈ (wordLevels.take 12).map Prod.fst := List.mem_map_of_mem hr
@@ -1219,12 +1219,12 @@ private theorem solve_from_orbit_word {p : PositionPerm} {word : List (Fin 18)}
     omega
   · simpa only [eval_append, eval_undo _ _ inverseTurn_action, mul_assoc, wordAction] using hsolved
 
-private theorem solve_after_corners_42
+private theorem solve_after_corners_41
     (checkedLeft : ∀ i : DiameterOrbit.LeftIndex, ∃ row,
       DiameterOrbit.checkLeft i = true ∧ DiameterOrbit.checkRow i row = true)
     (checkedRight : ∀ j : DiameterOrbit.RightIndex, DiameterOrbit.checkRight j = true)
     {p : PositionPerm} (hp : p ∈ StabilizerChain.products (chain (wordLevels.drop 8))) :
-    SolvedBy 42 p := by
+    SolvedBy 41 p := by
   obtain ⟨a, ha, _, h10⟩ := choose_pair8_entry hp
   obtain ⟨b, hb, _, h12⟩ := choose_pair10_entry h10
   obtain ⟨i, rfl⟩ := DiameterOrbit.exists_leftEntry ha
@@ -1288,7 +1288,7 @@ private theorem solve_after_corners_42
       change (s * wordAction sourceWord * s⁻¹) _ = _ at h
       rw [hsource] at h
       exact h
-    have hqSolved : SolvedBy 42 q := by
+    have hqSolved : SolvedBy 41 q := by
       rcases hwitness with hlen | ⟨d, hdl, hdr⟩
       · exact solve_from_orbit_word hq (orbitPairLength _ _ hleft' hright' hlen)
           (fun k hk => (orbitPairCorners _ _ k hk).trans (hc' k hk).symm)
@@ -1304,22 +1304,28 @@ private theorem solve_after_corners_42
         · intro k
           rw [he' k, ← jointImage_matches, hedges k (List.mem_finRange k)]
     have h := solvedBy_conjugate (symmetries_inv hs) hqSolved
-    change SolvedBy 42 (s⁻¹ * (s * p * s⁻¹) * (s⁻¹)⁻¹) at h
+    change SolvedBy 41 (s⁻¹ * (s * p * s⁻¹) * (s⁻¹)⁻¹) at h
     rwa [show s⁻¹ * (s * p * s⁻¹) * (s⁻¹)⁻¹ = p by group] at h
 
-/-- Every outer-turn scramble of a 3×3×3 cube has a solution in 55 face turns.
-The corners take up to thirteen turns, the four edge pivots up to sixteen,
+/-- Every outer-turn scramble of a 3×3×3 cube has a solution in 54 face turns.
+The corners take up to thirteen turns, the four edge pivots up to fifteen,
 and the finish up to twenty-six. -/
-theorem outerDiameter_le_55 : OuterDiameterLE 55 := by
+theorem outerDiameter_le_54 : OuterDiameterLE 54 := by
   apply outerDiameter_of_word_bound
   intro w
   obtain ⟨setup, hs, h8⟩ := corner_solved_in_edge_chain w
   obtain ⟨last, hl, hsolve⟩ :=
-    solve_after_corners_42 DiameterOrbit.leftChecked DiameterOrbit.rightChecked h8
+    solve_after_corners_41 DiameterOrbit.leftChecked DiameterOrbit.rightChecked h8
   refine ⟨setup ++ last, ?_, ?_⟩
   · simp only [List.length_append]
     omega
   · simpa only [eval_append, mul_assoc] using hsolve
+
+/-- The 55-turn bound follows from the 54-turn bound. -/
+theorem outerDiameter_le_55 : OuterDiameterLE 55 := by
+  intro w hw
+  obtain ⟨u, hlen, houter, hsolve⟩ := outerDiameter_le_54 w hw
+  exact ⟨u, hlen.trans (by decide), houter, hsolve⟩
 
 /-- The 56-turn bound follows from the 55-turn bound. -/
 theorem outerDiameter_le_56 : OuterDiameterLE 56 := by
@@ -1361,6 +1367,13 @@ theorem outerDiameter_le_330 : OuterDiameterLE 330 := by
 end Rubik.Cube.Odd.HTM
 
 namespace Rubik.Cube.Odd
+
+/-- The reduced stickers of an odd cube can be solved in at most 56 moves,
+including face-center alignment. -/
+theorem solve_reduced_le_56 {m : ℕ} (scramble : List (Move m)) :
+    ∃ word : List (Move m), word.length ≤ 56 ∧
+      ∀ s : Sticker m, ReducedSticker s → execute word (execute scramble solved) s = solved s :=
+  solve_reduced HTM.outerDiameter_le_54 scramble
 
 /-- The reduced stickers of an odd cube can be solved in at most 57 moves,
 including face-center alignment. -/

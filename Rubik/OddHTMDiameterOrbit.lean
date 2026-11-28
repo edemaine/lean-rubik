@@ -111,12 +111,13 @@ def checkProjection (a b : Nat) (r : Route) : Bool :=
       target r.symmetry (projection a b (source r.symmetry i))
 
 def checkRoute (a b : Nat) (r : Route) : Bool :=
-  decide (lengthOf (leftRecord r.left) + lengthOf (rightRecord r.right) ≤ 16) &&
+  decide (lengthOf (leftRecord r.left) + lengthOf (rightRecord r.right) ≤ 15) &&
     checkProjection a b r
 
-abbrev DirectIndex := Fin 1149
+abbrev DirectIndex := Fin 4270
 
-/-- The pair indices of an orbit representative are packed separately from its word. -/
+/-- The pair indices of an orbit representative use one field, with the
+first index as the low digit in base 528. -/
 def directPair (i : DirectIndex) : Nat :=
   recordAt directPairCodes 18 ⟨i.val, by have := i.isLt; omega⟩
 
@@ -124,29 +125,37 @@ def directLeft (i : DirectIndex) : LeftIndex := Fin.ofNat 528 (directPair i)
 
 def directRight (i : DirectIndex) : RightIndex := Fin.ofNat 360 (directPair i / 528)
 
+/-- The low five bits store the length, followed by the five-bit turn indices. -/
 def directReply (i : DirectIndex) : Reply :=
-  let code := recordAt directWordCodes 85 ⟨i.val, by have := i.isLt; omega⟩
+  let code := recordAt directWordCodes 80 ⟨i.val, by have := i.isLt; omega⟩
   ⟨code % 32, code / 32⟩
 
 def checkReply (a b : Nat) (reply : Reply) : Bool :=
-  decide (reply.turnCount ≤ 16) &&
+  decide (reply.turnCount ≤ 15) &&
     ([20, 23, 28, 31, 41, 44, 49, 52] : List (Fin 54)).all (fun i => reply.image i == i) &&
     (List.finRange 4).all (fun i => reply.image (pivot i) == edge (projection a b i))
 
 def checkDirect (i : DirectIndex) : Bool :=
   checkReply (leftRecord (directLeft i)) (rightRecord (directRight i)) (directReply i)
 
+def directBlock (block : Nat) : List Nat := List.range' (32 * block) 32
+
+def checkDirectBlock (block : Nat) : Bool :=
+  (directBlock block).all (fun i => checkDirect (Fin.ofNat 4270 i))
+
 def directRouteStart : Nat := 1 + 528 * 360 * 16
 
-def directIndex (code : Nat) : DirectIndex := Fin.ofNat 1149 ((code - directRouteStart) / 16)
+def directIndex (code : Nat) : DirectIndex := Fin.ofNat 4270 ((code - directRouteStart) / 16)
 
 def decodeDirectRoute (code : Nat) : Route :=
   let i := directIndex code
   ⟨Fin.ofNat 16 (code - directRouteStart), directLeft i, directRight i⟩
 
+/-- A positive route field selects a pair or a direct orbit representative.
+A zero field is accepted only when the original pair fits the budget. -/
 def checkCase (a : Nat) (j : RightIndex) (row : Nat) : Bool :=
   let b := rightRecord j
-  if lengthOf a + lengthOf b ≤ 16 then true
+  if lengthOf a + lengthOf b ≤ 15 then true
   else
     let code := field row 22 j.val
     if code = 0 then false

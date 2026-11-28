@@ -56,9 +56,9 @@ theorem length_of_checks {i : LeftIndex} {j : RightIndex}
 
 theorem choice_of_checkRow {i : LeftIndex} {j : RightIndex} {row : Nat}
     (h : checkRow i row = true) :
-    lengthOf (leftRecord i) + lengthOf (rightRecord j) ≤ 16 ∨
+    lengthOf (leftRecord i) + lengthOf (rightRecord j) ≤ 15 ∨
       ∃ route, checkProjection (leftRecord i) (rightRecord j) route = true ∧
-        (lengthOf (leftRecord route.left) + lengthOf (rightRecord route.right) ≤ 16 ∨
+        (lengthOf (leftRecord route.left) + lengthOf (rightRecord route.right) ≤ 15 ∨
           ∃ d : DirectIndex, directLeft d = route.left ∧ directRight d = route.right) := by
   have hc := List.all_eq_true.mp h j (List.mem_finRange j)
   simp only [checkCase] at hc
