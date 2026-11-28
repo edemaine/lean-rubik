@@ -3,7 +3,7 @@ module
 public import Rubik.OddHTMKernelCubeOrder
 public import Rubik.OddHTMVerify
 public import Rubik.OddOrientation
-import Rubik.OddHTMCornerDiameter
+import Rubik.OddHTMCornerTwelve
 import Rubik.OddHTMPackedWordCertificate
 import Rubik.OddHTMDiameterTailData
 import Rubik.OddHTMDiameterPairData
@@ -524,56 +524,10 @@ private theorem corner_pivots :
       (cornerSticker (cornerCode (stickerAt l.1))).val == (stickerAt l.1).val) = true := by
   decide +kernel
 
-private def cornerIndices : List (Fin 54) :=
-  [19, 20, 21, 22, 23, 24, 27, 28, 29, 30, 31, 32, 40, 41, 42, 43, 44, 45, 48, 49, 50, 51, 52, 53]
-
-private def wordsUpToTwo : List (List (Fin 18)) :=
-  [] :: (List.finRange 18).flatMap fun t => [t] :: (List.finRange 18).map fun u => [t, u]
-
-private theorem wordsUpToTwo_length {w : List (Fin 18)} (h : w ∈ wordsUpToTwo) :
-    w.length ≤ 2 := by
-  have ht : wordsUpToTwo.all (fun v => decide (v.length ≤ 2)) = true := by decide +kernel
-  exact of_decide_eq_true (List.all_eq_true.mp ht w h)
-
-set_option maxRecDepth 16384 in
-private theorem short_corner_setup (w : List Turn) :
-    ∃ v : List Turn, v.length ≤ 2 ∧ CornerAnchor.Anchored (wordCornerAction (w ++ v)) := by
-  have hmarkers : cornerStickers.all (fun c => cornerIndices.any fun i =>
-      (stickerAt i).val == (cornerSticker c).val) = true := by decide +kernel
-  have hwords : cornerIndices.all (fun i => wordsUpToTwo.any fun v => wordImage v i == 28) =
-      true := by decide +kernel
-  have hanchor : stickerAt 28 = cornerSticker (0, 0) := by
-    apply Subtype.ext
-    decide +kernel
-  let marker := (wordCornerAction w).onSticker (0, 0)
-  obtain ⟨i, hi, hs⟩ := List.any_eq_true.mp
-    (List.all_eq_true.mp hmarkers marker (mem_cornerStickers marker))
-  have hs' : stickerAt i = cornerSticker marker := Subtype.ext (beq_iff_eq.mp hs)
-  obtain ⟨v, hv, he⟩ := List.any_eq_true.mp (List.all_eq_true.mp hwords i hi)
-  refine ⟨v.map turnAt, by simpa only [List.length_map] using wordsUpToTwo_length hv,
-    CornerAnchor.anchored_iff_marker.mpr ?_⟩
-  rw [CornerAnchor.wordCornerAction_append, CornerAction.comp_apply]
-  apply cornerSticker_injective
-  rw [wordCornerAction_apply]
-  change wordAction v (cornerSticker marker) = cornerSticker (0, 0)
-  rw [← hs', ← wordImage_matches, beq_iff_eq.mp he, hanchor]
-
-private theorem corner_solve_thirteen (w : List Turn) :
-    ∃ u : List Turn, u.length ≤ 13 ∧
-      ∀ e : CornerSticker, eval action (w ++ u) (cornerSticker e) = cornerSticker e := by
-  obtain ⟨s, hs, hfixed⟩ := short_corner_setup w
-  obtain ⟨v, hv, haction⟩ := CornerAnchor.exists_word hfixed
-  refine ⟨s ++ undo inverseTurn v, by rw [List.length_append, undo_length]; omega, ?_⟩
-  intro e
-  rw [← List.append_assoc, eval_append, Equiv.Perm.mul_apply,
-    eval_undo action inverseTurn inverseTurn_action, ← wordCornerAction_apply,
-    ← haction, wordCornerAction_apply]
-  exact (eval action v).symm_apply_apply _
-
 private theorem corner_solved_in_edge_chain (w : List Turn) :
-    ∃ u : List Turn, u.length ≤ 13 ∧
+    ∃ u : List Turn, u.length ≤ 12 ∧
       eval action (w ++ u) ∈ StabilizerChain.products (chain (wordLevels.drop 8)) := by
-  obtain ⟨u, hlen, hfix⟩ := corner_solve_thirteen w
+  obtain ⟨u, hlen, hfix⟩ := CornerAnchor.ShortSetup.corner_solve_twelve w
   refine ⟨u, hlen, wordLevels_drop_fixed 8 (wordAction_mem_products _) ?_⟩
   intro l hl
   have he := Subtype.ext (beq_iff_eq.mp (List.all_eq_true.mp corner_pivots l hl))
@@ -690,7 +644,7 @@ private theorem tail_of_products {p : PositionPerm}
   refine ⟨(tailWord e).map turnAt, ?_, heval⟩
   simpa only [List.length_map, tailWord, decodeWord_length] using (tailEntry_checked he).1
 
-/-- Solve the corners in fourteen moves, use seven edge stabilizer
+/-- Solve the corners in up to twelve moves, use seven edge stabilizer
 representatives in at most sixty-four, and finish the remaining four
 edge levels with a saved word of at most twenty turns. -/
 theorem outerDiameter_le_98 : OuterDiameterLE 98 := by
@@ -966,7 +920,7 @@ private theorem solve_last_five {p : PositionPerm}
     omega
   · rw [eval_undo _ _ inverseTurn_action, eval_append, heEval, htEval, hmt, inv_mul_cancel]
 
-/-- Thirteen turns solve the corners. Three pairs of edge levels take
+/-- Twelve turns solve the corners. Three pairs of edge levels take
 at most 31 turns, and the final five levels take at most 25. -/
 theorem outerDiameter_le_69 : OuterDiameterLE 69 := by
   apply outerDiameter_of_word_bound
@@ -1006,7 +960,7 @@ private theorem solve_triple12 {p : PositionPerm}
       eval action w * p ∈ StabilizerChain.products (chain (wordLevels.drop tailStart)) :=
   solve_with_entry (choose_triple_entry hp)
 
-/-- Thirteen turns solve the corners. Two pairs and a triple of edge
+/-- Twelve turns solve the corners. Two pairs and a triple of edge
 levels take at most 33 turns, and the final four levels take at most 16. -/
 theorem outerDiameter_le_62 : OuterDiameterLE 62 := by
   apply outerDiameter_of_word_bound
@@ -1127,7 +1081,7 @@ private theorem solve_after_pairs {p : PositionPerm}
     · rw [← hprod, hsame]
       exact solve_difficult_tail he hlong (by decide)
 
-/-- The two paired edge levels and the corners take at most 34 turns.
+/-- The two paired edge levels and the corners take at most 33 turns.
 The remaining edge levels take at most 26, using direct solutions for
 the eleven- and twelve-turn triple words followed by the sixteen-turn tail word. -/
 theorem outerDiameter_le_60 : OuterDiameterLE 60 := by
@@ -1448,10 +1402,10 @@ private theorem solve_after_corners_38
     change SolvedBy 38 (s⁻¹ * (s * p * s⁻¹) * (s⁻¹)⁻¹) at h
     rwa [show s⁻¹ * (s * p * s⁻¹) * (s⁻¹)⁻¹ = p by group] at h
 
-/-- Every outer-turn scramble of a 3×3×3 cube has a solution in 51 face turns.
-The corners take up to thirteen turns, the four edge pivots up to fifteen,
+/-- Every outer-turn scramble of a 3×3×3 cube has a solution in 50 face turns.
+The corners take up to twelve turns, the four edge pivots up to fifteen,
 and the finish up to twenty-three. -/
-theorem outerDiameter_le_51 : OuterDiameterLE 51 := by
+theorem outerDiameter_le_50 : OuterDiameterLE 50 := by
   apply outerDiameter_of_word_bound
   intro w
   obtain ⟨setup, hs, h8⟩ := corner_solved_in_edge_chain w
@@ -1461,6 +1415,12 @@ theorem outerDiameter_le_51 : OuterDiameterLE 51 := by
   · simp only [List.length_append]
     omega
   · simpa only [eval_append, mul_assoc] using hsolve
+
+/-- The 51-turn bound follows from the 50-turn bound. -/
+theorem outerDiameter_le_51 : OuterDiameterLE 51 := by
+  intro w hw
+  obtain ⟨u, hlen, houter, hsolve⟩ := outerDiameter_le_50 w hw
+  exact ⟨u, hlen.trans (by decide), houter, hsolve⟩
 
 /-- The 52-turn bound follows from the 51-turn bound. -/
 theorem outerDiameter_le_52 : OuterDiameterLE 52 := by
@@ -1520,6 +1480,13 @@ theorem outerDiameter_le_330 : OuterDiameterLE 330 := by
 end Rubik.Cube.Odd.HTM
 
 namespace Rubik.Cube.Odd
+
+/-- The reduced stickers of an odd cube can be solved in at most 52 moves,
+including face-center alignment. -/
+theorem solve_reduced_le_52 {m : ℕ} (scramble : List (Move m)) :
+    ∃ word : List (Move m), word.length ≤ 52 ∧
+      ∀ s : Sticker m, ReducedSticker s → execute word (execute scramble solved) s = solved s :=
+  solve_reduced HTM.outerDiameter_le_50 scramble
 
 /-- The reduced stickers of an odd cube can be solved in at most 53 moves,
 including face-center alignment. -/
