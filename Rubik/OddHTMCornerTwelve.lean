@@ -13,43 +13,6 @@ namespace Rubik.Cube.Odd.HTM.CornerAnchor.ShortSetup
 
 open Checks WordCertificate
 
-private theorem anchored_after_setup (w v : List Turn) {e : CornerSticker}
-    (he : (wordCornerAction w).onSticker (0, 0) = e)
-    (hv : (wordCornerAction v).onSticker e = (0, 0)) :
-    Anchored (cornerOccupants (w ++ v)) := by
-  have h : eval action (w ++ v) (cornerSticker (0, 0)) = cornerSticker (0, 0) := by
-    rw [← wordCornerAction_apply, wordCornerAction_append, CornerAction.comp_apply, he, hv]
-  apply anchored_iff_marker.mpr
-  apply cornerSticker_injective
-  rw [cornerOccupants_apply]
-  calc
-    _ = (eval action (w ++ v)).symm (eval action (w ++ v) (cornerSticker (0, 0))) :=
-      congrArg (eval action (w ++ v)).symm h.symm
-    _ = _ := (eval action (w ++ v)).symm_apply_apply _
-
-private theorem shifted_occupants (w base alt correction : List Turn)
-    (hcor : wordCornerAction correction = wordCornerAction (undo inverseTurn alt ++ base)) :
-    cornerOccupants (w ++ alt) =
-      (cornerOccupants (w ++ base)).comp (wordCornerAction correction) := by
-  apply action_eq_of_markers
-  intro i
-  apply cornerSticker_injective
-  rw [CornerAction.comp_apply, cornerOccupants_apply (w ++ alt),
-    cornerOccupants_apply (w ++ base), hcor, wordCornerAction_apply]
-  have he : (eval action (w ++ alt))⁻¹ =
-      (eval action (w ++ base))⁻¹ * eval action (undo inverseTurn alt ++ base) := by
-    simp only [eval_append, eval_undo _ _ inverseTurn_action]
-    group
-  change (eval action (w ++ alt))⁻¹ _ = (eval action (w ++ base))⁻¹ _
-  rw [he, Equiv.Perm.mul_apply]
-
-private theorem solves_from_occupants (w setup answer : List Turn)
-    (h : wordCornerAction answer = cornerOccupants (w ++ setup)) (e : CornerSticker) :
-    eval action (w ++ (setup ++ answer)) (cornerSticker e) = cornerSticker e := by
-  rw [← List.append_assoc, eval_append, Equiv.Perm.mul_apply, ← wordCornerAction_apply (w ++ setup) e,
-    ← wordCornerAction_apply answer, h, cornerOccupants_apply, wordCornerAction_apply]
-  exact (eval action (w ++ setup)).symm_apply_apply _
-
 /-- The corners of every face-turn scramble can be solved in twelve turns. -/
 public theorem corner_solve_twelve
     (w : List Turn) :

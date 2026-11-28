@@ -11,17 +11,21 @@ namespace Rubik.Cube.Odd.HTM.CornerAnchor.ShortSetup
 
 open WordCertificate
 
-private def markerIndex (i : Fin 24) : Fin 54 :=
+/-- Sticker index of the oriented reference marker. -/
+@[expose] def markerIndex (i : Fin 24) : Fin 54 :=
   (#v[28, 29, 27, 49, 48, 50, 31, 30, 32, 52, 53, 51,
     20, 19, 21, 41, 42, 40, 23, 24, 22, 44, 43, 45] : Vector (Fin 54) 24)[i.val]
 
-private def zeroMarkerIndex (i : CornerIndex) : Fin 54 :=
+/-- Sticker index of the zero-twist marker on a corner. -/
+@[expose] def zeroMarkerIndex (i : CornerIndex) : Fin 54 :=
   (#v[28, 49, 31, 52, 20, 41, 23, 44] : Vector (Fin 54) 8)[i.val]
 
-private def anchorCode (t : Fin 9) : Fin 18 :=
+/-- Express an anchor-preserving turn in the full turn alphabet. -/
+@[expose] def anchorCode (t : Fin 9) : Fin 18 :=
   (#v[0, 1, 2, 9, 10, 11, 12, 13, 14] : Vector (Fin 18) 9)[t.val]
 
-private def inverseCode (t : Fin 18) : Fin 18 :=
+/-- The code of the inverse outer turn. -/
+@[expose] def inverseCode (t : Fin 18) : Fin 18 :=
   Fin.ofNat 18 (3 * (t.val / 3) + (2 - t.val % 3))
 
 private theorem markerIndex_matches (i : Fin 24) :
@@ -46,7 +50,8 @@ private theorem anchored_as_codes (w : List (Fin 9)) :
     (w.map anchorCode).map turnAt = w.map anchorTurn := by
   simp only [List.map_map, Function.comp_def, anchorCode_matches]
 
-private def applyWord : List (Fin 18) → Fin 54 → Fin 54
+/-- Replay a word in the checked sticker-image table. -/
+@[expose] def applyWord : List (Fin 18) → Fin 54 → Fin 54
   | [], i => i
   | t :: w, i => applyWord w (moveImages t)[i.val]
 
@@ -60,7 +65,8 @@ private theorem applyWord_matches (w : List (Fin 18)) (i : Fin 54) :
 private def checkSetup (i : Fin 24) (w : List (Fin 18)) : Bool :=
   decide (w.length ≤ 2) && applyWord w (markerIndex i) == 28
 
-private def checkRelative (base : List (Fin 18)) (alt : Alternative) : Bool :=
+/-- Check that the correction agrees with the relative setup action at the corner markers. -/
+@[expose] def checkRelative (base : List (Fin 18)) (alt : Alternative) : Bool :=
   (List.finRange 8).all fun k =>
     applyWord (alt.correction.map anchorCode) (zeroMarkerIndex k) ==
       applyWord (alt.setup.reverse.map inverseCode ++ base) (zeroMarkerIndex k)
@@ -75,7 +81,8 @@ set_option maxHeartbeats 0 in
 private theorem geometryIndicesChecked (i : Fin 24) : checkGeometryIndices i = true := by
   fin_cases i <;> decide +kernel
 
-private theorem setup_matches {i : Fin 24} {w : List (Fin 18)}
+/-- A checked marker image sends the reference marker to its home sticker. -/
+theorem setup_matches {i : Fin 24} {w : List (Fin 18)}
     (h : applyWord w (markerIndex i) = 28) :
     (wordCornerAction (w.map turnAt)).onSticker (marker i) = (0, 0) := by
   apply cornerSticker_injective
@@ -90,6 +97,15 @@ private theorem relative_matches {base : List (Fin 18)} {alt : Alternative} {k :
   apply cornerSticker_injective
   rw [wordCornerAction_apply, wordCornerAction_apply, ← anchored_as_codes, ← undo_as_codes,
     ← List.map_append, ← zeroMarkerIndex_matches, ← applyWord_matches, ← applyWord_matches, h]
+
+/-- A checked relative action agrees on all corners. -/
+theorem relative_of_check {base : List (Fin 18)} {alt : Alternative}
+    (h : checkRelative base alt = true) :
+    wordCornerAction (alt.correction.map anchorTurn) =
+      wordCornerAction (undo inverseTurn (alt.setup.map turnAt) ++ base.map turnAt) := by
+  apply action_eq_of_markers
+  intro k
+  exact relative_matches (beq_iff_eq.mp (List.all_eq_true.mp h k (List.mem_finRange k)))
 
 theorem geometryChecked (i : Fin 24) : checkGeometry i = true := by
   have h := geometryIndicesChecked i
