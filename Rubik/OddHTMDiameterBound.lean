@@ -9,7 +9,15 @@ import Rubik.OddHTMDiameterTailData
 import Rubik.OddHTMDiameterPairData
 import Rubik.OddHTMDiameterTripleData
 import Rubik.OddHTMDiameterFinishData
-import Rubik.OddHTMDiameterJointData
+import Rubik.OddHTMDiameterJointPart0
+import Rubik.OddHTMDiameterJointPart1
+import Rubik.OddHTMDiameterJointPart2
+import Rubik.OddHTMDiameterJointPart3
+import Rubik.OddHTMDiameterJointPart4
+import Rubik.OddHTMDiameterJointPart5
+import Rubik.OddHTMDiameterJointPart6
+import Rubik.OddHTMDiameterJointPart7
+import Rubik.OddHTMDiameterJointPart8
 import Mathlib.Tactic
 
 /-! A stabilizer chain gives a short certificate for a uniform 3×3×3 face-turn
@@ -1135,54 +1143,50 @@ theorem outerDiameter_le_60 : OuterDiameterLE 60 := by
     omega
   · simpa only [eval_append, mul_assoc] using hsolve
 
-/-! Only pairs of words whose lengths add to more than nineteen need joint
-representatives. Check their action on the twelve fixed and active pivots. -/
-
-private def jointReplyFor (a b : DiameterTail.Entry) : Option DiameterTail.Entry :=
-  let key := a.key + 2916 * b.key
-  let bucket := Fin.ofNat 101 key
-  DiameterJoint.replies[bucket.val].find? (fun reply => reply.key == key)
-
-private def checkJointReply (a b reply : DiameterTail.Entry) : Bool :=
-  decide (reply.turnCount ≤ 19) &&
-    pair8Fixed.all (fun i => tailImage reply i == i) &&
-    ([3, 5] : List (Fin 54)).all (fun i => tailImage reply i == tailImage a i) &&
-    ([8, 10] : List (Fin 54)).all (fun i => tailImage reply i == tailImage a (tailImage b i))
-
-private def expensiveSeconds (a : DiameterTail.Entry) : List DiameterTail.Entry :=
-  DiameterPair.levels10.toList.flatten.filter (fun b => decide (19 < a.turnCount + b.turnCount))
-
-private def checkJointRow (a : DiameterTail.Entry) : Bool :=
-  if a.turnCount ≤ 8 then true else
-    (expensiveSeconds a).all (fun b => (jointReplyFor a b).any (checkJointReply a b))
-
-set_option maxRecDepth 16384 in
-set_option maxHeartbeats 0 in
-private theorem jointReplies_checked (i : Fin 17) :
-    DiameterPair.levels8[i.val].all checkJointRow = true := by
-  fin_cases i <;> decide +kernel
+/-! Only pairs of words whose lengths add to more than eighteen need joint
+representatives. The batch lemmas check the action on the twelve pivots. -/
 
 private theorem checked_joint_reply {a b : DiameterTail.Entry}
     (ha : a ∈ DiameterPair.levels8.toList.flatten) (hb : b ∈ DiameterPair.levels10.toList.flatten)
-    (hblen : b.turnCount ≤ 11) (hexpensive : 19 < a.turnCount + b.turnCount) :
-    ∃ reply : DiameterTail.Entry, checkJointReply a b reply = true := by
-  have haHeavy : ¬ a.turnCount ≤ 8 := by omega
-  have hrow := checked_entry_of_mem jointReplies_checked ha
-  simp only [checkJointRow, if_neg haHeavy] at hrow
-  have hbMem : b ∈ expensiveSeconds a := List.mem_filter.mpr ⟨hb, decide_eq_true_eq.mpr hexpensive⟩
-  have hreply := List.all_eq_true.mp hrow b hbMem
-  cases h : jointReplyFor a b with
-  | none => simp [h] at hreply
-  | some reply =>
-    exact ⟨reply, by simpa only [h, Option.any_some] using hreply⟩
+    (hblen : b.turnCount ≤ 11) (hbudget : 18 < a.turnCount + b.turnCount) :
+    ∃ reply, DiameterJoint.checkReply a b reply = true := by
+  have batch_reply (i : Fin 17) (hm : a ∈ DiameterPair.levels8[i.val]) :
+      ∃ reply, DiameterJoint.checkReply a b reply = true := by
+    fin_cases i
+    · exact DiameterJoint.exists_reply0 hm hb hblen hbudget
+    · exact DiameterJoint.exists_reply1 hm hb hblen hbudget
+    · exact DiameterJoint.exists_reply2 hm hb hblen hbudget
+    · exact DiameterJoint.exists_reply3 hm hb hblen hbudget
+    · exact DiameterJoint.exists_reply4 hm hb hblen hbudget
+    · exact DiameterJoint.exists_reply5 hm hb hblen hbudget
+    · exact DiameterJoint.exists_reply6 hm hb hblen hbudget
+    · exact DiameterJoint.exists_reply7 hm hb hblen hbudget
+    · exact DiameterJoint.exists_reply8 hm hb hblen hbudget
+    · exact DiameterJoint.exists_reply9 hm hb hblen hbudget
+    · exact DiameterJoint.exists_reply10 hm hb hblen hbudget
+    · exact DiameterJoint.exists_reply11 hm hb hblen hbudget
+    · exact DiameterJoint.exists_reply12 hm hb hblen hbudget
+    · exact DiameterJoint.exists_reply13 hm hb hblen hbudget
+    · exact DiameterJoint.exists_reply14 hm hb hblen hbudget
+    · exact DiameterJoint.exists_reply15 hm hb hblen hbudget
+    · exact DiameterJoint.exists_reply16 hm hb hblen hbudget
+  obtain ⟨batch, hbatch, hm⟩ := List.mem_flatten.mp ha
+  obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hbatch
+  let i : Fin 17 := ⟨j, by simpa only [Vector.length_toList] using hj⟩
+  exact batch_reply i hm
+
+private theorem jointImage_matches (reply : DiameterJoint.Reply) (i : Fin 54) :
+    stickerAt (reply.image i) = wordAction reply.word (stickerAt i) := by
+  rw [DiameterJoint.Reply.image, applyPackedWord_eq]
+  exact word_matches _ i
 
 private theorem solve_first_four_edges {p : PositionPerm}
     (hp : p ∈ StabilizerChain.products (chain (wordLevels.drop 8))) :
-    ∃ w : List Turn, w.length ≤ 19 ∧
+    ∃ w : List Turn, w.length ≤ 18 ∧
       eval action w * p ∈ StabilizerChain.products (chain (wordLevels.drop 12)) := by
-  obtain ⟨a, ha, haLen, h10⟩ := choose_pair8_entry hp
+  obtain ⟨a, ha, _, h10⟩ := choose_pair8_entry hp
   obtain ⟨b, hb, hbLen, h12⟩ := choose_pair10_entry h10
-  by_cases hbudget : a.turnCount + b.turnCount ≤ 19
+  by_cases hbudget : a.turnCount + b.turnCount ≤ 18
   · let word := ((tailWord b ++ tailWord a).map turnAt)
     refine ⟨undo inverseTurn word, ?_, ?_⟩
     · simpa only [undo_length, word, List.length_map, List.length_append, tailWord,
@@ -1191,14 +1195,15 @@ private theorem solve_first_four_edges {p : PositionPerm}
         mul_assoc]
       exact h12
   obtain ⟨reply, hc⟩ := checked_joint_reply ha hb hbLen (Nat.lt_of_not_le hbudget)
-  simp only [checkJointReply, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, beq_iff_eq] at hc
+  simp only [DiameterJoint.checkReply, show DiameterJoint.pairImage = tailImage from rfl,
+    Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, beq_iff_eq] at hc
   obtain ⟨⟨⟨hLen, hOld⟩, hFirst⟩, hSecond⟩ := hc
   let first := wordAction (tailWord a)
   let second := wordAction (tailWord b)
   have hfirst : first * (first⁻¹ * p) = p := by group
   have hboth : first * (second * (second⁻¹ * (first⁻¹ * p))) = p := by group
   have hAgree (row : WordLevel) (hr : row ∈ wordLevels.take 12) :
-      wordAction (tailWord reply) (stickerAt row.1) = p (stickerAt row.1) := by
+      wordAction reply.word (stickerAt row.1) = p (stickerAt row.1) := by
     have hfull := hr
     have hsplit : wordLevels.take 12 =
         (wordLevels.take 8 ++ [wordLevels[8], wordLevels[9]]) ++ [wordLevels[10], wordLevels[11]] := by
@@ -1207,28 +1212,28 @@ private theorem solve_first_four_edges {p : PositionPerm}
     rcases hr with (hr | hr) | hr
     · have hf : (wordLevels.take 8).map Prod.fst = pair8Fixed := by decide +kernel
       have hm : row.1 ∈ pair8Fixed := hf ▸ List.mem_map_of_mem hr
-      rw [suffix_fixes hp hr, ← tailImage_matches, hOld _ hm]
+      rw [suffix_fixes hp hr, ← jointImage_matches, hOld _ hm]
     · have hmem : row ∈ wordLevels.take 10 := by
         change row ∈ wordLevels.take 8 ++ [wordLevels[8], wordLevels[9]]
         exact List.mem_append_right _ hr
       have hm : row.1 ∈ ([3, 5] : List (Fin 54)) := List.mem_map_of_mem (f := Prod.fst) hr
       rw [← hfirst, Equiv.Perm.mul_apply, suffix_fixes h10 hmem]
-      change wordAction (tailWord reply) (stickerAt row.1) =
+      change wordAction reply.word (stickerAt row.1) =
         wordAction (tailWord a) (stickerAt row.1)
-      rw [← tailImage_matches reply, ← tailImage_matches a, hFirst _ hm]
+      rw [← jointImage_matches reply, ← tailImage_matches a, hFirst _ hm]
     · have hm : row.1 ∈ ([8, 10] : List (Fin 54)) := List.mem_map_of_mem (f := Prod.fst) hr
       rw [← hboth, Equiv.Perm.mul_apply, Equiv.Perm.mul_apply, suffix_fixes h12 hfull]
-      change wordAction (tailWord reply) (stickerAt row.1) =
+      change wordAction reply.word (stickerAt row.1) =
         wordAction (tailWord a) (wordAction (tailWord b) (stickerAt row.1))
-      rw [← tailImage_matches b, ← tailImage_matches a, ← tailImage_matches reply, hSecond _ hm]
-  refine ⟨undo inverseTurn ((tailWord reply).map turnAt), ?_, ?_⟩
-  · simpa only [undo_length, List.length_map, tailWord, decodeWord_length] using hLen
+      rw [← tailImage_matches b, ← tailImage_matches a, ← jointImage_matches reply, hSecond _ hm]
+  refine ⟨undo inverseTurn (reply.word.map turnAt), ?_, ?_⟩
+  · simpa only [undo_length, List.length_map, DiameterJoint.Reply.word, decodeWord_length] using hLen
   · rw [eval_undo _ _ inverseTurn_action]
-    exact matching_word_drops 12 hp (tailWord reply) hAgree
+    exact matching_word_drops 12 hp reply.word hAgree
 
 /-- The corners take at most thirteen turns, the first four edge levels
-take at most nineteen, and the remaining edge levels take at most twenty-six. -/
-theorem outerDiameter_le_58 : OuterDiameterLE 58 := by
+take at most eighteen, and the remaining edge levels take at most twenty-six. -/
+theorem outerDiameter_le_57 : OuterDiameterLE 57 := by
   apply outerDiameter_of_word_bound
   intro w
   obtain ⟨setup, hs, h8⟩ := corner_solved_in_edge_chain w
@@ -1238,6 +1243,12 @@ theorem outerDiameter_le_58 : OuterDiameterLE 58 := by
   · simp only [List.length_append]
     omega
   · simpa only [eval_append, mul_assoc] using hsolve
+
+/-- The 58-turn bound follows from the 57-turn bound. -/
+theorem outerDiameter_le_58 : OuterDiameterLE 58 := by
+  intro w hw
+  obtain ⟨u, hlen, houter, hsolve⟩ := outerDiameter_le_57 w hw
+  exact ⟨u, hlen.trans (by decide), houter, hsolve⟩
 
 /-- Every outer-turn scramble of a 3×3×3 cube can be solved within 163 face turns. -/
 theorem outerDiameter_le_163 : OuterDiameterLE 163 := by
@@ -1261,6 +1272,13 @@ theorem outerDiameter_le_330 : OuterDiameterLE 330 := by
 end Rubik.Cube.Odd.HTM
 
 namespace Rubik.Cube.Odd
+
+/-- The reduced stickers of an odd cube can be solved in at most 59 moves,
+including face-center alignment. -/
+theorem solve_reduced_le_59 {m : ℕ} (scramble : List (Move m)) :
+    ∃ word : List (Move m), word.length ≤ 59 ∧
+      ∀ s : Sticker m, ReducedSticker s → execute word (execute scramble solved) s = solved s :=
+  solve_reduced HTM.outerDiameter_le_57 scramble
 
 /-- The reduced stickers of an odd cube can be solved in at most 60 moves,
 including face-center alignment. -/
