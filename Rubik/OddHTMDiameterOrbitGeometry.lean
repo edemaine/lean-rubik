@@ -14,11 +14,12 @@ namespace Rubik.Cube.Odd.HTM.DiameterOrbit
 
 open WordCertificate
 
-private def symmetryIndices : Vector (Fin 48) 16 := #v[26, 8, 5, 24, 2, 32, 29, 0, 11, 25, 27, 14, 35, 1, 3, 38]
+/-- The sixteen symmetries that preserve the four edge cubies in the middle belt. -/
+@[expose] def symmetryIndices : Vector (Fin 48) 16 := #v[26, 8, 5, 24, 2, 32, 29, 0, 11, 25, 27, 14, 35, 1, 3, 38]
 
 private def companionCode : Nat := 0xd33d70cb1bafaedb29a2a9a79258a385e81f71b7596975984d551148f40d38c28b2091c5183102040
 
-def symmetry (s : Fin 16) : PositionPerm :=
+@[expose] def symmetry (s : Fin 16) : PositionPerm :=
   symmetries[symmetryIndices[s.val].val]'(by rw [symmetries_size.2]; exact symmetryIndices[s.val].isLt)
 
 theorem symmetry_mem (s : Fin 16) : symmetry s ∈ symmetries := List.getElem_mem _
