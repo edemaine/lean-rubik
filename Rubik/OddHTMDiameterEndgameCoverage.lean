@@ -21,6 +21,27 @@ public import Rubik.OddHTMDiameterEndgamePart17
 public import Rubik.OddHTMDiameterEndgamePart18
 public import Rubik.OddHTMDiameterEndgamePart19
 public import Rubik.OddHTMDiameterEndgamePart20
+public import Rubik.OddHTMDiameterEndgamePart21
+public import Rubik.OddHTMDiameterEndgamePart22
+public import Rubik.OddHTMDiameterEndgamePart23
+public import Rubik.OddHTMDiameterEndgamePart24
+public import Rubik.OddHTMDiameterEndgamePart25
+public import Rubik.OddHTMDiameterEndgamePart26
+public import Rubik.OddHTMDiameterEndgamePart27
+public import Rubik.OddHTMDiameterEndgamePart28
+public import Rubik.OddHTMDiameterEndgamePart29
+public import Rubik.OddHTMDiameterEndgamePart30
+public import Rubik.OddHTMDiameterEndgamePart31
+public import Rubik.OddHTMDiameterEndgamePart32
+public import Rubik.OddHTMDiameterEndgamePart33
+public import Rubik.OddHTMDiameterEndgamePart34
+public import Rubik.OddHTMDiameterEndgamePart35
+public import Rubik.OddHTMDiameterEndgamePart36
+public import Rubik.OddHTMDiameterEndgamePart37
+public import Rubik.OddHTMDiameterEndgamePart38
+public import Rubik.OddHTMDiameterEndgamePart39
+public import Rubik.OddHTMDiameterEndgamePart40
+public import Rubik.OddHTMDiameterEndgamePart41
 import Mathlib.Tactic
 
 /-! Collect the checked front entries and symmetry routes. -/
