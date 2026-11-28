@@ -11,6 +11,8 @@ import Rubik.OddHTMDiameterTripleData
 import Rubik.OddHTMDiameterFinishData
 import Rubik.OddHTMDiameterOrbitCache
 import Rubik.OddHTMDiameterOrbitThirteen
+import Rubik.OddHTMDiameterOrbitTwelve
+import Rubik.OddHTMDiameterOrbitBelts
 import Rubik.OddHTMDiameterOrbitGeometry
 import Rubik.OddHTMDiameterEndgameCheck
 import Rubik.OddHTMDiameterEndgameCoverage
@@ -1321,8 +1323,8 @@ private theorem solve_after_pairs_20 {p : PositionPerm}
 private theorem orbitPairLength (i : DiameterOrbit.LeftIndex) (j : DiameterOrbit.RightIndex)
     (ha : DiameterOrbit.checkLeft i = true) (hb : DiameterOrbit.checkRight j = true)
     (h : DiameterOrbit.lengthOf (DiameterOrbit.leftRecord i) +
-      DiameterOrbit.lengthOf (DiameterOrbit.rightRecord j) ≤ 13) :
-    (orbitPairWord i j).length ≤ 13 := by
+      DiameterOrbit.lengthOf (DiameterOrbit.rightRecord j) ≤ 12) :
+    (orbitPairWord i j).length ≤ 12 := by
   rw [DiameterOrbit.length_of_checks ha hb, Nat.add_comm] at h
   simpa only [orbitPairWord, List.length_append, tailWord, decodeWord_length] using h
 
@@ -1332,12 +1334,12 @@ private theorem orbitPivots :
   decide +kernel
 
 private theorem solve_from_orbit_word {p : PositionPerm} {word : List (Fin 18)}
-    (hp : p ∈ StabilizerChain.products (chain wordLevels)) (hlen : word.length ≤ 13)
+    (hp : p ∈ StabilizerChain.products (chain wordLevels)) (hlen : word.length ≤ 12)
     (hcorner : ∀ k ∈ DiameterOrbit.cornerMarks,
       wordAction word (stickerAt k) = p (stickerAt k))
     (hedge : ∀ k : Fin 4,
       wordAction word (stickerAt (DiameterOrbit.pivot k)) = p (stickerAt (DiameterOrbit.pivot k))) :
-    SolvedBy 33 p := by
+    SolvedBy 32 p := by
   have hmatch : ∀ row ∈ wordLevels.take 12, wordAction word (stickerAt row.1) = p (stickerAt row.1) := by
     intro row hr
     have hk : row.1 ∈ (wordLevels.take 12).map Prod.fst := List.mem_map_of_mem hr
@@ -1353,14 +1355,26 @@ private theorem solve_from_orbit_word {p : PositionPerm} {word : List (Fin 18)}
     omega
   · simpa only [eval_append, eval_undo _ _ inverseTurn_action, mul_assoc, wordAction] using hsolved
 
-private theorem solve_after_corners_33
+private theorem cornerMarks_eq :
+    (wordLevels.take 8).map Prod.fst = DiameterOrbit.cornerMarks := by
+  decide +kernel
+
+private theorem corners_fixed_of_edge_chain
+    {p : PositionPerm} (hp : p ∈ StabilizerChain.products (chain (wordLevels.drop 8)))
+    (k : Fin 54) (hk : k ∈ DiameterOrbit.cornerMarks) : p (stickerAt k) = stickerAt k := by
+  rw [← cornerMarks_eq] at hk
+  obtain ⟨l, hl, rfl⟩ := List.mem_map.mp hk
+  exact suffix_fixes hp hl
+
+private theorem solve_after_corners_or_exception
     {p : PositionPerm} (hp : p ∈ StabilizerChain.products (chain (wordLevels.drop 8))) :
-    SolvedBy 33 p := by
+    SolvedBy 32 p ∨ ∃ d, DiameterOrbit.Belts.Hits p d := by
   obtain ⟨a, ha, _, h10⟩ := choose_pair8_entry hp
   obtain ⟨b, hb, _, h12⟩ := choose_pair10_entry h10
   obtain ⟨i, rfl⟩ := DiameterOrbit.exists_leftEntry ha
   obtain ⟨j, rfl⟩ := DiameterOrbit.exists_rightEntry hb
-  obtain ⟨row, hleft, hrow⟩ := DiameterOrbit.Thirteen.leftChecked i
+  obtain ⟨_, hleft, _⟩ := DiameterOrbit.Thirteen.leftChecked i
+  obtain ⟨row, hrow⟩ := DiameterOrbit.Twelve.rowChecked i
   have hright := DiameterOrbit.Thirteen.rightChecked j
   have hproj (k : Fin 4) : p (stickerAt (DiameterOrbit.pivot k)) =
       stickerAt (DiameterOrbit.edge
@@ -1376,21 +1390,19 @@ private theorem solve_after_corners_33
       group
     rw [← heval, Equiv.Perm.mul_apply, ← hEq, suffix_fixes h12 hpivotRow, hEq]
     exact orbitPairProjection i j hleft hright k
-  have hcorner (k : Fin 54) (hk : k ∈ DiameterOrbit.cornerMarks) :
-      p (stickerAt k) = stickerAt k := by
-    have hmarks : (wordLevels.take 8).map Prod.fst = DiameterOrbit.cornerMarks := by decide +kernel
-    rw [← hmarks] at hk
-    obtain ⟨l, hl, rfl⟩ := List.mem_map.mp hk
-    exact suffix_fixes hp hl
+  have hcorner := corners_fixed_of_edge_chain hp
   obtain ⟨sourceWord, _, hsource⟩ := word_of_block_products (wordLevels.drop 8) hp
   have hfull : p ∈ StabilizerChain.products (chain wordLevels) :=
     hsource ▸ wordAction_mem_products (sourceWord.map turnAt)
-  rcases DiameterOrbit.Thirteen.choice_of_row (j := j) hrow
-      DiameterOrbit.Thirteen.wordChecked with hshort | ⟨symmetryCode, reply, hlen, hcorners, hreply⟩
-  · exact solve_from_orbit_word hfull (orbitPairLength i j hleft hright hshort)
-      (fun k hk => (orbitPairCorners i j k hk).trans (hcorner k hk).symm)
-      (fun k => (orbitPairProjection i j hleft hright k).trans (hproj k).symm)
-  · let s := DiameterOrbit.symmetry symmetryCode
+  rcases DiameterOrbit.Twelve.choice_of_row (j := j) hrow
+      DiameterOrbit.Thirteen.wordChecked with hshort | hword | ⟨d, hd⟩
+  · apply Or.inl
+    exact solve_from_orbit_word hfull (orbitPairLength i j hleft hright hshort)
+        (fun k hk => (orbitPairCorners i j k hk).trans (hcorner k hk).symm)
+        (fun k => (orbitPairProjection i j hleft hright k).trans (hproj k).symm)
+  · obtain ⟨symmetryCode, reply, hlen, hcorners, hreply⟩ := hword
+    apply Or.inl
+    let s := DiameterOrbit.symmetry symmetryCode
     let q := s * p * s⁻¹
     have hs : s ∈ symmetries := DiameterOrbit.symmetry_mem _
     obtain ⟨word, _, hw⟩ := word_conjugate hs (sourceWord.map turnAt)
@@ -1417,7 +1429,7 @@ private theorem solve_after_corners_33
       change (s * wordAction sourceWord * s⁻¹) _ = _ at h
       rw [hsource] at h
       exact h
-    have hqSolved : SolvedBy 33 q := by
+    have hqSolved : SolvedBy 32 q := by
       apply solve_from_orbit_word (word := reply.word) hq
       · simpa only [DiameterJoint.Reply.word, decodeWord_length] using hlen
       · intro k hk
@@ -1425,22 +1437,61 @@ private theorem solve_after_corners_33
       · intro k
         rw [he' k, ← jointImage_matches, hreply k]
     have h := solvedBy_conjugate (symmetries_inv hs) hqSolved
-    change SolvedBy 33 (s⁻¹ * (s * p * s⁻¹) * (s⁻¹)⁻¹) at h
+    change SolvedBy 32 (s⁻¹ * (s * p * s⁻¹) * (s⁻¹)⁻¹) at h
     rwa [show s⁻¹ * (s * p * s⁻¹) * (s⁻¹)⁻¹ = p by group] at h
+  · exact Or.inr ⟨d, fun k => (hproj k).trans (congrArg (stickerAt ∘ DiameterOrbit.edge) (hd k).symm)⟩
 
-/-- Every outer-turn scramble of a 3×3×3 cube has a solution in 44 face turns.
-The corners take up to eleven turns, the four edge pivots up to thirteen,
-and the finish up to twenty. -/
-theorem outerDiameter_le_44 : OuterDiameterLE 44 := by
+private theorem solve_after_corners_32
+    {p : PositionPerm} (hp : p ∈ StabilizerChain.products (chain (wordLevels.drop 8))) :
+    SolvedBy 32 p := by
+  classical
+  obtain ⟨sourceWord, _, hsource⟩ := word_of_block_products (wordLevels.drop 8) hp
+  have hreachable : p ∈ cubeGroup := hsource ▸ word_mem_cubeGroup (sourceWord.map turnAt)
+  obtain ⟨model⟩ := cubeGroup_cubies hreachable
+  have hcorner := corners_fixed_of_edge_chain hp
+  have hr (b : Fin 3) : SolvedBy 32 (DiameterOrbit.Belts.reorient b p) ∨
+      ∃ d, DiameterOrbit.Belts.Hits (DiameterOrbit.Belts.reorient b p) d := by
+    obtain ⟨w, _, hw⟩ :=
+      word_conjugate (DiameterOrbit.Belts.orientation_mem b) (sourceWord.map turnAt)
+    change eval action w = DiameterOrbit.Belts.reorient b (wordAction sourceWord) at hw
+    rw [hsource] at hw
+    have hfull : DiameterOrbit.Belts.reorient b p ∈ StabilizerChain.products (chain wordLevels) :=
+      hw ▸ wordAction_mem_products w
+    apply solve_after_corners_or_exception (wordLevels_drop_fixed 8 hfull ?_)
+    intro l hl
+    apply DiameterOrbit.Belts.reorient_fixes_corners model hcorner b
+    rw [← cornerMarks_eq]
+    exact List.mem_map_of_mem hl
+  by_cases h : ∃ b : Fin 3, SolvedBy 32 (DiameterOrbit.Belts.reorient b p)
+  · obtain ⟨b, hb⟩ := h
+    let s := DiameterOrbit.Belts.orientation b
+    have hsolve := solvedBy_conjugate (symmetries_inv (DiameterOrbit.Belts.orientation_mem b)) hb
+    change SolvedBy 32 (s⁻¹ * (s * p * s⁻¹) * (s⁻¹)⁻¹) at hsolve
+    rwa [show s⁻¹ * (s * p * s⁻¹) * (s⁻¹)⁻¹ = p by group] at hsolve
+  · have he (b : Fin 3) : ∃ d, DiameterOrbit.Belts.Hits (DiameterOrbit.Belts.reorient b p) d :=
+      (hr b).resolve_left (fun hs => h ⟨b, hs⟩)
+    choose d hd using he
+    exact solvedBy_mono (DiameterOrbit.Belts.solve_of_exceptions hreachable model hcorner d hd) (by decide)
+
+/-- Every outer-turn scramble of a 3×3×3 cube has a solution in 43 face turns.
+The corners take up to eleven turns. After reorientation, either four edge
+pivots take twelve and the finish takes twenty, or a direct word solves the
+corner-fixed position. -/
+theorem outerDiameter_le_43 : OuterDiameterLE 43 := by
   apply outerDiameter_of_word_bound
   intro w
   obtain ⟨setup, hs, h8⟩ := corner_solved_in_edge_chain w
-  obtain ⟨last, hl, hsolve⟩ :=
-    solve_after_corners_33 h8
+  obtain ⟨last, hl, hsolve⟩ := solve_after_corners_32 h8
   refine ⟨setup ++ last, ?_, ?_⟩
   · simp only [List.length_append]
     omega
   · simpa only [eval_append, mul_assoc] using hsolve
+
+/-- The 44-turn bound follows from the 43-turn bound. -/
+theorem outerDiameter_le_44 : OuterDiameterLE 44 := by
+  intro w hw
+  obtain ⟨u, hlen, houter, hsolve⟩ := outerDiameter_le_43 w hw
+  exact ⟨u, hlen.trans (by decide), houter, hsolve⟩
 
 /-- The 46-turn bound follows from the 44-turn bound. -/
 theorem outerDiameter_le_46 : OuterDiameterLE 46 := by
@@ -1530,6 +1581,13 @@ theorem outerDiameter_le_330 : OuterDiameterLE 330 := by
 end Rubik.Cube.Odd.HTM
 
 namespace Rubik.Cube.Odd
+
+/-- The reduced stickers of an odd cube can be solved in at most 45 moves,
+including face-center alignment. -/
+theorem solve_reduced_le_45 {m : ℕ} (scramble : List (Move m)) :
+    ∃ word : List (Move m), word.length ≤ 45 ∧
+      ∀ s : Sticker m, ReducedSticker s → execute word (execute scramble solved) s = solved s :=
+  solve_reduced HTM.outerDiameter_le_43 scramble
 
 /-- The reduced stickers of an odd cube can be solved in at most 46 moves,
 including face-center alignment. -/
