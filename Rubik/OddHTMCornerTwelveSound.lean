@@ -1,0 +1,102 @@
+module
+
+public import Rubik.OddHTMCornerTwelveCore
+public import Rubik.OddHTMCornerAnchorCertificate
+import Mathlib.Tactic
+
+public section
+
+namespace Rubik.Cube.Odd.HTM.CornerAnchor.ShortSetup
+
+open Checks Network WordCertificate
+
+private def twistCheck (t : Fin 9) : Bool :=
+  (List.finRange 729).all fun q =>
+    (packedTwist t q).val == routeIndex (routes (inverseAnchor t)) q.val
+
+set_option maxRecDepth 16384 in
+set_option maxHeartbeats 0 in
+private theorem twistChecked (t : Fin 9) : twistCheck t = true := by
+  fin_cases t <;> decide +kernel
+
+private theorem inverseInverse (t : Fin 9) : inverseAnchor (inverseAnchor t) = t := by
+  fin_cases t <;> decide +kernel
+
+private theorem packedTwist_eq (t : Fin 9) (q : Fin 729) :
+    packedTwist t q = denseTwistStep t q := by
+  apply Fin.ext
+  have h := List.all_eq_true.mp (twistChecked t) q (List.mem_finRange q)
+  have hroute := allRoutes_checked (inverseAnchor t)
+  simp only [routeCheck, Bool.and_eq_true] at hroute
+  exact (beq_iff_eq.mp h).trans (by
+    rw [beq_iff_eq.mp (List.all_eq_true.mp hroute.2 q (List.mem_finRange q)), inverseInverse])
+
+private theorem fastStep_eq (t : Fin 9) (k : Key) :
+    fastStep t (denseKey k) = denseKey (step (anchorTurn t) k) := by
+  apply Prod.ext
+  · apply Fin.ext
+    let p := (denseKey k).1
+    have h := allPredecessors_checked (inverseAnchor t) (rowBlock p)
+    have he := List.all_eq_true.mp h (rowOffset p) (List.mem_finRange _)
+    change (predecessor (inverseAnchor t) (rowBlock p) (rowOffset p)).val =
+      ((permIndex 7) (step (anchorTurn t) k).1).val
+    rw [beq_iff_eq.mp he, inverseInverse, rowIndex]
+    exact densePermStep_correct t k
+  · exact (packedTwist_eq t (twistIndex k.2)).trans (denseTwistStep_correct t k)
+
+private theorem anchoredWord (w : List (Fin 9)) : Anchored (wordCornerAction (w.map anchorTurn)) := by
+  induction w with
+  | nil => exact ⟨rfl, rfl⟩
+  | cons t w ih => exact anchored_comp ih (anchorTurn_anchored t)
+
+theorem shift_eq (a : CornerAction) (ha : Anchored a) (w : List (Fin 9)) :
+    shift (denseKey (encode a)) w =
+      denseKey (encode (a.comp (wordCornerAction (w.map anchorTurn)))) := by
+  induction w with
+  | nil =>
+    have he : a.comp (wordCornerAction (([] : List (Fin 9)).map anchorTurn)) = a := by
+      apply action_eq_of_markers
+      intro k
+      simp [wordCornerAction, CornerAction.id, CornerAction.onSticker, CornerAction.comp]
+    simp only [shift, List.foldr_nil, he]
+  | cons t w ih =>
+    change fastStep t (shift (denseKey (encode a)) w) = _
+    rw [ih, fastStep_eq, step, decode_encode (anchored_comp ha (anchoredWord w))]
+    have he : (a.comp (wordCornerAction (w.map anchorTurn))).comp
+        (generatorCornerAction (anchorTurn t)) =
+        a.comp (wordCornerAction ((t :: w).map anchorTurn)) := by
+      apply action_eq_of_markers
+      intro k
+      simp only [List.map_cons, wordCornerAction, CornerAction.comp_apply]
+    rw [he]
+
+set_option maxRecDepth 16384 in
+set_option maxHeartbeats 0 in
+private theorem holesChecked (b : Fin 70) : checkHoles b = true := by
+  fin_cases b <;> decide +kernel
+
+theorem in_holes {p : Fin 5040} {q : Fin 729} (h : seen (p, q) = false) :
+    (rowOffset p, q) ∈ holes[(rowBlock p).val] := by
+  let b := rowBlock p
+  let j := rowOffset p
+  have hpack := congrArg (fun x : Nat => x.testBit (1024 * j.val + q.val))
+    (beq_iff_eq.mp (holesChecked b))
+  have hten : cornerLayers[10][b.val].testBit (1024 * j.val + q.val) = false := by
+    rw [← rowAt_testBit _ b j (q.isLt.trans (by decide))]
+    change (rowAt cornerLayers[10] (rowEquiv (rowBlock p, rowOffset p))).testBit q.val = false
+    rw [rowIndex]
+    exact h
+  have heleven : cornerLayers[11][b.val].testBit (1024 * j.val + q.val) = true := by
+    rw [← rowAt_testBit _ b j (q.isLt.trans (by decide))]
+    exact full_layer_bit _ q
+  change ((cornerLayers[10][b.val]) ||| holeMask b).testBit _ = _ at hpack
+  rw [Nat.testBit_or, hten, Bool.false_or, heleven] at hpack
+  rcases (foldl_or_testBit _ _ _ _).mp hpack with hzero | ⟨⟨j',q'⟩, hm, he⟩
+  · simp at hzero
+  · rw [Nat.testBit_two_pow] at he
+    have heq : 1024 * j'.val + q'.val = 1024 * j.val + q.val := of_decide_eq_true he
+    have hj : j' = j := by apply Fin.ext; have := q.isLt; have := q'.isLt; omega
+    have hq : q' = q := by apply Fin.ext; rw [hj] at heq; omega
+    rwa [hj, hq] at hm
+
+end Rubik.Cube.Odd.HTM.CornerAnchor.ShortSetup

@@ -11,7 +11,8 @@ namespace Rubik.Cube.Odd.HTM.CornerAnchor
 
 open Network Checks
 
-private theorem rowAt_testBit (layer : RowLayer) (b : Fin 70) (j : Fin 72)
+/-- Read a twist bit from its packed permutation block. -/
+theorem rowAt_testBit (layer : RowLayer) (b : Fin 70) (j : Fin 72)
     {q : Nat} (hq : q < 1024) :
     (rowAt layer (rowEquiv (b, j))).testBit q =
       layer[b.val].testBit (1024 * j.val + q) := by
@@ -34,7 +35,8 @@ private theorem packet_testBit (f : Fin 72 → Nat) (j : Fin 72) {q : Nat} (hq :
     congr
   simp only [he, Option.map_some, Option.getD_some]
 
-private theorem foldl_or_testBit {α : Type*} (xs : List α) (f : α → Nat) (acc k : Nat) :
+/-- A bit set in a union is set in the initial mask or in one of the inserted masks. -/
+theorem foldl_or_testBit {α : Type*} (xs : List α) (f : α → Nat) (acc k : Nat) :
     ((xs.foldl (fun x t => x ||| f t) acc).testBit k = true) ↔
       acc.testBit k = true ∨ (∃ x ∈ xs, (f x).testBit k = true) := by
   induction xs generalizing acc with
@@ -142,19 +144,30 @@ private theorem verifiedLayers (n : Nat) (hn : n ≤ 11) :
     let d : Fin 11 := ⟨n, by omega⟩
     exact layer_sound d allPredecessors_checked allRoutes_checked (allLayers_checked d) (ih (by omega))
 
+/-- An anchored corner state marked in layer `n` has a word of length at most `n`. -/
+theorem word_of_layer (n : Nat) (hn : n ≤ 11) (a : CornerAction) (ha : Anchored a)
+    (h : (rowAt (getElem cornerLayers n (by omega)) (denseKey (encode a)).1).testBit
+      (denseKey (encode a)).2.val = true) :
+    ∃ w : List Turn, w.length ≤ n ∧ wordCornerAction w = a := by
+  obtain ⟨w, hw, _, hanchored, he⟩ := verifiedLayers n hn _ _ h
+  exact ⟨w, hw, encode_injective hanchored ha (denseKey.injective he)⟩
+
+/-- The eleven-turn layer contains every anchored corner state. -/
+theorem full_layer_bit (p : Fin 5040) (q : Fin 729) :
+    (rowAt cornerLayers[11] p).testBit q.val = true := by
+  obtain ⟨⟨b, j⟩, rfl⟩ := rowEquiv.surjective p
+  rw [rowAt_testBit _ b j (q.isLt.trans (by decide))]
+  have he : cornerLayers[11] = Vector.replicate 70 (spreadRows 1024 72 (2 ^ 729 - 1)) := rfl
+  rw [he, Vector.getElem_replicate, spreadRows_testBit 1024 72 _ j.val q.val j.isLt
+    (q.isLt.trans (by decide)), Nat.testBit_two_pow_sub_one]
+  exact decide_eq_true q.isLt
+
 /-- Every anchored corner state has a word of length at most eleven using
 only turns that fix the anchor. -/
 theorem existsWordUsingMoves (p : Fin 5040) (q : Fin 729) :
     ∃ w : List Turn, w.length ≤ 11 ∧ (∀ t ∈ w, t ∈ moves) ∧
       denseKey (encode (wordCornerAction w)) = (p, q) := by
-  obtain ⟨⟨b, j⟩, rfl⟩ := rowEquiv.surjective p
-  have hbit : (rowAt cornerLayers[11] (rowEquiv (b, j))).testBit q.val = true := by
-    rw [rowAt_testBit _ b j (q.isLt.trans (by decide))]
-    have he : cornerLayers[11] = Vector.replicate 70 (spreadRows 1024 72 (2 ^ 729 - 1)) := rfl
-    rw [he, Vector.getElem_replicate, spreadRows_testBit 1024 72 _ j.val q.val j.isLt
-      (q.isLt.trans (by decide)), Nat.testBit_two_pow_sub_one]
-    exact decide_eq_true q.isLt
-  obtain ⟨w, hw, hm, _, he⟩ := verifiedLayers 11 le_rfl _ _ hbit
+  obtain ⟨w, hw, hm, _, he⟩ := verifiedLayers 11 le_rfl _ _ (full_layer_bit p q)
   exact ⟨w, hw, hm, he⟩
 
 end Rubik.Cube.Odd.HTM.CornerAnchor
