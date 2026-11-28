@@ -27,7 +27,8 @@ theorem rowAt_testBit (layer : RowLayer) (b : Fin 70) (j : Fin 72)
   simp only [rowAt, Nat.testBit_mod_two_pow, hq, decide_true, Bool.true_and, hb, hj,
     Nat.testBit_shiftRight]
 
-private theorem packet_testBit (f : Fin 72 → Nat) (j : Fin 72) {q : Nat} (hq : q < 1024) :
+/-- Read one bit from the corresponding lane of a packed block. -/
+theorem packet_testBit (f : Fin 72 → Nat) (j : Fin 72) {q : Nat} (hq : q < 1024) :
     (packet f).testBit (1024 * j.val + q) = (f j).testBit q := by
   rw [packet, packRows_testBit _ _ _ _ hq, List.getElem?_map]
   have he : (List.finRange 72)[j.val]? = some j := by
