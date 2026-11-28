@@ -13,6 +13,10 @@ import Rubik.OddHTMDiameterOrbitCache
 import Rubik.OddHTMDiameterOrbitCoverage
 import Rubik.OddHTMDiameterOrbitDirect
 import Rubik.OddHTMDiameterOrbitGeometry
+import Rubik.OddHTMDiameterEndgameCheck
+import Rubik.OddHTMDiameterEndgameCoverage
+import Rubik.OddHTMDiameterEndgameGeometry
+import Rubik.OddHTMDiameterEndgameTail
 import Mathlib.Tactic
 
 /-! A stabilizer chain gives a short certificate for a uniform 3×3×3 face-turn
@@ -1046,7 +1050,7 @@ private def replyFixes (e reply : DiameterTail.Entry) : Bool :=
 
 private def checkReply (e : DiameterTail.Entry) : Bool :=
   decide (e.turnCount ≤ 10) ||
-    (replyFor e).any (fun reply => decide (reply.turnCount ≤ 26) && replyFixes e reply)
+    (replyFor e).any (fun reply => decide (reply.turnCount ≤ 24) && replyFixes e reply)
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 0 in
@@ -1085,9 +1089,9 @@ private theorem reply_fixes_sound {e reply : DiameterTail.Entry}
   rw [List.drop_length] at hfinal
   exact hfinal
 
-private theorem solve_difficult_tail {e : DiameterTail.Entry}
-    (he : e ∈ DiameterTriple.levels12.toList.flatten) (hlen : 10 < e.turnCount) :
-    SolvedBy 26 (wordAction (tailWord e) * wordAction (tailWord DiameterFinish.difficultTail)) := by
+private theorem solve_difficult_tail {budget : ℕ} {e : DiameterTail.Entry}
+    (he : e ∈ DiameterTriple.levels12.toList.flatten) (hlen : 10 < e.turnCount) (hbudget : 24 ≤ budget) :
+    SolvedBy budget (wordAction (tailWord e) * wordAction (tailWord DiameterFinish.difficultTail)) := by
   have hc := checked_entry_of_mem tripleReplies_checked he
   simp only [checkReply, Bool.or_eq_true, decide_eq_true_eq] at hc
   rcases hc with hs | hc
@@ -1095,11 +1099,11 @@ private theorem solve_difficult_tail {e : DiameterTail.Entry}
   cases hreply : replyFor e with
   | none => simp [hreply] at hc
   | some reply =>
-    have hcheck : (decide (reply.turnCount ≤ 26) && replyFixes e reply) = true := by
+    have hcheck : (decide (reply.turnCount ≤ 24) && replyFixes e reply) = true := by
       simpa only [hreply, Option.any_some] using hc
     obtain ⟨hcount, hfix⟩ := Bool.and_eq_true_iff.mp hcheck
     refine ⟨(tailWord reply).map turnAt, ?_, reply_fixes_sound he hfix⟩
-    simpa only [List.length_map, tailWord, decodeWord_length] using of_decide_eq_true hcount
+    simpa only [List.length_map, tailWord, decodeWord_length] using (of_decide_eq_true hcount).trans hbudget
 
 private theorem solve_after_pairs {p : PositionPerm}
     (hp : p ∈ StabilizerChain.products (chain (wordLevels.drop 12))) : SolvedBy 26 p := by
@@ -1121,7 +1125,7 @@ private theorem solve_after_pairs {p : PositionPerm}
     rcases tail_short_or_difficult hf with hshort | hsame
     · omega
     · rw [← hprod, hsame]
-      exact solve_difficult_tail he hlong
+      exact solve_difficult_tail he hlong (by decide)
 
 /-- The two paired edge levels and the corners take at most 34 turns.
 The remaining edge levels take at most 26, using direct solutions for
@@ -1184,6 +1188,143 @@ private theorem orbitPairProjection (i : DiameterOrbit.LeftIndex) (j : DiameterO
     DiameterOrbit.projection_of_checks ha hb hfix]
   rfl
 
+private def endgameWord (i : DiameterEndgame.FrontIndex) (j : DiameterEndgame.TailIndex) :
+    List (Fin 18) :=
+  tailWord (DiameterEndgame.tailEntry j) ++ tailWord (DiameterEndgame.frontEntry i)
+
+private theorem endgame_eval (i : DiameterEndgame.FrontIndex) (j : DiameterEndgame.TailIndex) :
+    wordAction (endgameWord i j) =
+      wordAction (tailWord (DiameterEndgame.frontEntry i)) *
+        wordAction (tailWord (DiameterEndgame.tailEntry j)) := by
+  simp only [endgameWord, wordAction, List.map_append, eval_append]
+
+private theorem endgame_image {i : DiameterEndgame.FrontIndex} {j : DiameterEndgame.TailIndex}
+    (ha : DiameterEndgame.checkFront i = true) (hb : DiameterEndgame.checkTail j = true)
+    (k : Fin 16) :
+    wordAction (endgameWord i j) (stickerAt (DiameterEndgame.edge k)) =
+      stickerAt (DiameterEndgame.edge
+        (DiameterEndgame.combined (DiameterEndgame.frontRecord i) (DiameterEndgame.tailRecord j) k)) := by
+  rw [endgame_eval, Equiv.Perm.mul_apply, DiameterEndgame.combined_of_checks ha hb,
+    ← tailImage_matches, ← tailImage_matches]
+  rfl
+
+private theorem endgame_fixed (i : DiameterEndgame.FrontIndex) (j : DiameterEndgame.TailIndex)
+    (k : Fin 54) (hk : k ∈ DiameterEndgame.fixedIndices) :
+    wordAction (endgameWord i j) (stickerAt k) = stickerAt k := by
+  have h := checked_entry_of_mem triple12_checked (DiameterEndgame.frontEntry_mem i)
+  simp only [checkBlockEntry, Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at h
+  have ht := (tailEntry_checked (DiameterEndgame.tailEntry_mem j)).2.1
+  have hkp : k ∈ fixedPivots := List.mem_append_left ([18, 26, 39] : List (Fin 54)) hk
+  rw [endgame_eval, Equiv.Perm.mul_apply, ← tailImage_matches, ht k hkp,
+    ← tailImage_matches, h.1.2 k hk]
+
+private theorem endgamePivots :
+    finishPivots = DiameterEndgame.fixedIndices ++
+      (List.finRange 7).map (fun k => DiameterEndgame.edge (DiameterEndgame.active k)) := by
+  decide +kernel
+
+private theorem solve_endgame_fits {i : DiameterEndgame.FrontIndex} {j : DiameterEndgame.TailIndex}
+    (ha : DiameterEndgame.checkFront i = true) (hb : DiameterEndgame.checkTail j = true)
+    (h : DiameterEndgame.fits i j = true) : SolvedBy 24 (wordAction (endgameWord i j)) := by
+  have hla := DiameterEndgame.length_of_check ha
+  have hlb := DiameterEndgame.length_of_check hb
+  simp only [DiameterEndgame.fits, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq,
+    beq_iff_eq, hla, hlb] at h
+  rcases h with h | ⟨rfl, h⟩
+  · refine ⟨undo inverseTurn ((endgameWord i j).map turnAt), ?_, ?_⟩
+    · simpa only [undo_length, List.length_map, endgameWord, List.length_append, tailWord,
+        decodeWord_length, Nat.add_comm] using h
+    · simp only [eval_undo _ _ inverseTurn_action, wordAction]
+      exact inv_mul_cancel _
+  · rw [endgame_eval, DiameterEndgame.difficultIndex_entry]
+    exact solve_difficult_tail (DiameterEndgame.frontEntry_mem i) h (by decide)
+
+private theorem solve_endgame_direct {i : DiameterEndgame.FrontIndex} {j : DiameterEndgame.TailIndex}
+    {reply : DiameterJoint.Reply}
+    (ha : DiameterEndgame.checkFront i = true) (hb : DiameterEndgame.checkTail j = true)
+    (h : DiameterEndgame.checkDirect i j reply = true) :
+    SolvedBy 24 (wordAction (endgameWord i j)) := by
+  simp only [DiameterEndgame.checkDirect, Bool.and_eq_true, decide_eq_true_eq,
+    List.all_eq_true, beq_iff_eq] at h
+  obtain ⟨⟨hlen, hfixed⟩, hactive⟩ := h
+  refine ⟨reply.word.map turnAt, ?_, ?_⟩
+  · simpa only [List.length_map, DiameterJoint.Reply.word, decodeWord_length] using hlen
+  change wordAction reply.word * wordAction (endgameWord i j) = 1
+  have hm : wordAction reply.word * wordAction (endgameWord i j) ∈
+      StabilizerChain.products (chain wordLevels) := by
+    simpa only [List.map_append, eval_append, wordAction] using
+      wordAction_mem_products ((endgameWord i j ++ reply.word).map turnAt)
+  have hProduct := wordLevels_drop_fixed wordLevels.length hm
+  have he := hProduct (by
+    intro l hl
+    have hmark : l.1 ∈ finishPivots :=
+      finishPivots_eq ▸ List.mem_map_of_mem (List.mem_of_mem_take hl)
+    rw [endgamePivots, List.mem_append] at hmark
+    rw [Equiv.Perm.mul_apply]
+    rcases hmark with hmem | hmem
+    · rw [endgame_fixed _ _ _ hmem, ← jointImage_matches, hfixed _ hmem]
+    · obtain ⟨k, _, hk⟩ := List.mem_map.mp hmem
+      rw [← hk, endgame_image ha hb, ← jointImage_matches, hactive k (List.mem_finRange k)])
+  rw [List.drop_length] at he
+  exact he
+
+private theorem solve_endgame_route {i : DiameterEndgame.FrontIndex} {j : DiameterEndgame.TailIndex}
+    {route : DiameterEndgame.Route}
+    (ha : DiameterEndgame.checkFront i = true) (hb : DiameterEndgame.checkTail j = true)
+    (hc : DiameterEndgame.checkFront route.front = true) (hd : DiameterEndgame.checkTail route.tail = true)
+    (h : DiameterEndgame.checkRoute i j route = true) :
+    SolvedBy 24 (wordAction (endgameWord i j)) := by
+  simp only [DiameterEndgame.checkRoute, Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at h
+  let s := DiameterOrbit.symmetry route.symmetry
+  let q := s * wordAction (endgameWord i j) * s⁻¹
+  have hs : s ∈ symmetries := DiameterOrbit.symmetry_mem _
+  obtain ⟨w, _, hw⟩ := word_conjugate hs ((endgameWord i j).map turnAt)
+  change eval action w = q at hw
+  have hq : q ∈ StabilizerChain.products (chain wordLevels) := hw ▸ wordAction_mem_products w
+  have hAgree : ∀ l ∈ wordLevels.take wordLevels.length,
+      wordAction (endgameWord route.front route.tail) (stickerAt l.1) = q (stickerAt l.1) := by
+    intro l hl
+    have hm : l.1 ∈ finishPivots :=
+      finishPivots_eq ▸ List.mem_map_of_mem (List.mem_of_mem_take hl)
+    rw [endgamePivots, List.mem_append] at hm
+    rcases hm with hm | hm
+    · exact (endgame_fixed _ _ _ hm).trans (DiameterEndgame.rotatedFixed
+        (endgameWord i j) route.symmetry (endgame_fixed i j) hm).symm
+    · obtain ⟨k, _, hk⟩ := List.mem_map.mp hm
+      rw [← hk, endgame_image hc hd]
+      change _ = (DiameterOrbit.symmetry route.symmetry * wordAction (endgameWord i j) *
+        (DiameterOrbit.symmetry route.symmetry)⁻¹) _
+      rw [Equiv.Perm.mul_apply, Equiv.Perm.mul_apply, DiameterEndgame.backward_matches,
+        endgame_image ha hb, DiameterEndgame.forward_matches, h.2 k (List.mem_finRange k)]
+  have he := matching_word_drops wordLevels.length hq (endgameWord route.front route.tail) hAgree
+  rw [List.drop_length] at he
+  change (wordAction (endgameWord route.front route.tail))⁻¹ * q = 1 at he
+  have hqSolved : SolvedBy 24 q := inv_mul_eq_one.mp he ▸ solve_endgame_fits hc hd h.1
+  have ht := solvedBy_conjugate (symmetries_inv hs) hqSolved
+  change SolvedBy 24 (s⁻¹ * (s * wordAction (endgameWord i j) * s⁻¹) * (s⁻¹)⁻¹) at ht
+  rwa [show s⁻¹ * (s * wordAction (endgameWord i j) * s⁻¹) * (s⁻¹)⁻¹ =
+    wordAction (endgameWord i j) by group] at ht
+
+private theorem solve_after_pairs_24 {p : PositionPerm}
+    (hp : p ∈ StabilizerChain.products (chain (wordLevels.drop 12))) : SolvedBy 24 p := by
+  obtain ⟨a, ha, halen, hrest⟩ := choose_triple_entry hp
+  obtain ⟨b, hb, hbeval⟩ := tail_entry_of_products hrest
+  obtain ⟨i, rfl⟩ := DiameterEndgame.exists_frontEntry ha
+  obtain ⟨j, rfl⟩ := DiameterEndgame.exists_tailEntry hb
+  obtain ⟨row, hac, hr⟩ := DiameterEndgame.frontChecked i
+  have hbc := DiameterEndgame.tailChecked j
+  have hlen : DiameterEndgame.lengthOf (DiameterEndgame.frontRecord i) ≤ 12 := by
+    rwa [DiameterEndgame.length_of_check hac]
+  have hprod : wordAction (endgameWord i j) = p := by
+    rw [endgame_eval, hbeval]
+    group
+  rw [← hprod]
+  rcases DiameterEndgame.choice_of_row (j := j) hr hlen with h | ⟨route, h⟩ | ⟨reply, h⟩
+  · exact solve_endgame_fits hac hbc h
+  · obtain ⟨_, hfront, _⟩ := DiameterEndgame.frontChecked route.front
+    exact solve_endgame_route hac hbc hfront (DiameterEndgame.tailChecked route.tail) h
+  · exact solve_endgame_direct hac hbc h
+
 private theorem orbitPairLength (i : DiameterOrbit.LeftIndex) (j : DiameterOrbit.RightIndex)
     (ha : DiameterOrbit.checkLeft i = true) (hb : DiameterOrbit.checkRight j = true)
     (h : DiameterOrbit.lengthOf (DiameterOrbit.leftRecord i) +
@@ -1203,7 +1344,7 @@ private theorem solve_from_orbit_word {p : PositionPerm} {word : List (Fin 18)}
       wordAction word (stickerAt k) = p (stickerAt k))
     (hedge : ∀ k : Fin 4,
       wordAction word (stickerAt (DiameterOrbit.pivot k)) = p (stickerAt (DiameterOrbit.pivot k))) :
-    SolvedBy 41 p := by
+    SolvedBy 39 p := by
   have hmatch : ∀ row ∈ wordLevels.take 12, wordAction word (stickerAt row.1) = p (stickerAt row.1) := by
     intro row hr
     have hk : row.1 ∈ (wordLevels.take 12).map Prod.fst := List.mem_map_of_mem hr
@@ -1213,18 +1354,18 @@ private theorem solve_from_orbit_word {p : PositionPerm} {word : List (Fin 18)}
     · obtain ⟨k, _, hk⟩ := List.mem_map.mp he
       rw [← hk]
       exact hedge k
-  obtain ⟨tail, ht, hsolved⟩ := solve_after_pairs (matching_word_drops 12 hp word hmatch)
+  obtain ⟨tail, ht, hsolved⟩ := solve_after_pairs_24 (matching_word_drops 12 hp word hmatch)
   refine ⟨undo inverseTurn (word.map turnAt) ++ tail, ?_, ?_⟩
   · simp only [List.length_append, undo_length, List.length_map]
     omega
   · simpa only [eval_append, eval_undo _ _ inverseTurn_action, mul_assoc, wordAction] using hsolved
 
-private theorem solve_after_corners_41
+private theorem solve_after_corners_39
     (checkedLeft : ∀ i : DiameterOrbit.LeftIndex, ∃ row,
       DiameterOrbit.checkLeft i = true ∧ DiameterOrbit.checkRow i row = true)
     (checkedRight : ∀ j : DiameterOrbit.RightIndex, DiameterOrbit.checkRight j = true)
     {p : PositionPerm} (hp : p ∈ StabilizerChain.products (chain (wordLevels.drop 8))) :
-    SolvedBy 41 p := by
+    SolvedBy 39 p := by
   obtain ⟨a, ha, _, h10⟩ := choose_pair8_entry hp
   obtain ⟨b, hb, _, h12⟩ := choose_pair10_entry h10
   obtain ⟨i, rfl⟩ := DiameterOrbit.exists_leftEntry ha
@@ -1288,7 +1429,7 @@ private theorem solve_after_corners_41
       change (s * wordAction sourceWord * s⁻¹) _ = _ at h
       rw [hsource] at h
       exact h
-    have hqSolved : SolvedBy 41 q := by
+    have hqSolved : SolvedBy 39 q := by
       rcases hwitness with hlen | ⟨d, hdl, hdr⟩
       · exact solve_from_orbit_word hq (orbitPairLength _ _ hleft' hright' hlen)
           (fun k hk => (orbitPairCorners _ _ k hk).trans (hc' k hk).symm)
@@ -1304,22 +1445,28 @@ private theorem solve_after_corners_41
         · intro k
           rw [he' k, ← jointImage_matches, hedges k (List.mem_finRange k)]
     have h := solvedBy_conjugate (symmetries_inv hs) hqSolved
-    change SolvedBy 41 (s⁻¹ * (s * p * s⁻¹) * (s⁻¹)⁻¹) at h
+    change SolvedBy 39 (s⁻¹ * (s * p * s⁻¹) * (s⁻¹)⁻¹) at h
     rwa [show s⁻¹ * (s * p * s⁻¹) * (s⁻¹)⁻¹ = p by group] at h
 
-/-- Every outer-turn scramble of a 3×3×3 cube has a solution in 54 face turns.
+/-- Every outer-turn scramble of a 3×3×3 cube has a solution in 52 face turns.
 The corners take up to thirteen turns, the four edge pivots up to fifteen,
-and the finish up to twenty-six. -/
-theorem outerDiameter_le_54 : OuterDiameterLE 54 := by
+and the finish up to twenty-four. -/
+theorem outerDiameter_le_52 : OuterDiameterLE 52 := by
   apply outerDiameter_of_word_bound
   intro w
   obtain ⟨setup, hs, h8⟩ := corner_solved_in_edge_chain w
   obtain ⟨last, hl, hsolve⟩ :=
-    solve_after_corners_41 DiameterOrbit.leftChecked DiameterOrbit.rightChecked h8
+    solve_after_corners_39 DiameterOrbit.leftChecked DiameterOrbit.rightChecked h8
   refine ⟨setup ++ last, ?_, ?_⟩
   · simp only [List.length_append]
     omega
   · simpa only [eval_append, mul_assoc] using hsolve
+
+/-- The 54-turn bound follows from the 52-turn bound. -/
+theorem outerDiameter_le_54 : OuterDiameterLE 54 := by
+  intro w hw
+  obtain ⟨u, hlen, houter, hsolve⟩ := outerDiameter_le_52 w hw
+  exact ⟨u, hlen.trans (by decide), houter, hsolve⟩
 
 /-- The 55-turn bound follows from the 54-turn bound. -/
 theorem outerDiameter_le_55 : OuterDiameterLE 55 := by
@@ -1367,6 +1514,13 @@ theorem outerDiameter_le_330 : OuterDiameterLE 330 := by
 end Rubik.Cube.Odd.HTM
 
 namespace Rubik.Cube.Odd
+
+/-- The reduced stickers of an odd cube can be solved in at most 54 moves,
+including face-center alignment. -/
+theorem solve_reduced_le_54 {m : ℕ} (scramble : List (Move m)) :
+    ∃ word : List (Move m), word.length ≤ 54 ∧
+      ∀ s : Sticker m, ReducedSticker s → execute word (execute scramble solved) s = solved s :=
+  solve_reduced HTM.outerDiameter_le_52 scramble
 
 /-- The reduced stickers of an odd cube can be solved in at most 56 moves,
 including face-center alignment. -/

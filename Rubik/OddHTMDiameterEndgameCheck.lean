@@ -1,0 +1,100 @@
+module
+
+public import Rubik.OddHTMDiameterEndgame
+public import Rubik.OddHTMDiameterFinishData
+import Mathlib.Tactic
+
+/-! Soundness of the cached entries and of the endgame coverage rows. -/
+
+public section
+
+namespace Rubik.Cube.Odd.HTM.DiameterEndgame
+
+open DiameterJoint (pairImage)
+open DiameterOrbit (field)
+
+private theorem batchEntry_mem {n : Nat} (batches : Vector (List DiameterTail.Entry) n)
+    (width : ∀ i : Fin n, batches[i.val].length = 32) (k : Fin (32 * n)) :
+    batchEntry batches width k ∈ batches.toList.flatten := by
+  let i : Fin n := ⟨k.val / 32, by have := k.isLt; omega⟩
+  have hi : i.val < batches.toList.length := by simpa only [Vector.length_toList] using i.isLt
+  exact List.mem_flatten.mpr ⟨batches[i.val], List.getElem_mem hi, List.getElem_mem _⟩
+
+private theorem exists_batchEntry {n : Nat} (batches : Vector (List DiameterTail.Entry) n)
+    (width : ∀ i : Fin n, batches[i.val].length = 32) {e : DiameterTail.Entry}
+    (h : e ∈ batches.toList.flatten) : ∃ k : Fin (32 * n), batchEntry batches width k = e := by
+  obtain ⟨batch, hm, he⟩ := List.mem_flatten.mp h
+  obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
+  have hj' : j < n := by simpa only [Vector.length_toList] using hj
+  change e ∈ batches[j] at he
+  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem he
+  have hi' : i < 32 := by simpa only [width ⟨j, hj'⟩] using hi
+  refine ⟨⟨32 * j + i, by omega⟩, ?_⟩
+  simp only [batchEntry, show (32 * j + i) / 32 = j by omega,
+    show (32 * j + i) % 32 = i by omega]
+
+theorem frontEntry_mem (i : FrontIndex) : frontEntry i ∈ DiameterTriple.levels12.toList.flatten :=
+  batchEntry_mem DiameterTriple.levels12 frontWidth i
+
+theorem tailEntry_mem (j : TailIndex) : tailEntry j ∈ DiameterTail.batches.toList.flatten :=
+  batchEntry_mem DiameterTail.batches tailWidth j
+
+theorem exists_frontEntry {e : DiameterTail.Entry} (h : e ∈ DiameterTriple.levels12.toList.flatten) :
+    ∃ i : FrontIndex, frontEntry i = e := exists_batchEntry _ _ h
+
+theorem exists_tailEntry {e : DiameterTail.Entry} (h : e ∈ DiameterTail.batches.toList.flatten) :
+    ∃ j : TailIndex, tailEntry j = e := exists_batchEntry _ _ h
+
+theorem length_of_check {code : Nat} {e : DiameterTail.Entry} (h : checkEntry code e = true) :
+    lengthOf code = e.turnCount :=
+  beq_iff_eq.mp (Bool.and_eq_true_iff.mp h).1
+
+private theorem image_of_check {code : Nat} {e : DiameterTail.Entry} (h : checkEntry code e = true)
+    (i : Fin 16) : edge (image code i) = pairImage e (edge i) :=
+  beq_iff_eq.mp (List.all_eq_true.mp (Bool.and_eq_true_iff.mp h).2 i (List.mem_finRange i))
+
+theorem combined_of_checks {i : FrontIndex} {j : TailIndex}
+    (ha : checkFront i = true) (hb : checkTail j = true) (k : Fin 16) :
+    edge (combined (frontRecord i) (tailRecord j) k) =
+      pairImage (frontEntry i) (pairImage (tailEntry j) (edge k)) := by
+  rw [combined, image_of_check ha, image_of_check hb]
+
+set_option maxRecDepth 16384 in
+set_option maxHeartbeats 0 in
+private theorem expensiveTails_eq (n : Fin 13) :
+    expensiveTails n.val = (List.finRange 960).filter
+      (fun j => decide (24 < n.val + lengthOf (tailRecord j))) := by
+  fin_cases n <;> decide +kernel
+
+private theorem code_checked {i : FrontIndex} {j : TailIndex} {row : Nat}
+    (h : checkRow i row = true) (hj : j ∈ expensiveTails (lengthOf (frontRecord i))) :
+    ∃ code, checkCase i j code = true := by
+  have hm : j ∈ ((expensiveTails (lengthOf (frontRecord i))).zipIdx.map Prod.fst) := by
+    simpa using hj
+  obtain ⟨pair, hpair, he⟩ := (List.mem_map (f := Prod.fst)).mp hm
+  rcases pair with ⟨j', k⟩
+  change j' = j at he
+  subst j
+  exact ⟨field row 26 k, List.all_eq_true.mp h (j', k) hpair⟩
+
+theorem choice_of_row {i : FrontIndex} {j : TailIndex} {row : Nat}
+    (h : checkRow i row = true) (hlen : lengthOf (frontRecord i) ≤ 12) :
+    fits i j = true ∨ (∃ route, checkRoute i j route = true) ∨
+      ∃ reply, checkDirect i j reply = true := by
+  by_cases hshort : lengthOf (frontRecord i) + lengthOf (tailRecord j) ≤ 24
+  · exact Or.inl (by simp only [fits, decide_eq_true hshort, Bool.true_or])
+  have hj : j ∈ expensiveTails (lengthOf (frontRecord i)) := by
+    rw [expensiveTails_eq ⟨lengthOf (frontRecord i), by omega⟩]
+    exact List.mem_filter.mpr ⟨List.mem_finRange _, decide_eq_true (Nat.lt_of_not_le hshort)⟩
+  obtain ⟨code, hc⟩ := code_checked h hj
+  simp only [checkCase] at hc
+  split at hc
+  · exact Or.inl hc
+  · split at hc
+    · exact Or.inr (Or.inl ⟨_, hc⟩)
+    · exact Or.inr (Or.inr ⟨_, hc⟩)
+
+theorem difficultIndex_entry : tailEntry difficultIndex = DiameterFinish.difficultTail := by
+  rfl
+
+end Rubik.Cube.Odd.HTM.DiameterEndgame
