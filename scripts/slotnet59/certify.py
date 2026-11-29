@@ -14,7 +14,10 @@ so later stages need neither the previous checks nor older checkpoint data.
 import argparse
 from array import array
 from bisect import bisect_left
+from collections import deque
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextlib import ExitStack, redirect_stdout
+from functools import partial
 from io import StringIO
 from mmap import ACCESS_READ, mmap
 import os
@@ -22,6 +25,7 @@ from pathlib import Path
 from struct import iter_unpack
 import subprocess
 import sys
+from threading import Lock
 
 from checkpoints import compact_mask
 from windows import FULL, bitmap, first_masks, open_rows
@@ -35,15 +39,21 @@ namespace Rubik.Cube.Slotnet59.Generated
 """
 
 
-def write_module(directory, name, imports, body, *, private_imports=(), expose=False):
-    with (directory / f"{name}.lean").open("x", encoding="utf-8", newline="\n") as output:
-        output.write("module\n\n")
-        for dependency in imports:
-            output.write(f"public import {dependency}\n")
-        for dependency in private_imports:
-            output.write(f"import {dependency}\n")
-        scope = "@[expose] public section" if expose else "public section"
-        output.write(f"\n{scope}\n\n{HEADER}\n{body}\nend Rubik.Cube.Slotnet59.Generated\n")
+def write_module(directory, name, imports, body, *, private_imports=(), expose=False, resume=False):
+    path = directory / f"{name}.lean"
+    scope = "@[expose] public section" if expose else "public section"
+    source = "".join([
+        "module\n\n",
+        *(f"public import {dependency}\n" for dependency in imports),
+        *(f"import {dependency}\n" for dependency in private_imports),
+        f"\n{scope}\n\n{HEADER}\n{body}\nend Rubik.Cube.Slotnet59.Generated\n",
+    ]).encode("utf-8")
+    if resume and path.exists():
+        if path.read_bytes() != source:
+            raise ValueError(f"Existing source differs from the generated module: {path}")
+    else:
+        with path.open("xb") as output:
+            output.write(source)
     print(name)
 
 
@@ -91,7 +101,8 @@ def joins(entries, name, declare):
     return name
 
 
-def emit_stage(directory, snapshots, stage, bank, width, per_part):
+def emit_stage(directory, snapshots, stage, bank, width, per_part, resume=False):
+    write = partial(write_module, directory, resume=resume)
     masks = array("I", first_masks())
     prefix = f"Slotnet59Stage{stage:02}"
     prev = f"Slotnet59Stage{stage + 1:02}"
@@ -103,13 +114,13 @@ def emit_stage(directory, snapshots, stage, bank, width, per_part):
     if stage < 38:
         context_imports.append(f"{prev}Data")
     context = f"{prefix}Context"
-    write_module(directory, context, context_imports, f"""
+    write(context, context_imports, f"""
 def {name}Picker : SwitchPicker := atomicPicker (libraryPicker verifiedBankLookup)
 def {name}After : BitVec 24 → Nat := {after}
 def {name}Stage : Rubik.Cube.OneTurnStage := firstStages[{stage - 1}]'(by decide)
 """, expose=True)
     if stage == 1:
-        emit_final(directory, prefix, context, prev, len(masks), width, per_part)
+        emit_final(write, prefix, context, prev, len(masks), width, per_part)
         return
     check = f"{name}Picker {name}After {name}Stage"
     data_modules = []
@@ -149,16 +160,15 @@ def {name}Stage : Rubik.Cube.OneTurnStage := firstStages[{stage - 1}]'(by decide
             root = joins(blocks, part, lambda *node: declare_node(data, proofs, *node))
             part_module = f"{prefix}DataPart{offset // per_part}"
             check_module = f"{prefix}Check{offset // per_part}"
-            write_module(directory, part_module, ["Rubik.Slotnet59RankBlocks"], "\n\n".join(data),
-                         expose=True)
-            write_module(directory, check_module, [part_module, context], "\n\n".join(proofs))
+            write(part_module, ["Rubik.Slotnet59RankBlocks"], "\n\n".join(data), expose=True)
+            write(check_module, [part_module, context], "\n\n".join(proofs))
             data_modules.append(part_module)
             check_modules.append(check_module)
             parts.append((blocks[0][0], root))
     data, proofs = [], []
     root = joins(parts, f"{name}Tree", lambda *node: declare_node(data, proofs, *node, private=True))
     data.append(f"def {name}Rows : RankBlocks := {root}")
-    write_module(directory, f"{prefix}Data", data_modules, "\n\n".join(data), expose=True)
+    write(f"{prefix}Data", data_modules, "\n\n".join(data), expose=True)
     proof_imports = [*check_modules]
     sound = "targetBitmap_sound"
     if stage < 38:
@@ -170,18 +180,16 @@ def {name}Stage : Rubik.Cube.OneTurnStage := firstStages[{stage - 1}]'(by decide
   exact RankBlocks.sound {check} _ {name}Rows {sound} {root}Checked
 
 #print axioms {name}Sound""")
-    write_module(directory, f"{prefix}Proof", [f"{prefix}Data"], "\n\n".join(proofs),
-                 private_imports=proof_imports)
+    write(f"{prefix}Proof", [f"{prefix}Data"], "\n\n".join(proofs), private_imports=proof_imports)
 
 
-def emit_final(directory, prefix, context, prev, row_count, width, per_part):
+def emit_final(write, prefix, context, prev, row_count, width, per_part):
     blocks = (row_count + width - 1) // width
     test = "s1Window"
     common_check = (f"checkWindow s1Picker (fun _ => fullBitmap) s1After s1Stage"
                     f" ({width} * index) {width}")
     shared = f"{prefix}Window"
-    write_module(directory, shared, [context],
-                 f"def {test} (index : Nat) : Prop := {common_check} = true", expose=True)
+    write(shared, [context], f"def {test} (index : Nat) : Prop := {common_check} = true", expose=True)
 
     def declare_node(proofs, node, _cut, left, right, private=False):
         visibility = "private " if private else ""
@@ -201,7 +209,7 @@ def emit_final(directory, prefix, context, prev, row_count, width, per_part):
             entries.append((i, leaf))
         root = joins(entries, part, lambda *node: declare_node(proofs, *node))
         check_module = f"{prefix}Check{start}"
-        write_module(directory, check_module, [shared], "\n\n".join(proofs))
+        write(check_module, [shared], "\n\n".join(proofs))
         check_modules.append(check_module)
         parts.append((start, root))
     proofs = []
@@ -215,8 +223,72 @@ def emit_final(directory, prefix, context, prev, row_count, width, per_part):
   exact {root} i (Nat.zero_le i) hi
 
 #print axioms firstCover""")
-    write_module(directory, f"{prefix}Proof", ["Rubik.Slotnet59First"], "\n\n".join(proofs),
-                 private_imports=[f"{prev}Proof", *check_modules])
+    write(f"{prefix}Proof", ["Rubik.Slotnet59First"], "\n\n".join(proofs),
+          private_imports=[f"{prev}Proof", *check_modules])
+
+
+def module_imports(source):
+    with source.open(encoding="utf-8") as file:
+        for line in file:
+            words = line.split()
+            if words[:1] == ["import"] or words[:2] == ["public", "import"]:
+                yield words[-1]
+            elif "section" in words:
+                return
+
+
+def compiled_after(source, target, imports, roots):
+    outputs = [target, target.with_suffix(".olean.private"), target.with_suffix(".olean.server")]
+    if not all(path.is_file() and path.stat().st_size for path in outputs):
+        return False
+    oldest = min(path.stat().st_mtime_ns for path in outputs)
+    if oldest < source.stat().st_mtime_ns:
+        return False
+    for name in imports:
+        relative = Path(*name.split(".")).with_suffix(".olean")
+        dependency = next((root / relative for root in roots if (root / relative).is_file()), None)
+        if dependency is None or dependency.stat().st_mtime_ns > oldest:
+            return False
+    return True
+
+
+def compile_stage(output, names, lean, env, jobs, resume):
+    imports = {name: list(module_imports(output / f"{name}.lean")) for name in names}
+    waiting = {name: set(imports[name]).intersection(imports) for name in names}
+    roots = [Path(root) for root in env["LEAN_PATH"].split(os.pathsep)]
+    ready = deque(name for name in names if not waiting[name])
+    log = Lock()
+
+    def compile_module(name):
+        source = output / f"{name}.lean"
+        target = output / f"{name}.olean"
+        if resume and compiled_after(source, target, imports[name], roots):
+            with log:
+                print(f"Reusing {name}", file=sys.stderr, flush=True)
+            return
+        with log:
+            print(f"Checking {name}", file=sys.stderr, flush=True)
+        subprocess.run([lean, f"--root={output}", "-DautoImplicit=false", "-o", target, source],
+                       env=env, check=True)
+
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        active = {}
+        while ready or active:
+            while ready and len(active) < jobs:
+                name = ready.popleft()
+                active[pool.submit(compile_module, name)] = name
+            done, _ = wait(active, return_when=FIRST_COMPLETED)
+            for task in done:
+                task.result()
+                name = active.pop(task)
+                waiting.pop(name)
+                for dependent, needs in waiting.items():
+                    if name in needs:
+                        needs.remove(name)
+                        if not needs:
+                            ready.appendleft(dependent)
+    if waiting:
+        raise ValueError(f"Unresolved generated imports: {', '.join(waiting)}")
 
 
 def main():
@@ -229,9 +301,14 @@ def main():
     parser.add_argument("--windows-per-module", type=int, default=128)
     parser.add_argument("--through", type=int, help="last stage to generate, counting down")
     parser.add_argument("--lean", help="compile each generated module with this Lean executable")
+    parser.add_argument("--jobs", type=int, default=1, help="simultaneous Lean processes")
+    parser.add_argument("--resume", action="store_true",
+                        help="reuse matching generated files from the same verifier build")
     args = parser.parse_args()
     if args.window_rows <= 0 or args.windows_per_module <= 0:
         parser.error("window and module sizes must be positive")
+    if args.jobs <= 0:
+        parser.error("--jobs must be positive")
     last = args.stage if args.through is None else args.through
     if not 1 <= last <= args.stage:
         parser.error("--through must be between 1 and the starting stage")
@@ -247,16 +324,11 @@ def main():
         modules = StringIO()
         with redirect_stdout(modules):
             emit_stage(output, args.snapshots, stage, args.bank, args.window_rows,
-                       args.windows_per_module)
+                       args.windows_per_module, resume=args.resume)
         names = modules.getvalue()
         print(names, end="", flush=True)
         if args.lean:
-            for name in names.splitlines():
-                print(f"Checking {name}", file=sys.stderr, flush=True)
-                source = output / f"{name}.lean"
-                target = output / f"{name}.olean"
-                subprocess.run([args.lean, f"--root={output}", "-DautoImplicit=false",
-                                "-o", target, source], env=env, check=True)
+            compile_stage(output, names.splitlines(), args.lean, env, args.jobs, args.resume)
 
 
 if __name__ == "__main__":
