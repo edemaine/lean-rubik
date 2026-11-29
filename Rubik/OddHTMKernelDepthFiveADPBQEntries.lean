@@ -1,0 +1,294 @@
+module
+
+public import Rubik.OddHTMKernelDepthFiveADPBQEntryCheckPart0
+public import Rubik.OddHTMKernelDepthFiveADPBQEntryCheckPart1
+public import Rubik.OddHTMKernelDepthFiveADPBQEntryCheckPart2
+public import Rubik.OddHTMKernelDepthFiveADPBQEntryCheckPart3
+public import Rubik.OddHTMKernelDepthFiveADPBQEntryCheckPart4
+public import Rubik.OddHTMKernelDepthFiveADPBQEntryCheckPart5
+public import Rubik.OddHTMKernelDepthFiveADPBQEntryCheckPart6
+public import Rubik.OddHTMKernelDepthFiveADPBQEntryCheckPart7
+public import Rubik.OddHTMKernelDepthFiveADPBQEntryCheckPart8
+public import Rubik.OddHTMKernelDepthFiveADPBQEntryCheckPart9
+public import Rubik.OddHTMKernelDepthFiveADPBQEntryCheckPart10
+public import Rubik.OddHTMKernelDepthFiveADPBQEntryCheckPart11
+public import Rubik.OddHTMKernelDepthFiveADPBQEntryCheckPart12
+public import Rubik.OddHTMKernelDepthFiveADPBQEntryCheckPart13
+public import Rubik.OddHTMKernelDepthFiveADPBQEntryCheckPart14
+public import Rubik.OddHTMKernelDepthFiveADPBQEntryCheckPart15
+public import Rubik.OddHTMKernelDepthFiveADPBQEntryCheckPart16
+public import Rubik.OddHTMKernelDepthFiveADPBQEntryCheckPart17
+public import Rubik.OddHTMKernelDepthFiveADPBQEntryCheckPart18
+public import Rubik.OddHTMKernelDepthFiveADPBQEntryCheckPart19
+public import Rubik.OddHTMKernelDepthFiveADPBQEntryCheckPart20
+public import Rubik.OddHTMKernelDepthFiveADPBQEntryCheckPart21
+public import Rubik.OddHTMKernelDepthFiveADPBQEntryCheckPart22
+public import Rubik.OddHTMKernelDepthFiveADPBQEntryCheckPart23
+public import Rubik.OddHTMKernelDepthFiveADPBQEntryCheckPart24
+import Mathlib.Tactic
+
+@[expose] public section
+
+namespace Rubik.Cube.Odd.HTM.PairedBitmap.Routed
+
+open PairedPhaseTwo
+
+set_option Elab.async false
+set_option maxRecDepth 32768
+set_option maxHeartbeats 0
+
+theorem depthFiveADPBQEntry_checked (j : Fin 121) : (depthFiveADPBQEntry j).check depthFiveADPBQBase = true := by
+  fin_cases j
+  · exact depthFiveADPBQEntry0_checked
+  · exact depthFiveADPBQEntry1_checked
+  · exact depthFiveADPBQEntry2_checked
+  · exact depthFiveADPBQEntry3_checked
+  · exact depthFiveADPBQEntry4_checked
+  · exact depthFiveADPBQEntry5_checked
+  · exact depthFiveADPBQEntry6_checked
+  · exact depthFiveADPBQEntry7_checked
+  · exact depthFiveADPBQEntry8_checked
+  · exact depthFiveADPBQEntry9_checked
+  · exact depthFiveADPBQEntry10_checked
+  · exact depthFiveADPBQEntry11_checked
+  · exact depthFiveADPBQEntry12_checked
+  · exact depthFiveADPBQEntry13_checked
+  · exact depthFiveADPBQEntry14_checked
+  · exact depthFiveADPBQEntry15_checked
+  · exact depthFiveADPBQEntry16_checked
+  · exact depthFiveADPBQEntry17_checked
+  · exact depthFiveADPBQEntry18_checked
+  · exact depthFiveADPBQEntry19_checked
+  · exact depthFiveADPBQEntry20_checked
+  · exact depthFiveADPBQEntry21_checked
+  · exact depthFiveADPBQEntry22_checked
+  · exact depthFiveADPBQEntry23_checked
+  · exact depthFiveADPBQEntry24_checked
+  · exact depthFiveADPBQEntry25_checked
+  · exact depthFiveADPBQEntry26_checked
+  · exact depthFiveADPBQEntry27_checked
+  · exact depthFiveADPBQEntry28_checked
+  · exact depthFiveADPBQEntry29_checked
+  · exact depthFiveADPBQEntry30_checked
+  · exact depthFiveADPBQEntry31_checked
+  · exact depthFiveADPBQEntry32_checked
+  · exact depthFiveADPBQEntry33_checked
+  · exact depthFiveADPBQEntry34_checked
+  · exact depthFiveADPBQEntry35_checked
+  · exact depthFiveADPBQEntry36_checked
+  · exact depthFiveADPBQEntry37_checked
+  · exact depthFiveADPBQEntry38_checked
+  · exact depthFiveADPBQEntry39_checked
+  · exact depthFiveADPBQEntry40_checked
+  · exact depthFiveADPBQEntry41_checked
+  · exact depthFiveADPBQEntry42_checked
+  · exact depthFiveADPBQEntry43_checked
+  · exact depthFiveADPBQEntry44_checked
+  · exact depthFiveADPBQEntry45_checked
+  · exact depthFiveADPBQEntry46_checked
+  · exact depthFiveADPBQEntry47_checked
+  · exact depthFiveADPBQEntry48_checked
+  · exact depthFiveADPBQEntry49_checked
+  · exact depthFiveADPBQEntry50_checked
+  · exact depthFiveADPBQEntry51_checked
+  · exact depthFiveADPBQEntry52_checked
+  · exact depthFiveADPBQEntry53_checked
+  · exact depthFiveADPBQEntry54_checked
+  · exact depthFiveADPBQEntry55_checked
+  · exact depthFiveADPBQEntry56_checked
+  · exact depthFiveADPBQEntry57_checked
+  · exact depthFiveADPBQEntry58_checked
+  · exact depthFiveADPBQEntry59_checked
+  · exact depthFiveADPBQEntry60_checked
+  · exact depthFiveADPBQEntry61_checked
+  · exact depthFiveADPBQEntry62_checked
+  · exact depthFiveADPBQEntry63_checked
+  · exact depthFiveADPBQEntry64_checked
+  · exact depthFiveADPBQEntry65_checked
+  · exact depthFiveADPBQEntry66_checked
+  · exact depthFiveADPBQEntry67_checked
+  · exact depthFiveADPBQEntry68_checked
+  · exact depthFiveADPBQEntry69_checked
+  · exact depthFiveADPBQEntry70_checked
+  · exact depthFiveADPBQEntry71_checked
+  · exact depthFiveADPBQEntry72_checked
+  · exact depthFiveADPBQEntry73_checked
+  · exact depthFiveADPBQEntry74_checked
+  · exact depthFiveADPBQEntry75_checked
+  · exact depthFiveADPBQEntry76_checked
+  · exact depthFiveADPBQEntry77_checked
+  · exact depthFiveADPBQEntry78_checked
+  · exact depthFiveADPBQEntry79_checked
+  · exact depthFiveADPBQEntry80_checked
+  · exact depthFiveADPBQEntry81_checked
+  · exact depthFiveADPBQEntry82_checked
+  · exact depthFiveADPBQEntry83_checked
+  · exact depthFiveADPBQEntry84_checked
+  · exact depthFiveADPBQEntry85_checked
+  · exact depthFiveADPBQEntry86_checked
+  · exact depthFiveADPBQEntry87_checked
+  · exact depthFiveADPBQEntry88_checked
+  · exact depthFiveADPBQEntry89_checked
+  · exact depthFiveADPBQEntry90_checked
+  · exact depthFiveADPBQEntry91_checked
+  · exact depthFiveADPBQEntry92_checked
+  · exact depthFiveADPBQEntry93_checked
+  · exact depthFiveADPBQEntry94_checked
+  · exact depthFiveADPBQEntry95_checked
+  · exact depthFiveADPBQEntry96_checked
+  · exact depthFiveADPBQEntry97_checked
+  · exact depthFiveADPBQEntry98_checked
+  · exact depthFiveADPBQEntry99_checked
+  · exact depthFiveADPBQEntry100_checked
+  · exact depthFiveADPBQEntry101_checked
+  · exact depthFiveADPBQEntry102_checked
+  · exact depthFiveADPBQEntry103_checked
+  · exact depthFiveADPBQEntry104_checked
+  · exact depthFiveADPBQEntry105_checked
+  · exact depthFiveADPBQEntry106_checked
+  · exact depthFiveADPBQEntry107_checked
+  · exact depthFiveADPBQEntry108_checked
+  · exact depthFiveADPBQEntry109_checked
+  · exact depthFiveADPBQEntry110_checked
+  · exact depthFiveADPBQEntry111_checked
+  · exact depthFiveADPBQEntry112_checked
+  · exact depthFiveADPBQEntry113_checked
+  · exact depthFiveADPBQEntry114_checked
+  · exact depthFiveADPBQEntry115_checked
+  · exact depthFiveADPBQEntry116_checked
+  · exact depthFiveADPBQEntry117_checked
+  · exact depthFiveADPBQEntry118_checked
+  · exact depthFiveADPBQEntry119_checked
+  · exact depthFiveADPBQEntry120_checked
+
+private theorem depthFiveADPBQCornerImage_eq (j : Fin 121) :
+    depthFiveADPBQCornerImage j = cornerAdjustmentImages (depthFiveADPBQEntry j).shift := by
+  fin_cases j
+  · exact depthFiveADPBQCornerImage0_eq
+  · exact depthFiveADPBQCornerImage1_eq
+  · exact depthFiveADPBQCornerImage2_eq
+  · exact depthFiveADPBQCornerImage3_eq
+  · exact depthFiveADPBQCornerImage4_eq
+  · exact depthFiveADPBQCornerImage5_eq
+  · exact depthFiveADPBQCornerImage6_eq
+  · exact depthFiveADPBQCornerImage7_eq
+  · exact depthFiveADPBQCornerImage8_eq
+  · exact depthFiveADPBQCornerImage9_eq
+  · exact depthFiveADPBQCornerImage10_eq
+  · exact depthFiveADPBQCornerImage11_eq
+  · exact depthFiveADPBQCornerImage12_eq
+  · exact depthFiveADPBQCornerImage13_eq
+  · exact depthFiveADPBQCornerImage14_eq
+  · exact depthFiveADPBQCornerImage15_eq
+  · exact depthFiveADPBQCornerImage16_eq
+  · exact depthFiveADPBQCornerImage17_eq
+  · exact depthFiveADPBQCornerImage18_eq
+  · exact depthFiveADPBQCornerImage19_eq
+  · exact depthFiveADPBQCornerImage20_eq
+  · exact depthFiveADPBQCornerImage21_eq
+  · exact depthFiveADPBQCornerImage22_eq
+  · exact depthFiveADPBQCornerImage23_eq
+  · exact depthFiveADPBQCornerImage24_eq
+  · exact depthFiveADPBQCornerImage25_eq
+  · exact depthFiveADPBQCornerImage26_eq
+  · exact depthFiveADPBQCornerImage27_eq
+  · exact depthFiveADPBQCornerImage28_eq
+  · exact depthFiveADPBQCornerImage29_eq
+  · exact depthFiveADPBQCornerImage30_eq
+  · exact depthFiveADPBQCornerImage31_eq
+  · exact depthFiveADPBQCornerImage32_eq
+  · exact depthFiveADPBQCornerImage33_eq
+  · exact depthFiveADPBQCornerImage34_eq
+  · exact depthFiveADPBQCornerImage35_eq
+  · exact depthFiveADPBQCornerImage36_eq
+  · exact depthFiveADPBQCornerImage37_eq
+  · exact depthFiveADPBQCornerImage38_eq
+  · exact depthFiveADPBQCornerImage39_eq
+  · exact depthFiveADPBQCornerImage40_eq
+  · exact depthFiveADPBQCornerImage41_eq
+  · exact depthFiveADPBQCornerImage42_eq
+  · exact depthFiveADPBQCornerImage43_eq
+  · exact depthFiveADPBQCornerImage44_eq
+  · exact depthFiveADPBQCornerImage45_eq
+  · exact depthFiveADPBQCornerImage46_eq
+  · exact depthFiveADPBQCornerImage47_eq
+  · exact depthFiveADPBQCornerImage48_eq
+  · exact depthFiveADPBQCornerImage49_eq
+  · exact depthFiveADPBQCornerImage50_eq
+  · exact depthFiveADPBQCornerImage51_eq
+  · exact depthFiveADPBQCornerImage52_eq
+  · exact depthFiveADPBQCornerImage53_eq
+  · exact depthFiveADPBQCornerImage54_eq
+  · exact depthFiveADPBQCornerImage55_eq
+  · exact depthFiveADPBQCornerImage56_eq
+  · exact depthFiveADPBQCornerImage57_eq
+  · exact depthFiveADPBQCornerImage58_eq
+  · exact depthFiveADPBQCornerImage59_eq
+  · exact depthFiveADPBQCornerImage60_eq
+  · exact depthFiveADPBQCornerImage61_eq
+  · exact depthFiveADPBQCornerImage62_eq
+  · exact depthFiveADPBQCornerImage63_eq
+  · exact depthFiveADPBQCornerImage64_eq
+  · exact depthFiveADPBQCornerImage65_eq
+  · exact depthFiveADPBQCornerImage66_eq
+  · exact depthFiveADPBQCornerImage67_eq
+  · exact depthFiveADPBQCornerImage68_eq
+  · exact depthFiveADPBQCornerImage69_eq
+  · exact depthFiveADPBQCornerImage70_eq
+  · exact depthFiveADPBQCornerImage71_eq
+  · exact depthFiveADPBQCornerImage72_eq
+  · exact depthFiveADPBQCornerImage73_eq
+  · exact depthFiveADPBQCornerImage74_eq
+  · exact depthFiveADPBQCornerImage75_eq
+  · exact depthFiveADPBQCornerImage76_eq
+  · exact depthFiveADPBQCornerImage77_eq
+  · exact depthFiveADPBQCornerImage78_eq
+  · exact depthFiveADPBQCornerImage79_eq
+  · exact depthFiveADPBQCornerImage80_eq
+  · exact depthFiveADPBQCornerImage81_eq
+  · exact depthFiveADPBQCornerImage82_eq
+  · exact depthFiveADPBQCornerImage83_eq
+  · exact depthFiveADPBQCornerImage84_eq
+  · exact depthFiveADPBQCornerImage85_eq
+  · exact depthFiveADPBQCornerImage86_eq
+  · exact depthFiveADPBQCornerImage87_eq
+  · exact depthFiveADPBQCornerImage88_eq
+  · exact depthFiveADPBQCornerImage89_eq
+  · exact depthFiveADPBQCornerImage90_eq
+  · exact depthFiveADPBQCornerImage91_eq
+  · exact depthFiveADPBQCornerImage92_eq
+  · exact depthFiveADPBQCornerImage93_eq
+  · exact depthFiveADPBQCornerImage94_eq
+  · exact depthFiveADPBQCornerImage95_eq
+  · exact depthFiveADPBQCornerImage96_eq
+  · exact depthFiveADPBQCornerImage97_eq
+  · exact depthFiveADPBQCornerImage98_eq
+  · exact depthFiveADPBQCornerImage99_eq
+  · exact depthFiveADPBQCornerImage100_eq
+  · exact depthFiveADPBQCornerImage101_eq
+  · exact depthFiveADPBQCornerImage102_eq
+  · exact depthFiveADPBQCornerImage103_eq
+  · exact depthFiveADPBQCornerImage104_eq
+  · exact depthFiveADPBQCornerImage105_eq
+  · exact depthFiveADPBQCornerImage106_eq
+  · exact depthFiveADPBQCornerImage107_eq
+  · exact depthFiveADPBQCornerImage108_eq
+  · exact depthFiveADPBQCornerImage109_eq
+  · exact depthFiveADPBQCornerImage110_eq
+  · exact depthFiveADPBQCornerImage111_eq
+  · exact depthFiveADPBQCornerImage112_eq
+  · exact depthFiveADPBQCornerImage113_eq
+  · exact depthFiveADPBQCornerImage114_eq
+  · exact depthFiveADPBQCornerImage115_eq
+  · exact depthFiveADPBQCornerImage116_eq
+  · exact depthFiveADPBQCornerImage117_eq
+  · exact depthFiveADPBQCornerImage118_eq
+  · exact depthFiveADPBQCornerImage119_eq
+  · exact depthFiveADPBQCornerImage120_eq
+
+theorem depthFiveADPBQCornerImage_correct (j : Fin 121) (k : Fin 8) :
+    (depthFiveADPBQCornerImage j)[k.val] = corners (routedPhaseWord (depthFiveADPBQEntry j).shift) k := by
+  rw [depthFiveADPBQCornerImage_eq]
+  exact cornerAdjustmentImages_spec _ _
+
+end Rubik.Cube.Odd.HTM.PairedBitmap.Routed
