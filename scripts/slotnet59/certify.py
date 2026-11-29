@@ -4,7 +4,7 @@ Use checkpoint files from coverage.cpp and the atomic bank from switches.cpp.
 The output directory serves as a Lean source and import root. Generate stages
 in decreasing order, starting at 38. Each invocation prints the modules to
 compile, one per line. Run through `lake env` with `--lean lean` to compile
-them in separate processes. The stage 1 proof exports `firstCover`.
+them in separate processes. Stage 1 exports `firstCover` and the two cube bounds.
 
 Each check imports the preceding checkpoint's data, plus the current part.
 Stage proofs keep their own checks and the preceding stage's proof private,
@@ -225,6 +225,27 @@ def emit_final(write, prefix, context, prev, row_count, width, per_part):
 #print axioms firstCover""")
     write(f"{prefix}Proof", ["Rubik.Slotnet59First"], "\n\n".join(proofs),
           private_imports=[f"{prev}Proof", *check_modules])
+    write("Slotnet59VerifiedBounds", ["Rubik.Slotnet59Odd"], """
+open Filter
+
+theorem evenUpper (ε : ℝ) (hε : 0 < ε) :
+    ∀ᶠ m : ℕ in atTop, ∀ scramble : List (Move m),
+      ∃ word : List (Move m), Solves word (execute scramble solved) ∧
+        (word.length : ℝ) ≤ (59 / 4 + ε) *
+          (2 * ((m : ℝ) + 1)) ^ 2 / lg (2 * ((m : ℝ) + 1)) :=
+  even_cube_upper firstCover ε hε
+
+theorem oddUpper (ε : ℝ) (hε : 0 < ε) :
+    ∀ᶠ m : ℕ in atTop, ∀ scramble : List (Odd.Move m),
+      ∃ word : List (Odd.Move m),
+        Odd.execute word (Odd.execute scramble Odd.solved) = Odd.solved ∧
+        (word.length : ℝ) ≤ (59 / 4 + ε) *
+          (2 * ((m : ℝ) + 1) + 1) ^ 2 / lg (2 * ((m : ℝ) + 1) + 1) :=
+  odd_cube_upper firstCover ε hε
+
+#print axioms evenUpper
+#print axioms oddUpper
+""", private_imports=[f"{prefix}Proof"])
 
 
 def module_imports(source):
