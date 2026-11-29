@@ -6,8 +6,6 @@ checked shards at the starting stage can also be used.
 """
 
 import argparse
-from array import array
-from bisect import bisect_left
 from contextlib import redirect_stdout
 from functools import partial
 from io import StringIO
@@ -16,36 +14,7 @@ from pathlib import Path
 
 from certify import compile_stage, emit_points, joins, point_parts, point_payload
 from certify import write_module
-
-
-WIDTH = 128
-
-
-def permutation_tables(permutation):
-    return tuple(tuple(
-        sum(((byte >> bit) & 1) << permutation[start + bit] for bit in range(8))
-        for byte in range(256)
-    ) for start in range(0, 24, 8))
-
-
-def permute(key, tables):
-    x, y, z = tables
-    return (x[key & 255] | y[(key >> 8) & 255] | z[(key >> 16) & 255] |
-            (x[(key >> 24) & 255] | y[(key >> 32) & 255] | z[key >> 40]) << 24)
-
-
-def bucket_hints(keys, tables, successor):
-    hints = bytearray()
-    for key in keys:
-        for choice, option in enumerate(tables):
-            after = permute(key, option)
-            rank = bisect_left(successor, after)
-            if rank < len(successor) and successor[rank] == after:
-                hints.append((rank % WIDTH) * 2 + choice)
-                break
-        else:
-            raise ValueError(f"neither option reaches the successor checkpoint for {key:#x}")
-    return int.from_bytes(hints, "little")
+from point_index import BUCKET_WIDTH, read_permutations, successor_hints
 
 
 def emit_checked_adapter(write, output, snapshots, stage, per_part):
@@ -53,7 +22,7 @@ def emit_checked_adapter(write, output, snapshots, stage, per_part):
     prefix = f"Slotnet59Points{stage:02}"
     name = f"p{stage}"
     proofs, parts, imports = [], [], []
-    for index, buckets in point_parts(snapshots / f"{stage}.positions", WIDTH, per_part):
+    for index, buckets in point_parts(snapshots / f"{stage}.positions", BUCKET_WIDTH, per_part):
         part = f"{name}Part{index}"
         root = f"{part}Bucket0" if len(buckets) == 1 else part
         parts.append((buckets[0][0], root))
@@ -87,12 +56,8 @@ def emit_hinted(write, output, snapshots, stage, per_part, permutations, predece
     context = f"{prefix}Context"
     previous = f"p{stage + 1}"
     stages = f"(firstStages.drop {stage - 1})"
-    path = snapshots / f"{stage + 1}.positions"
-    successor = array("Q")
-    with path.open("rb") as file:
-        successor.fromfile(file, path.stat().st_size // successor.itemsize)
-    tables = tuple(map(permutation_tables, permutations))
-    parts = emit_points(output, snapshots, stage, WIDTH, per_part, resume=True, data_only=True)
+    hint = successor_hints(snapshots / f"{stage + 1}.positions", permutations)
+    parts = emit_points(output, snapshots, stage, BUCKET_WIDTH, per_part, resume=True, data_only=True)
 
     def declare(proofs, node, cut, left, right, private=False):
         visibility = "private " if private else ""
@@ -100,7 +65,7 @@ def emit_hinted(write, output, snapshots, stage, per_part, permutations, predece
   PointTree.routed_fork _ {cut} {left} {right} {left}Routed {right}Routed""")
 
     check_modules = []
-    for index, rows in point_parts(snapshots / f"{stage}.positions", WIDTH, per_part):
+    for index, rows in point_parts(snapshots / f"{stage}.positions", BUCKET_WIDTH, per_part):
         part = f"{name}Part{index}"
         data_module = f"{prefix}DataPart{index}"
         check_module = f"{prefix}Hint{index}"
@@ -117,7 +82,8 @@ def emit_hinted(write, output, snapshots, stage, per_part, permutations, predece
             proofs, buckets = [], []
             for offset, keys in enumerate(rows):
                 bucket = f"{part}Bucket{offset}"
-                payload, hints = point_payload(keys), bucket_hints(keys, tables, successor)
+                payload = point_payload(keys)
+                hints = int.from_bytes(bytes(map(hint, keys)), "little")
                 proofs.append(f"""theorem {bucket}Routed : {bucket}.Routed {stages} :=
   pointBucket_routed {previous}Points {name}Stage _ {len(keys)} 0x{payload:x}
     0x{hints:x} {previous}Routed (by decide +kernel)""")
@@ -158,10 +124,7 @@ def main():
         parser.error("the last stage must be between 16 and the starting stage")
     if args.windows_per_module < 1 or args.reuse_parts < 0 or args.jobs < 1 or args.free_memory_gib < 0:
         parser.error("invalid shard or worker count")
-    wires = tuple(map(int, args.permutations.read_text().split()))
-    perms = tuple(wires[i:i + 24] for i in range(0, len(wires), 24))
-    if len(perms) != 76 or any(sorted(p) != list(range(24)) for p in perms):
-        parser.error("expected 76 permutations of the 24 source wires")
+    perms = read_permutations(args.permutations)
     output = args.output.resolve()
     env = os.environ.copy()
     env["LEAN_PATH"] = os.pathsep.join([str(output), *filter(None, [env.get("LEAN_PATH")])])

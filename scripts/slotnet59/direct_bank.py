@@ -11,7 +11,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from certify import compile_stage
+from certify import compile_stage, write_source
 
 
 def numeric_key(wires):
@@ -30,7 +30,7 @@ def lookup(parts, indent):
             f"{pad}else\n{lookup(parts[mid:], indent + 2)}")
 
 
-def generate(output, bank, switches, keys, size):
+def generate(output, bank, switches, keys, size, resume):
     parts = []
     for start in range(0, len(keys), size):
         name = f"{bank}Part{start // size:03}"
@@ -41,13 +41,11 @@ def generate(output, bank, switches, keys, size):
         before, separator, after = result.stdout.replace(b"\r\n", b"\n").partition(header)
         if not separator:
             raise ValueError("switch generator did not emit a Lean module")
-        with (output / f"{name}.lean").open("xb") as file:
-            file.write(before + header + f"namespace {name}\n\n".encode("ascii"))
-            file.write(after + f"\nend {name}\n".encode("ascii"))
+        source = before + header + f"namespace {name}\n\n".encode("ascii") + after
+        write_source(output / f"{name}.lean", source + f"\nend {name}\n".encode("ascii"), resume)
         parts.append((numeric_key(keys[start]), name))
     imports = "\n".join(f"public import {name}" for _, name in parts)
-    with (output / f"{bank}.lean").open("x", encoding="utf-8", newline="\n") as file:
-        file.write(f"""module
+    source = f"""module
 
 {imports}
 
@@ -60,7 +58,8 @@ def verifiedBankLookup (wires : List (Fin 16)) : Option Rubik.Cube.Slotnet59.Ver
 {lookup(parts, 2)}
 
 end {bank}
-""")
+"""
+    write_source(output / f"{bank}.lean", source.encode("utf-8"), resume)
     return [*(name for _, name in parts), bank]
 
 
@@ -72,17 +71,19 @@ def main():
     parser.add_argument("--keys-per-module", type=int, default=304)
     parser.add_argument("--lean")
     parser.add_argument("--jobs", type=int, default=1)
+    parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--free-memory-gib", type=int, default=0)
     args = parser.parse_args()
     if not args.bank.isascii() or not args.bank.isidentifier():
         parser.error("bank must be a Lean identifier")
-    if args.keys_per_module <= 0 or args.jobs <= 0:
-        parser.error("module size and job count must be positive")
+    if args.keys_per_module <= 0 or args.jobs <= 0 or args.free_memory_gib < 0:
+        parser.error("invalid module size, job count, or free memory requirement")
     keys = sorted({tuple(map(int, line.split())) for line in sys.stdin.buffer if line.strip()})
     if not keys or any(sorted(key) != list(range(16)) for key in keys):
         parser.error("expected at least one permutation of sixteen wires")
     args.output.mkdir(parents=True, exist_ok=True)
     output = args.output.resolve()
-    names = generate(output, args.bank, args.switches, keys, args.keys_per_module)
+    names = generate(output, args.bank, args.switches, keys, args.keys_per_module, args.resume)
     print("\n".join(names), flush=True)
     if args.lean:
         env = os.environ.copy()
@@ -91,7 +92,7 @@ def main():
             roots.append(env["LEAN_PATH"])
         env["LEAN_PATH"] = os.pathsep.join(roots)
         env.setdefault("LEAN_NUM_THREADS", "1")
-        compile_stage(output, names, args.lean, env, args.jobs, resume=False)
+        compile_stage(output, names, args.lean, env, args.jobs, args.resume, args.free_memory_gib)
 
 
 if __name__ == "__main__":

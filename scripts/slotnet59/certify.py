@@ -19,7 +19,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextlib import ExitStack, redirect_stdout
 from functools import partial
 from io import StringIO
-from itertools import islice
+from itertools import accumulate, islice
 from mmap import ACCESS_READ, mmap
 import os
 from pathlib import Path
@@ -29,6 +29,7 @@ import sys
 from threading import Event, Lock
 
 from checkpoints import compact_mask
+from point_index import read_permutations, successor_hints
 from windows import FULL, bitmap, first_masks, open_rows
 
 
@@ -49,31 +50,39 @@ def write_module(directory, name, imports, body, *, private_imports=(), expose=F
         *(f"import {dependency}\n" for dependency in private_imports),
         f"\n{scope}\n\n{HEADER}\n{body}\nend Rubik.Cube.Slotnet59.Generated\n",
     ]).encode("utf-8")
+    write_source(path, source, resume)
+    print(name)
+
+
+def write_source(path, source, resume):
     if resume and path.exists():
         if path.read_bytes() != source:
             raise ValueError(f"Existing source differs from the generated module: {path}")
     else:
         with path.open("xb") as output:
             output.write(source)
-    print(name)
 
 
-def read_sparse(directory, stage, masks, seconds=None):
-    columns = {mask: index for index, mask in enumerate(
-        mask for mask in range(1 << 16) if mask.bit_count() == 8
-    )}
-    rows = {}
+def read_sparse(directory, stage, masks):
+    """Group second masks by first-mask rank using two passes over the file."""
+    counts = array("I", [0]) * len(masks)
+    mask_bits = (1 << 24) - 1
     with (directory / f"{stage}.positions").open("rb") as file:
         with mmap(file.fileno(), 0, access=ACCESS_READ) as positions:
             for (position,) in iter_unpack("<Q", positions):
-                a = position & ((1 << 24) - 1)
-                b = position >> 24
-                rank = bisect_left(masks, a)
-                col = columns[compact_mask(a, b)]
-                rows[rank] = rows.get(rank, 0) | (1 << col)
-                if seconds is not None:
-                    seconds.setdefault(rank, []).append(b)
-    return rows
+                first = position & mask_bits
+                rank = bisect_left(masks, first)
+                if rank == len(masks) or masks[rank] != first:
+                    raise ValueError(f"invalid first mask: {first:#x}")
+                counts[rank] += 1
+            offsets = array("I", accumulate(counts, initial=0))
+            cursor = offsets[:-1]
+            seconds = array("I", [0]) * offsets[-1]
+            for (position,) in iter_unpack("<Q", positions):
+                rank = bisect_left(masks, position & mask_bits)
+                seconds[cursor[rank]] = position >> 24
+                cursor[rank] += 1
+    return offsets, seconds
 
 
 def lean_bitmap(bits):
@@ -105,7 +114,7 @@ def joins(entries, name, declare):
 
 
 def emit_stage(directory, snapshots, stage, bank, width, per_part, resume=False,
-               point_bridge=False, direct=False, hinted_points=False):
+               point_bridge=False, direct=False, hinted_points=False, point_permutations=None):
     write = partial(write_module, directory, resume=resume)
     masks = array("I", first_masks())
     prefix = f"Slotnet59Stage{stage:02}"
@@ -118,7 +127,16 @@ def emit_stage(directory, snapshots, stage, bank, width, per_part, resume=False,
     if stage < 38:
         context_imports.append(f"{prev}Data")
     context = f"{prefix}Context"
-    if point_bridge:
+    stepped_points = point_permutations is not None
+    point_rows = point_bridge or stepped_points
+    if stepped_points:
+        point_stage = f"Slotnet59Points{stage + 1:02}"
+        write(context, ["Rubik.Slotnet59PointBitmap", f"{point_stage}Data"], f"""
+def {name}Stage : Rubik.Cube.OneTurnStage := firstStages[{stage - 1}]'(by decide)
+""", expose=True)
+        hint = successor_hints(snapshots / f"{stage + 1}.positions",
+                               point_permutations[2 * (stage - 1):2 * stage])
+    elif point_bridge:
         write(context, ["Rubik.Slotnet59PointBitmap", f"Slotnet59Points{stage:02}Data"], f"""
 def {name}Contains : BitVec 48 → Bool := p{stage}Points.contains
 """, expose=True)
@@ -145,7 +163,7 @@ def {name}Stage : Rubik.Cube.OneTurnStage := firstStages[{stage - 1}]'(by decide
     def declare_node(data, proofs, node, cut, left, right, private=False):
         data.append(f"def {node} : RankBlocks := .branch {cut} {left} {right}")
         visibility = "private " if private else ""
-        if point_bridge:
+        if point_rows:
             proofs.append(f"""{visibility}theorem {node}Sound : {sound_type(node)} :=
   RankBlocks.sound_fork {cut} {left} {right} _ {left}Sound {right}Sound""")
         else:
@@ -153,11 +171,22 @@ def {name}Stage : Rubik.Cube.OneTurnStage := firstStages[{stage - 1}]'(by decide
   RankBlocks.check_branch {check} {cut} {left} {right} {left}Checked {right}Checked""")
 
     with ExitStack() as stack:
-        seconds = {} if point_bridge else None
         if stage > 15:
-            sparse = read_sparse(snapshots, stage, masks, seconds)
-            read = lambda i: sparse.get(i, 0)
-            starts = sorted({i // width * width for i in sparse})
+            offsets, seconds = read_sparse(snapshots, stage, masks)
+            starts = [i for i in range(0, len(masks), width)
+                      if offsets[i] != offsets[min(i + width, len(masks))]]
+            columns = {mask: index for index, mask in enumerate(
+                mask for mask in range(1 << 16) if mask.bit_count() == 8
+            )}
+
+            def seeds_for(rank):
+                return seconds[offsets[rank]:offsets[rank + 1]]
+
+            def read(rank):
+                bits = 0
+                for second in seeds_for(rank):
+                    bits |= 1 << columns[compact_mask(masks[rank], second)]
+                return bits
         else:
             source = open_rows(stack, snapshots, stage, len(masks))
             read = lambda i: bitmap(source, i)
@@ -171,14 +200,26 @@ def {name}Stage : Rubik.Cube.OneTurnStage := firstStages[{stage - 1}]'(by decide
                     continue
                 block = f"{name}Block{start}"
                 values = ",\n    ".join(lean_bitmap(bits) for bits in rows)
-                if point_bridge:
+                if point_rows:
                     data.append(f"""def {block}Rows : RankBlock := ⟨{start}, #[{values}]⟩
 def {block} : RankBlocks := .leaf {block}Rows""")
-                    seeds = ",\n    ".join(
-                        "[" + ", ".join(f"{b}#24" for b in seconds.get(i, [])) + "]"
-                        for i in range(start, start + len(rows))
-                    )
-                    proofs.append(f"""private def {block}Seeds : Array (List (BitVec 24)) := #[{seeds}]
+                    if stepped_points:
+                        seeds = ",\n    ".join(
+                            "[" + ", ".join(f"({b}#24, {hint((b << 24) | masks[i])})"
+                                            for b in seeds_for(i)) + "]"
+                            for i in range(start, start + len(rows))
+                        )
+                        proofs.append(f"""private def {block}Seeds : Array (List (BitVec 24 × Nat)) := #[{seeds}]
+
+theorem {block}Sound : {sound_type(block)} :=
+  RankBlock.sound_hintedPoints {block}Rows p{stage + 1}Points {name}Stage _ {block}Seeds
+    p{stage + 1}Routed (by decide +kernel)""")
+                    else:
+                        seeds = ",\n    ".join(
+                            "[" + ", ".join(f"{b}#24" for b in seeds_for(i)) + "]"
+                            for i in range(start, start + len(rows))
+                        )
+                        proofs.append(f"""private def {block}Seeds : Array (List (BitVec 24)) := #[{seeds}]
 
 theorem {block}Sound : {sound_type(block)} :=
   RankBlock.sound_points {block}Rows {name}Contains {block}Seeds _ p{stage}Sound
@@ -195,7 +236,10 @@ theorem {block}Sound : {sound_type(block)} :=
             check_module = f"{prefix}Check{offset // per_part}"
             write(part_module, ["Rubik.Slotnet59RankBlocks"], "\n\n".join(data), expose=True)
             point_proof = "HintProof" if hinted_points else "Proof"
-            private_imports = [f"Slotnet59Points{stage:02}{point_proof}"] if point_bridge else []
+            if stepped_points:
+                private_imports = [f"{point_stage}HintProof"]
+            else:
+                private_imports = [f"Slotnet59Points{stage:02}{point_proof}"] if point_bridge else []
             write(check_module, [part_module, context], "\n\n".join(proofs),
                   private_imports=private_imports)
             data_modules.append(part_module)
@@ -207,10 +251,10 @@ theorem {block}Sound : {sound_type(block)} :=
     write(f"{prefix}Data", data_modules, "\n\n".join(data), expose=True)
     proof_imports = [*check_modules]
     sound = "targetBitmap_sound"
-    if stage < 38 and not point_bridge:
+    if stage < 38 and not point_rows:
         proof_imports.append(f"{prev}Proof")
         sound = f"s{stage + 1}Sound"
-    if point_bridge:
+    if point_rows:
         proofs.append(f"""theorem {name}Sound : {sound_type(f"{name}Rows")} := {root}Sound
 
 #print axioms {name}Sound""")
@@ -491,11 +535,18 @@ def main():
                         help="wait for this much available RAM and commit before a new Lean process")
     parser.add_argument("--resume", action="store_true",
                         help="reuse matching generated files from the same verifier build")
+    subset = parser.add_mutually_exclusive_group()
+    subset.add_argument("--data-only", action="store_true",
+                        help="compile generated data without requiring the preceding proof")
+    subset.add_argument("--checks-only", action="store_true",
+                        help="compile data and checks without assembling the stage theorem")
     point_mode = parser.add_mutually_exclusive_group()
     point_mode.add_argument("--points", action="store_true",
                             help="check raw positions for sparse stages 38 through 16")
     point_mode.add_argument("--points-bridge", action="store_true",
                             help="convert checked raw positions to the ranked checkpoint format")
+    point_mode.add_argument("--step-from-points", type=Path, metavar="PERMUTATIONS",
+                            help="check a ranked stage against the next stage's hinted points")
     point_mode.add_argument("--direct", action="store_true",
                             help="use complete stage diagrams from the bank's namespace")
     parser.add_argument("--hinted-points", action="store_true",
@@ -514,6 +565,9 @@ def main():
         parser.error("--through must be between 1 and the starting stage")
     if (args.points or args.points_bridge) and last < 16:
         parser.error("raw position checkpoints end at stage 16")
+    if args.step_from_points and (not 16 <= args.stage < 38 or last != args.stage):
+        parser.error("--step-from-points checks a single stage from 16 through 37")
+    point_permutations = read_permutations(args.step_from_points) if args.step_from_points else None
     args.output.mkdir(parents=True, exist_ok=True)
     output = args.output.resolve()
     env = os.environ.copy()
@@ -532,11 +586,17 @@ def main():
                 emit_stage(output, args.snapshots, stage, args.bank, args.window_rows,
                            args.windows_per_module, resume=args.resume,
                            point_bridge=args.points_bridge, direct=args.direct,
-                           hinted_points=args.hinted_points)
+                           hinted_points=args.hinted_points, point_permutations=point_permutations)
         names = modules.getvalue()
         print(names, end="", flush=True)
         if args.lean:
-            compile_stage(output, names.splitlines(), args.lean, env, args.jobs, args.resume,
+            selected = names.splitlines()
+            if args.data_only:
+                selected = [name for name in selected if name.endswith("Data") or "DataPart" in name]
+            if args.checks_only:
+                selected = [name for name in selected if not name.endswith("Proof") and
+                            name != "Slotnet59VerifiedBounds"]
+            compile_stage(output, selected, args.lean, env, args.jobs, args.resume,
                           args.free_memory_gib)
 
 
