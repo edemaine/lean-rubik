@@ -44,6 +44,12 @@ def readRow (rows : RowSet) (a : BitVec 24) : Nat :=
 def readCell (rows : RowSet) (a b : BitVec 24) (ha : a.cpop.toNat = 8) : Bool :=
   (readRow rows a).testBit (columnOrdinal a ha b)
 
+/-- Every set bit records an input routed to the target by these stages. -/
+def BitmapSound (rows : BitVec 24 → Nat) (stages : List OneTurnStage) : Prop :=
+  ∀ (a b : BitVec 24) (ha : a.cpop.toNat = 8), b.cpop.toNat = 8 → a &&& b = 0 →
+    (rows a).testBit (columnOrdinal a ha b) = true →
+      Routes (stages.map ternaryOption) (a, b) groupTarget
+
 /-- A missing switch network contributes no reachable states. Supplied
 networks must match the compact permutation of their row. -/
 structure SwitchPicker where
@@ -94,21 +100,21 @@ def libraryPicker (lookup : List (Fin 16) → Option VerifiedShuffle) : SwitchPi
         exact checked_row_pullback t choice a b ha hb hab _ (he ▸ entry.checked) bitmap
       · contradiction
 
-def pullRow (picker : SwitchPicker) (rows : RowSet)
+def pullBitmap (picker : SwitchPicker) (rows : BitVec 24 → Nat)
     (t : OneTurnStage) (choice : Bool) (a : BitVec 24) : Nat :=
-  let next := readRow rows (binaryOption t choice a)
+  let next := rows (binaryOption t choice a)
   if next = 0 then 0 else
     match picker.pick t choice a with
     | none => 0
     | some layers => PackedBitPerm.apply layers next
 
-theorem pullRow_sound (picker : SwitchPicker) (rows : RowSet)
+theorem pullBitmap_sound (picker : SwitchPicker) (rows : BitVec 24 → Nat)
     (t : OneTurnStage) (choice : Bool) (a b : BitVec 24)
     (ha : a.cpop.toNat = 8) (hb : b.cpop.toNat = 8) (hab : a &&& b = 0)
-    (reachable : (pullRow picker rows t choice a).testBit (columnOrdinal a ha b) = true) :
-    readCell rows (binaryOption t choice a) (binaryOption t choice b)
-      ((binaryOption_cpop t choice a).trans ha) = true := by
-  unfold pullRow at reachable
+    (reachable : (pullBitmap picker rows t choice a).testBit (columnOrdinal a ha b) = true) :
+    (rows (binaryOption t choice a)).testBit (columnOrdinal (binaryOption t choice a)
+      ((binaryOption_cpop t choice a).trans ha) (binaryOption t choice b)) = true := by
+  unfold pullBitmap at reachable
   dsimp only at reachable
   split at reachable
   · simp at reachable
@@ -117,6 +123,18 @@ theorem pullRow_sound (picker : SwitchPicker) (rows : RowSet)
   · rename_i layers hl
     rw [picker.sound t choice a b ha hb hab layers hl] at reachable
     exact reachable
+
+def pullRow (picker : SwitchPicker) (rows : RowSet)
+    (t : OneTurnStage) (choice : Bool) (a : BitVec 24) : Nat :=
+  pullBitmap picker (readRow rows) t choice a
+
+theorem pullRow_sound (picker : SwitchPicker) (rows : RowSet)
+    (t : OneTurnStage) (choice : Bool) (a b : BitVec 24)
+    (ha : a.cpop.toNat = 8) (hb : b.cpop.toNat = 8) (hab : a &&& b = 0)
+    (reachable : (pullRow picker rows t choice a).testBit (columnOrdinal a ha b) = true) :
+    readCell rows (binaryOption t choice a) (binaryOption t choice b)
+      ((binaryOption_cpop t choice a).trans ha) = true :=
+  pullBitmap_sound picker (readRow rows) t choice a b ha hb hab reachable
 
 def stepRows (picker : SwitchPicker) (rows : RowSet) (t : OneTurnStage) : RowSet :=
   buildRows fun i =>

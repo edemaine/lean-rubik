@@ -113,6 +113,26 @@ void emit(const std::vector<int>& wires, const std::vector<unsigned>& masks,
               << std::endl << std::endl;
 }
 
+uint64_t wireKey(const std::vector<int>& wires) {
+    uint64_t key = 0;
+    for (int wire : wires) key = 16 * key + wire;
+    return key;
+}
+
+void emitLookup(const std::vector<uint64_t>& keys, size_t first, size_t last, int indent) {
+    std::string spaces(indent, ' ');
+    if (first + 1 == last) {
+        std::cout << spaces << "if key == " << keys[first] << " then some checked" << first
+                  << " else none\n";
+        return;
+    }
+    size_t middle = first + (last - first) / 2;
+    std::cout << spaces << "if key < " << keys[middle] << " then\n";
+    emitLookup(keys, first, middle, indent + 2);
+    std::cout << spaces << "else\n";
+    emitLookup(keys, middle, last, indent + 2);
+}
+
 int main() {
     std::vector<unsigned> masks;
     std::vector<int> rank(65536);
@@ -132,20 +152,20 @@ int main() {
         bank.insert(left);
         bank.insert(right);
     }
-    std::cout << "import Rubik.Slotnet59PackedReplay" << std::endl
-              << "import Std.Data.HashMap" << std::endl << std::endl
+    std::cout << "import Rubik.Slotnet59PackedReplay" << std::endl << std::endl
               << "open Rubik.Cube.Slotnet59 Rubik.PackedChoose Rubik.PackedBitPerm" << std::endl
               << "set_option maxRecDepth 32768" << std::endl
               << "set_option maxHeartbeats 0" << std::endl << std::endl;
-    size_t index = 0;
-    for (auto& wires : bank) emit(wires,masks,rank,index++);
-    std::cout << "def verifiedBank : Std.HashMap (List (Fin 16)) VerifiedShuffle :=" << std::endl
-              << "  Std.HashMap.ofList [" << std::endl;
-    for (size_t i = 0; i < bank.size(); ++i) {
-        std::cout << "  (wire" << i << ", checked" << i << ")";
-        if (i + 1 != bank.size()) std::cout << ",";
-        std::cout << std::endl;
+    std::vector<uint64_t> keys;
+    for (const auto& wires : bank) {
+        emit(wires, masks, rank, keys.size());
+        keys.push_back(wireKey(wires));
     }
-    std::cout << "]" << std::endl;
+    // All keys have the same width, so the set's lexicographic order is numeric order.
+    // Use transparent Nat tests so the kernel can reduce the resulting lookup.
+    std::cout << "private def lookupWireKey (key : Nat) : Option VerifiedShuffle :=\n";
+    emitLookup(keys, 0, keys.size(), 2);
+    std::cout << "\ndef verifiedBankLookup (wires : List (Fin 16)) : Option VerifiedShuffle :=\n"
+              << "  lookupWireKey (wires.foldl (fun key wire => 16 * key + wire.val) 0)\n";
     std::cerr << bank.size() << " relative wire permutations" << std::endl;
 }

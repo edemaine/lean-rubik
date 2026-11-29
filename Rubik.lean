@@ -91,6 +91,7 @@ public import Rubik.Slotnet59ColumnCancel
 public import Rubik.Slotnet59First
 public import Rubik.Slotnet59Exceptions
 public import Rubik.Slotnet59PackedCertificate
+public import Rubik.Slotnet59PackedCheckpoints
 public import Rubik.Slotnet59AtomicPicker
 public import Rubik.Slotnet59Routing
 public import Rubik.Slotnet59StripEffect

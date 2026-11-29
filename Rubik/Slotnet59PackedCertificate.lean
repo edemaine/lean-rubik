@@ -113,19 +113,19 @@ theorem exceptionRows_off (buckets : Array (List (BitVec 48))) (a b : BitVec 24)
   apply h
   simp [readCell, readRow, getRow_emptyRows _ (rowOrdinal_lt a ha)]
 
-def checkPackedSuffix (picker : SwitchPicker) (buckets : Array (List (BitVec 48))) : Bool :=
-  let reachable := replayRows picker (firstStages.drop 1)
+def checkSuffixBitmaps (reachable : Nat → Nat) (buckets : Array (List (BitVec 48))) : Bool :=
   let exceptions := exceptionRows buckets
   let used := 2 ^ columnCount - 1
   (List.range rowChunks).all fun chunk =>
     (List.range rowChunkSize).all fun localIndex =>
       let i := chunk * rowChunkSize + localIndex
       if i < rowCount then
-        ((getRow reachable i ||| getRow exceptions i) &&& used) == used
+        ((reachable i ||| getRow exceptions i) &&& used) == used
       else true
 
-theorem suffixCover_of_packed (picker : SwitchPicker) (buckets : Array (List (BitVec 48)))
-    (checked : checkPackedSuffix picker buckets = true) : SuffixCover buckets := by
+theorem suffixCover_of_bitmaps (reachable : Nat → Nat) (buckets : Array (List (BitVec 48)))
+    (sound : BitmapSound (reachable ∘ rowOrdinal) (firstStages.drop 1))
+    (checked : checkSuffixBitmaps reachable buckets = true) : SuffixCover buckets := by
   intro a b ha hb hab choice
   let a' := binaryOption firstStage choice a
   let b' := binaryOption firstStage choice b
@@ -138,7 +138,7 @@ theorem suffixCover_of_packed (picker : SwitchPicker) (buckets : Array (List (Bi
   let rank := columnOrdinal a' ha' b'
   have hr := rowOrdinal_lt a' ha'
   have hc : rank < columnCount := columnOrdinal_lt a' b' ha' hb' hab'
-  simp only [checkPackedSuffix] at checked
+  simp only [checkSuffixBitmaps] at checked
   let i := rowOrdinal a'
   have hi : i / rowChunkSize < rowChunks := by
     unfold i rowChunkSize rowChunks
@@ -151,11 +151,24 @@ theorem suffixCover_of_packed (picker : SwitchPicker) (buckets : Array (List (Bi
   have he := congrArg (fun x : Nat => x.testBit rank) (beq_iff_eq.mp h)
   have hoff := exceptionRows_off buckets a' b' ha' hb' hab' off
   change (readRow (exceptionRows buckets) a').testBit rank = false at hoff
-  change ((readRow (replayRows picker (firstStages.drop 1)) a' |||
+  change ((reachable (rowOrdinal a') |||
       readRow (exceptionRows buckets) a') &&& (2 ^ columnCount - 1)).testBit rank =
       (2 ^ columnCount - 1).testBit rank at he
   simp only [Nat.testBit_and, Nat.testBit_or, Nat.testBit_two_pow_sub_one, hoff, hc, decide_true,
     Bool.or_false, Bool.and_true] at he
-  exact replayRows_sound picker _ a' b' ha' hb' hab' he
+  exact sound a' b' ha' hb' hab' he
+
+def checkPackedSuffix (picker : SwitchPicker) (buckets : Array (List (BitVec 48))) : Bool :=
+  checkSuffixBitmaps (getRow (replayRows picker (firstStages.drop 1))) buckets
+
+private theorem replayRows_bitmapSound (picker : SwitchPicker) (stages : List OneTurnStage) :
+    BitmapSound (getRow (replayRows picker stages) ∘ rowOrdinal) stages := by
+  intro a b ha hb hab h
+  exact replayRows_sound picker stages a b ha hb hab h
+
+theorem suffixCover_of_packed (picker : SwitchPicker) (buckets : Array (List (BitVec 48)))
+    (checked : checkPackedSuffix picker buckets = true) : SuffixCover buckets := by
+  exact suffixCover_of_bitmaps (getRow (replayRows picker (firstStages.drop 1))) buckets
+    (replayRows_bitmapSound picker (firstStages.drop 1)) checked
 
 end Rubik.Cube.Slotnet59
