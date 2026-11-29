@@ -87,6 +87,8 @@ public import Rubik.ReferenceNetwork
 public import Rubik.UniversalAsymptotics
 public import Rubik.Permnet61Bound
 public import Rubik.Slotnet61Routing
+public import Rubik.Slotnet61Physical
+public import Rubik.SlotnetRowRandomization
 public import Rubik.Slotnet61RareChoices
 public import Rubik.SparseColumnWalk
 public import Rubik.SparseRowConcentration
