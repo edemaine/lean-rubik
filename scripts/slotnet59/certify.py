@@ -115,7 +115,7 @@ def joins(entries, name, declare):
 
 def emit_stage(directory, snapshots, stage, bank, width, per_part, resume=False,
                point_bridge=False, direct=False, hinted_points=False, point_permutations=None,
-               fast_ranks=False, fast_unrank=False):
+               fast_ranks=False, fast_unrank=False, banded=False):
     write = partial(write_module, directory, resume=resume)
     masks = array("I", first_masks())
     prefix = f"Slotnet59Stage{stage:02}"
@@ -132,6 +132,9 @@ def emit_stage(directory, snapshots, stage, bank, width, per_part, resume=False,
             context_imports.append("Rubik.Slotnet59RankTables")
     if fast_unrank:
         context_imports.append("Rubik.Slotnet59FastUnrank")
+    use_band_windows = banded and fast_unrank and stage != 1
+    if use_band_windows:
+        context_imports.append("Rubik.Slotnet59BandWindows")
     context = f"{prefix}Context"
     stepped_points = point_permutations is not None
     point_rows = point_bridge or stepped_points
@@ -147,8 +150,12 @@ def {name}Stage : Rubik.Cube.OneTurnStage := firstStages[{stage - 1}]'(by decide
 def {name}Contains : BitVec 48 → Bool := p{stage}Points.contains
 """, expose=True)
     else:
-        picker = (f"libraryPicker {bank}.verifiedBankLookup" if direct else
-                  "atomicPicker (libraryPicker verifiedBankLookup)")
+        if banded:
+            picker = f"{bank}.picker"
+        elif direct:
+            picker = f"libraryPicker {bank}.verifiedBankLookup"
+        else:
+            picker = "atomicPicker (libraryPicker verifiedBankLookup)"
         write(context, context_imports, f"""
 def {name}Picker : SwitchPicker := {picker}
 def {name}After : BitVec 24 → Nat := {after}
@@ -235,8 +242,14 @@ theorem {block}Sound : {sound_type(block)} :=
     (by decide +kernel)""")
                 else:
                     data.append(f"def {block} : RankBlocks := .leaf ⟨{start}, #[{values}]⟩")
+                    band_rewrite = ""
+                    if use_band_windows:
+                        band_rewrite = f"""  change {block}.fastCheck
+    (numericBandPicker {bank}.stage {bank}.rules) {name}After {bank}.stage = true
+  rw [← RankBlocks.bandCheck_eq]
+"""
                     proofs.append(f"""theorem {block}Checked : {block}.{check_method} {check} = true := by
-  decide +kernel""")
+{band_rewrite}  decide +kernel""")
                 blocks.append((start, block))
             if not blocks:
                 continue
@@ -598,6 +611,8 @@ def main():
                             help="check a ranked stage against the next stage's hinted points")
     point_mode.add_argument("--direct", action="store_true",
                             help="use complete stage diagrams from the bank's namespace")
+    point_mode.add_argument("--banded", action="store_true",
+                            help="use a verified bank indexed by free-wire counts")
     parser.add_argument("--hinted-points", action="store_true",
                         help="bridge from the point_hints.py proof")
     parser.add_argument("--fast-ranks", action="store_true",
@@ -642,7 +657,8 @@ def main():
                            args.windows_per_module, resume=args.resume,
                            point_bridge=args.points_bridge, direct=args.direct,
                            hinted_points=args.hinted_points, point_permutations=point_permutations,
-                           fast_ranks=args.fast_ranks, fast_unrank=args.fast_unrank)
+                           fast_ranks=args.fast_ranks, fast_unrank=args.fast_unrank,
+                           banded=args.banded)
         names = modules.getvalue()
         print(names, end="", flush=True)
         if args.lean:

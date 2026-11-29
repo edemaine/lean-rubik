@@ -1,9 +1,10 @@
 """Replay slotnet59 into an external Lean import directory.
 
-Build Rubik.Slotnet59PointBitmap with Lake first. Run this script under
-`lake env` with the checkpoint directory from coverage.cpp, the wire
-permutations from EmitPermutations.lean, and the switches.cpp executable.
-The complete run emits Slotnet59VerifiedBounds.olean and audits both bounds.
+Build Rubik.Slotnet59PointBitmap and Rubik.Slotnet59BandWindows with Lake first.
+Run this script under `lake env` with the checkpoint directory from coverage.cpp,
+the wire permutations from EmitPermutations.lean, and the switches.cpp
+executable. The complete run emits Slotnet59VerifiedBounds.olean and audits
+both bounds.
 """
 
 import argparse
@@ -13,8 +14,9 @@ from pathlib import Path
 import subprocess
 import sys
 
+from band_bank import generate as generate_band_bank
 from certify import compile_stage, module_imports, write_source
-from direct_bank import generate
+from direct_bank import generate as generate_wire_bank
 from point_index import BUCKET_WIDTH, read_permutations
 from windows import first_masks, relative_key
 
@@ -48,12 +50,12 @@ def lean_environment(output):
     return env
 
 
-def check_bank(output, name, switches, keys, lean, jobs, reserve, per_worker):
+def check_bank(output, name, generate, lean, jobs, reserve, per_worker):
     source = output / f"{name}.lean"
     if source.is_file():
         modules = [*module_imports(source), name]
     else:
-        modules = generate(output, name, switches, sorted(keys()), 304, resume=True)
+        modules = generate()
     compile_stage(output, modules, lean, lean_environment(output), jobs, resume=True,
                   free_memory_gib=reserve, worker_memory_gib=per_worker)
 
@@ -110,12 +112,22 @@ def main():
             if atomic_bank in imports:
                 bank = atomic_bank
             else:
-                bank = f"Slotnet59DenseDirect{stage:02}"
+                wire_bank = f"Slotnet59DenseDirect{stage:02}"
+                band_bank = f"Slotnet59BandStage{stage:02}"
                 wires = permutations[2 * (stage - 1):2 * stage]
-                check_bank(output, bank, args.switches,
-                           lambda: {relative_key(mask, p) for mask in masks for p in wires},
-                           args.lean, args.jobs, args.free_memory_gib, args.worker_memory_gib)
-                flags.append("--direct")
+                def wire_modules():
+                    keys = sorted({relative_key(mask, p) for mask in masks for p in wires})
+                    return generate_wire_bank(output, wire_bank, args.switches, keys, 304, resume=True)
+                limits = (args.lean, args.jobs, args.free_memory_gib, args.worker_memory_gib)
+                check_bank(output, wire_bank, wire_modules, *limits)
+                if not context.is_file() or band_bank in imports:
+                    check_bank(output, band_bank, lambda: generate_band_bank(
+                        output, stage, band_bank, wire_bank, masks, wires), *limits)
+                    bank = band_bank
+                    flags.append("--banded")
+                else:
+                    bank = wire_bank
+                    flags.append("--direct")
             run("certify.py", args.snapshots, output, bank, stage, *flags, "--resume", *options)
     if args.through == 1:
         if not (output / "Slotnet59VerifiedBounds.olean.private").is_file():
