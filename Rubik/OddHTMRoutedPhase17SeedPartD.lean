@@ -1,0 +1,21 @@
+module
+
+public import Rubik.OddHTMRoutedPhase17SeedBlocks
+import Mathlib.Tactic
+
+@[expose] public section
+
+namespace Rubik.Cube.Odd.HTM.PairedBitmap.Routed
+
+set_option maxRecDepth 32768 in
+set_option maxHeartbeats 0 in
+theorem phase17SeedBlock6_checked : checkStoredPhase17SeedBlock 6 = true := by
+  decide +kernel
+
+set_option maxRecDepth 32768 in
+set_option maxHeartbeats 0 in
+theorem phase17SeedBlock7_checked : checkStoredPhase17SeedBlock 7 = true := by
+  decide +kernel
+
+
+end Rubik.Cube.Odd.HTM.PairedBitmap.Routed

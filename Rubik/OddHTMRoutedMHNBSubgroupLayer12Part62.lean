@@ -1,0 +1,33 @@
+module
+
+public import Rubik.OddHTMRoutedMHNBSubgroupLayer11
+public import Rubik.OddHTMRoutedPhaseFastReplay
+import Mathlib.Tactic
+
+@[expose] public section
+
+namespace Rubik.Cube.Odd.HTM.PairedBitmap.Routed
+
+set_option maxRecDepth 16384
+set_option maxHeartbeats 0
+
+set_option Elab.async false
+
+def mhnbReplayRows12_62 : List RawMixedReplayRow := [
+  ⟨⟨1966, 0, []⟩, ⟨1966, #v[((Nat.shiftLeft 1 17567)), 0, ((Nat.shiftLeft 1 40165)), 0, 0, 0, ((Nat.shiftLeft 1 33511)), 0, 0, 0, 0, ((Nat.shiftLeft 1 33903)), 0, 0, 0, 0, 0, 0, ((Nat.shiftLeft 1 34321)), ((Nat.shiftLeft 1 34794) ||| (Nat.shiftLeft 1 35886)), 0, 0, 0, ((Nat.shiftLeft 1 16000))], [⟨(some 0), 1901, 4, false, 155⟩, ⟨(some 2), 1348, 0, false, 1348⟩, ⟨(some 3), 3747, 10, false, 1318⟩, ⟨(some 4), 4360, 7, true, 1467⟩, ⟨(some 5), 22150, 7, false, 5229⟩, ⟨(some 7), 6978, 3, true, 824⟩, ⟨(some 8), 3394, 10, false, 2291⟩], 0x10000000000244000000000000000000040000000000001000000000080000010⟩, 0⟩,
+  ⟨⟨1967, 0, []⟩, ⟨1967, #v[0, 0, ((Nat.shiftLeft 1 23721)), 0, 0, 0, 0, 0, 0, ((Nat.shiftLeft 1 25639)), 0, 0, 0, 0, 0, 0, 0, 0, ((Nat.shiftLeft 1 16297)), 0, 0, 0, 0, 0], [⟨(some 2), 1349, 0, false, 1349⟩, ⟨(some 7), 6979, 3, false, 1430⟩], 0x4000000000000000000000000040000000000000000002000000⟩, 0⟩,
+  ⟨⟨1975, 0, []⟩, ⟨1975, #v[((Nat.shiftLeft 1 24111)), ((Nat.shiftLeft 1 23245)), 0, ((Nat.shiftLeft 1 24111)), ((Nat.shiftLeft 1 35371)), ((Nat.shiftLeft 1 24111)), 0, ((Nat.shiftLeft 1 24111)), ((Nat.shiftLeft 1 9383)), 0, 0, 0, ((Nat.shiftLeft 1 18617)), 0, ((Nat.shiftLeft 1 3377)), 0, ((Nat.shiftLeft 1 3377) ||| (Nat.shiftLeft 1 24111)), 0, 0, 0, 0, ((Nat.shiftLeft 1 3026) ||| (Nat.shiftLeft 1 18617) ||| (Nat.shiftLeft 1 31922)), ((Nat.shiftLeft 1 24111)), ((Nat.shiftLeft 1 8071) ||| (Nat.shiftLeft 1 20239))], [⟨(some 0), 1888, 0, false, 1888⟩, ⟨(some 1), 17103, 11, false, 6107⟩, ⟨(some 3), 3782, 6, false, 1232⟩, ⟨(some 4), 4390, 7, false, 95⟩, ⟨(some 5), 22081, 12, true, 1927⟩, ⟨(some 6), 27169, 4, false, 2722⟩, ⟨(some 9), 32217, 5, false, 6399⟩], 0x8102020000000000003000020000002000000000100800001000408000001020⟩, 0⟩,
+  ⟨⟨1977, 0, []⟩, ⟨1977, #v[0, ((Nat.shiftLeft 1 8148) ||| (Nat.shiftLeft 1 31216) ||| (Nat.shiftLeft 1 35696)), ((Nat.shiftLeft 1 35696)), 0, ((Nat.shiftLeft 1 8148)), 0, 0, 0, 0, ((Nat.shiftLeft 1 21921) ||| (Nat.shiftLeft 1 35696)), 0, (decodePositions 4 0x116e015684106780d32), ((Nat.shiftLeft 1 21921)), 0, 0, 0, 0, ((Nat.shiftLeft 1 7596) ||| (Nat.shiftLeft 1 8399)), ((Nat.shiftLeft 1 8399) ||| (Nat.shiftLeft 1 30784) ||| (Nat.shiftLeft 1 35696)), 0, 0, ((Nat.shiftLeft 1 35696)), 0, ((Nat.shiftLeft 1 35696))], [⟨(some 0), 1884, 0, false, 1884⟩, ⟨(some 1), 17101, 5, false, 6101⟩, ⟨(some 8), 3380, 0, false, 3380⟩, ⟨(some 9), 32215, 3, false, 7912⟩], 0x4002000000018090200000000000002c04000010000000000040000000a03000⟩, 0⟩,
+  ⟨⟨1978, 0, []⟩, ⟨1978, #v[0, 0, 0, 0, 0, 0, 0, ((Nat.shiftLeft 1 24360)), 0, 0, ((Nat.shiftLeft 1 26973)), 0, 0, ((Nat.shiftLeft 1 11599) ||| (Nat.shiftLeft 1 26973)), ((Nat.shiftLeft 1 26973)), 0, 0, 0, 0, ((Nat.shiftLeft 1 26973)), ((Nat.shiftLeft 1 24360)), 0, 0, 0], [⟨(some 0), 1886, 0, false, 1886⟩, ⟨(some 1), 17105, 11, false, 6113⟩, ⟨(some 8), 3378, 0, false, 3378⟩], 0x20080000000000000901000000800000000040000000000000000000⟩, 0⟩,
+  ⟨⟨1979, 0, []⟩, ⟨1979, #v[((Nat.shiftLeft 1 2685) ||| (Nat.shiftLeft 1 5637) ||| (Nat.shiftLeft 1 6280)), 0, 0, ((Nat.shiftLeft 1 16498) ||| (Nat.shiftLeft 1 18291) ||| (Nat.shiftLeft 1 26638)), 0, (decodePositions 4 0x117ba1a03823b980a7d), 0, ((Nat.shiftLeft 1 18291) ||| (Nat.shiftLeft 1 26638) ||| (Nat.shiftLeft 1 29734)), 0, 0, (decodePositions 4 0x117ba1d098310084d2f), 0, 0, ((Nat.shiftLeft 1 19759) ||| (Nat.shiftLeft 1 21442) ||| (Nat.shiftLeft 1 26638)), ((Nat.shiftLeft 1 18291) ||| (Nat.shiftLeft 1 19759)), 0, ((Nat.shiftLeft 1 2685) ||| (Nat.shiftLeft 1 35805)), 0, 0, ((Nat.shiftLeft 1 2685) ||| (Nat.shiftLeft 1 26638) ||| (Nat.shiftLeft 1 35805)), ((Nat.shiftLeft 1 18291) ||| (Nat.shiftLeft 1 27646) ||| (Nat.shiftLeft 1 35805)), 0, ((Nat.shiftLeft 1 2685) ||| (Nat.shiftLeft 1 35805)), 0], [⟨(some 1), 17104, 14, true, 5873⟩, ⟨(some 4), 4389, 10, true, 1497⟩, ⟨(some 5), 22085, 10, false, 5224⟩], 0x100000200400000002000008022000000180000000c00001000008800000020⟩, 0⟩,
+  ⟨⟨1986, 0, []⟩, ⟨1986, #v[((Nat.shiftLeft 1 27517)), 0, 0, ((Nat.shiftLeft 1 2577) ||| (Nat.shiftLeft 1 17240) ||| (Nat.shiftLeft 1 27517)), 0, (decodePositions 4 0x11bd010d60179580414), 0, (decodePositions 4 0xbd0010d60179580bbb), 0, 0, (decodePositions 5 0x6b7d0b3bc10d6005dd80414), 0, 0, ((Nat.shiftLeft 1 3003) ||| (Nat.shiftLeft 1 12075) ||| (Nat.shiftLeft 1 23006)), (decodePositions 4 0xb3bc10d60179580a11), 0, 0, 0, 0, ((Nat.shiftLeft 1 3003) ||| (Nat.shiftLeft 1 24192) ||| (Nat.shiftLeft 1 27517)), (decodePositions 5 0x59de0a5e610d60179580a11), 0, ((Nat.shiftLeft 1 17240) ||| (Nat.shiftLeft 1 23006)), 0], [⟨(some 4), 4385, 7, true, 1497⟩, ⟨(some 5), 22102, 7, false, 5224⟩], 0x100000600400000000000008020000000180000000c0000100000c000000020⟩, 0⟩,
+  ⟨⟨1987, 0, []⟩, ⟨1987, #v[0, (decodePositions 10 0x4bf708928109721ed7c353c861dc0728e0b80416eb01014), ((Nat.shiftLeft 1 9168) ||| (Nat.shiftLeft 1 36891)), (decodePositions 16 0x12dc622d5439c686b480cd4417684261404701087580ab5c148601b5d036b2061f8064a801ce), ((Nat.shiftLeft 1 9168)), (decodePositions 6 0x3be706b300d292170e8170f8025f), ((Nat.shiftLeft 1 4116) ||| (Nat.shiftLeft 1 27257)), (decodePositions 6 0x4b71887040be12170e82380806f7), (decodePositions 11 0x1df383598069490b9f016a2c21d603e35068b20b87c156b8055f), (decodePositions 16 0x12fdc22af4412907f140f4fa1b1b4353c85f0c080c00f8b017a6823d0037000593401540015e), (decodePositions 15 0x1fd9c3f5f0738d0d6901a85034a485cf8089820b2e4156b820c3036ba06d64064a80216), 0, 0, ((Nat.shiftLeft 1 9976) ||| (Nat.shiftLeft 1 38556)), ((Nat.shiftLeft 1 38990)), 0, ((Nat.shiftLeft 1 31735)), (decodePositions 8 0x11346212e43a8e869220728e0ccf811e801014), 0, ((Nat.shiftLeft 1 645)), ((Nat.shiftLeft 1 23777) ||| (Nat.shiftLeft 1 24329) ||| (Nat.shiftLeft 1 35741)), ((Nat.shiftLeft 1 14663)), 0, (decodePositions 4 0x1203620c4c349102743)], [⟨(some 0), 1875, 10, false, 471⟩, ⟨(some 1), 17109, 11, false, 6117⟩, ⟨(some 8), 3371, 10, true, 2158⟩, ⟨(some 9), 32226, 2, true, 5821⟩], 0xc08000026024000020300400000a0100000181b0340640480302002c0d00903000⟩, 0⟩
+]
+
+private theorem mhnbReplayRows12_62_checked : mhnbReplayRows12_62.all (fun row => row.checkFast mhnbPhaseLayer11) = true := by
+  decide +kernel
+
+theorem mhnbReplayRows12_62_sound : ∀ c, (savedRawMixedLayer mhnbReplayRows12_62 c).Sound 12 c :=
+  savedRawMixedLayer_sound_fast mhnbPhaseLayer11_sound mhnbReplayRows12_62_checked
+
+end Rubik.Cube.Odd.HTM.PairedBitmap.Routed
