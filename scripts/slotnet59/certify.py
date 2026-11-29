@@ -490,7 +490,9 @@ def compile_stage(output, names, lean, env, jobs, resume, free_memory_gib=0, wor
             with log:
                 print(f"Reusing {name}", file=sys.stderr, flush=True)
             return
-        command = [lean, f"--root={output}", "-DautoImplicit=false", "-o", target, source]
+        # These modules use kernel reduction and do not need executable object code.
+        command = [lean, f"--root={output}", "-DautoImplicit=false",
+                   "-Dcompiler.postponeCompile=true", "-o", target, source]
         with launch:
             announced = False
             while not failed:
