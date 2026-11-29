@@ -26,7 +26,7 @@ from pathlib import Path
 from struct import iter_unpack
 import subprocess
 import sys
-from threading import Lock
+from threading import Event, Lock
 
 from checkpoints import compact_mask
 from windows import FULL, bitmap, first_masks, open_rows
@@ -105,7 +105,7 @@ def joins(entries, name, declare):
 
 
 def emit_stage(directory, snapshots, stage, bank, width, per_part, resume=False,
-               point_bridge=False, direct=False):
+               point_bridge=False, direct=False, hinted_points=False):
     write = partial(write_module, directory, resume=resume)
     masks = array("I", first_masks())
     prefix = f"Slotnet59Stage{stage:02}"
@@ -194,7 +194,8 @@ theorem {block}Sound : {sound_type(block)} :=
             part_module = f"{prefix}DataPart{offset // per_part}"
             check_module = f"{prefix}Check{offset // per_part}"
             write(part_module, ["Rubik.Slotnet59RankBlocks"], "\n\n".join(data), expose=True)
-            private_imports = [f"Slotnet59Points{stage:02}Proof"] if point_bridge else []
+            point_proof = "HintProof" if hinted_points else "Proof"
+            private_imports = [f"Slotnet59Points{stage:02}{point_proof}"] if point_bridge else []
             write(check_module, [part_module, context], "\n\n".join(proofs),
                   private_imports=private_imports)
             data_modules.append(part_module)
@@ -288,7 +289,7 @@ theorem oddUpper (ε : ℝ) (hε : 0 < ε) :
 """, private_imports=[f"{prefix}Proof"])
 
 
-def emit_points(directory, snapshots, stage, width, per_part, resume=False):
+def emit_points(directory, snapshots, stage, width, per_part, resume=False, data_only=False):
     write = partial(write_module, directory, resume=resume)
     prefix = f"Slotnet59Points{stage:02}"
     prev = f"Slotnet59Points{stage + 1:02}"
@@ -312,37 +313,31 @@ def {name}Stage : Rubik.Cube.OneTurnStage := firstStages[{stage - 1}]'(by decide
         proofs.append(f"""{visibility}theorem {node}Checked : {node}.check {action} = true :=
   PointTree.check_fork {action} {cut} {left} {right} {left}Checked {right}Checked""")
 
-    with (snapshots / f"{stage}.positions").open("rb") as file:
-        with mmap(file.fileno(), 0, access=ACCESS_READ) as positions:
-            keys = (k for (k,) in iter_unpack("<Q", positions))
-            part_count = (len(positions) // 8 + width * per_part - 1) // (width * per_part)
-            for part_idx in range(part_count):
-                data, proofs, buckets = [], [], []
-                part = f"{name}Part{part_idx}"
-                for index in range(per_part):
-                    bucket_keys = list(islice(keys, width))
-                    if not bucket_keys:
-                        break
-                    bucket = f"{part}Bucket{index}"
-                    payload = int.from_bytes(b"".join(k.to_bytes(6, "little") for k in bucket_keys),
-                                             "little")
-                    data.append(f"def {bucket} : PointTree := .bucket {len(bucket_keys)} 0x{payload:x}")
-                    proofs.append(f"""theorem {bucket}Checked : {bucket}.check {action} = true := by
+    for part_idx, rows in point_parts(snapshots / f"{stage}.positions", width, per_part):
+        data, proofs, buckets = [], [], []
+        part = f"{name}Part{part_idx}"
+        for index, bucket_keys in enumerate(rows):
+            bucket = f"{part}Bucket{index}"
+            payload = point_payload(bucket_keys)
+            data.append(f"def {bucket} : PointTree := .bucket {len(bucket_keys)} 0x{payload:x}")
+            proofs.append(f"""theorem {bucket}Checked : {bucket}.check {action} = true := by
   decide +kernel""")
-                    buckets.append((bucket_keys[0], bucket))
-                root = joins(buckets, part, lambda *node: declare_node(data, proofs, *node))
-                part_module = f"{prefix}DataPart{part_idx}"
-                check_module = f"{prefix}Check{part_idx}"
-                write(part_module, ["Rubik.Slotnet59PackedPoints"], "\n\n".join(data), expose=True)
-                write(check_module, [part_module, context], "\n\n".join(proofs))
-                data_modules.append(part_module)
-                check_modules.append(check_module)
-                parts.append((buckets[0][0], root))
-            del keys
+            buckets.append((bucket_keys[0], bucket))
+        root = joins(buckets, part, lambda *node: declare_node(data, proofs, *node))
+        part_module = f"{prefix}DataPart{part_idx}"
+        check_module = f"{prefix}Check{part_idx}"
+        write(part_module, ["Rubik.Slotnet59PackedPoints"], "\n\n".join(data), expose=True)
+        if not data_only:
+            write(check_module, [part_module, context], "\n\n".join(proofs))
+        data_modules.append(part_module)
+        check_modules.append(check_module)
+        parts.append((buckets[0][0], root))
     data, proofs = [], []
     root = joins(parts, f"{name}Tree", lambda *node: declare_node(data, proofs, *node, private=True))
     data.append(f"def {name}Points : PointTree := {root}")
     write(f"{prefix}Data", data_modules, "\n\n".join(data), expose=True)
+    if data_only:
+        return parts
     previous = "targetPoints_sound"
     proof_imports = [*check_modules]
     if stage < 38:
@@ -355,6 +350,25 @@ def {name}Stage : Rubik.Cube.OneTurnStage := firstStages[{stage - 1}]'(by decide
 
 #print axioms {name}Sound""")
     write(f"{prefix}Proof", [f"{prefix}Data"], "\n\n".join(proofs), private_imports=proof_imports)
+
+
+def point_parts(path, width, per_part):
+    with path.open("rb") as file, mmap(file.fileno(), 0, access=ACCESS_READ) as positions:
+        keys = (k for (k,) in iter_unpack("<Q", positions))
+        count = (len(positions) // 8 + width * per_part - 1) // (width * per_part)
+        for part_index in range(count):
+            buckets = []
+            for _ in range(per_part):
+                bucket = list(islice(keys, width))
+                if not bucket:
+                    break
+                buckets.append(bucket)
+            yield part_index, buckets
+        del keys
+
+
+def point_payload(keys):
+    return int.from_bytes(b"".join(key.to_bytes(6, "little") for key in keys), "little")
 
 
 def module_imports(source):
@@ -382,12 +396,38 @@ def compiled_after(source, target, imports, roots):
     return True
 
 
-def compile_stage(output, names, lean, env, jobs, resume):
+def available_memory():
+    if os.name == "nt":
+        from ctypes import Structure, WinDLL, WinError, byref, c_uint32, c_uint64, sizeof
+
+        class MemoryStatus(Structure):
+            _fields_ = [("size", c_uint32), ("load", c_uint32),
+                        ("physical", c_uint64), ("free_physical", c_uint64),
+                        ("commit", c_uint64), ("free_commit", c_uint64),
+                        ("virtual", c_uint64), ("free_virtual", c_uint64),
+                        ("extended_virtual", c_uint64)]
+
+        status = MemoryStatus()
+        status.size = sizeof(status)
+        if not WinDLL("kernel32", use_last_error=True).GlobalMemoryStatusEx(byref(status)):
+            raise WinError()
+        return min(status.free_physical, status.free_commit)
+    with Path("/proc/meminfo").open() as info:
+        for line in info:
+            if line.startswith("MemAvailable:"):
+                return int(line.split()[1]) * 1024
+    raise RuntimeError("could not determine available memory")
+
+
+def compile_stage(output, names, lean, env, jobs, resume, free_memory_gib=0):
     imports = {name: list(module_imports(output / f"{name}.lean")) for name in names}
     waiting = {name: set(imports[name]).intersection(imports) for name in names}
     roots = [Path(root) for root in env["LEAN_PATH"].split(os.pathsep)]
     ready = deque(name for name in names if not waiting[name])
     log = Lock()
+    launch = Lock()
+    failed = Event()
+    reserve = free_memory_gib * (1 << 30)
 
     def compile_module(name):
         source = output / f"{name}.lean"
@@ -396,10 +436,21 @@ def compile_stage(output, names, lean, env, jobs, resume):
             with log:
                 print(f"Reusing {name}", file=sys.stderr, flush=True)
             return
-        with log:
-            print(f"Checking {name}", file=sys.stderr, flush=True)
-        subprocess.run([lean, f"--root={output}", "-DautoImplicit=false", "-o", target, source],
-                       env=env, check=True)
+        command = [lean, f"--root={output}", "-DautoImplicit=false", "-o", target, source]
+        with launch:
+            if reserve and available_memory() < reserve:
+                with log:
+                    print(f"Waiting for {free_memory_gib:g} GiB free memory before checking {name}",
+                          file=sys.stderr, flush=True)
+                while not failed.wait(10) and available_memory() < reserve:
+                    pass
+            if failed.is_set():
+                return
+            with log:
+                print(f"Checking {name}", file=sys.stderr, flush=True)
+            child = subprocess.Popen(command, env=env)
+        if child.wait():
+            raise subprocess.CalledProcessError(child.returncode, command)
 
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         active = {}
@@ -409,7 +460,11 @@ def compile_stage(output, names, lean, env, jobs, resume):
                 active[pool.submit(compile_module, name)] = name
             done, _ = wait(active, return_when=FIRST_COMPLETED)
             for task in done:
-                task.result()
+                try:
+                    task.result()
+                except BaseException:
+                    failed.set()
+                    raise
                 name = active.pop(task)
                 waiting.pop(name)
                 for dependent, needs in waiting.items():
@@ -432,6 +487,8 @@ def main():
     parser.add_argument("--through", type=int, help="last stage to generate, counting down")
     parser.add_argument("--lean", help="compile each generated module with this Lean executable")
     parser.add_argument("--jobs", type=int, default=1, help="simultaneous Lean processes")
+    parser.add_argument("--free-memory-gib", type=int, default=0,
+                        help="wait for this much available RAM and commit before a new Lean process")
     parser.add_argument("--resume", action="store_true",
                         help="reuse matching generated files from the same verifier build")
     point_mode = parser.add_mutually_exclusive_group()
@@ -441,11 +498,17 @@ def main():
                             help="convert checked raw positions to the ranked checkpoint format")
     point_mode.add_argument("--direct", action="store_true",
                             help="use complete stage diagrams from the bank's namespace")
+    parser.add_argument("--hinted-points", action="store_true",
+                        help="bridge from the point_hints.py proof")
     args = parser.parse_args()
     if args.window_rows <= 0 or args.windows_per_module <= 0:
         parser.error("window and module sizes must be positive")
     if args.jobs <= 0:
         parser.error("--jobs must be positive")
+    if args.free_memory_gib < 0:
+        parser.error("--free-memory-gib must be nonnegative")
+    if args.hinted_points and not args.points_bridge:
+        parser.error("--hinted-points requires --points-bridge")
     last = args.stage if args.through is None else args.through
     if not 1 <= last <= args.stage:
         parser.error("--through must be between 1 and the starting stage")
@@ -468,11 +531,13 @@ def main():
             else:
                 emit_stage(output, args.snapshots, stage, args.bank, args.window_rows,
                            args.windows_per_module, resume=args.resume,
-                           point_bridge=args.points_bridge, direct=args.direct)
+                           point_bridge=args.points_bridge, direct=args.direct,
+                           hinted_points=args.hinted_points)
         names = modules.getvalue()
         print(names, end="", flush=True)
         if args.lean:
-            compile_stage(output, names.splitlines(), args.lean, env, args.jobs, args.resume)
+            compile_stage(output, names.splitlines(), args.lean, env, args.jobs, args.resume,
+                          args.free_memory_gib)
 
 
 if __name__ == "__main__":

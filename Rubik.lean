@@ -95,6 +95,7 @@ public import Rubik.Slotnet59PackedCheckpoints
 public import Rubik.Slotnet59PackedWindows
 public import Rubik.Slotnet59RankBlocks
 public import Rubik.Slotnet59PointBitmap
+public import Rubik.Slotnet59PointHints
 public import Rubik.Slotnet59AtomicPicker
 public import Rubik.Slotnet59Routing
 public import Rubik.Slotnet59StripEffect
