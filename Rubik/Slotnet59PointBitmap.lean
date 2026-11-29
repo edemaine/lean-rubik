@@ -2,6 +2,7 @@ module
 
 public import Rubik.Slotnet59PointHints
 public import Rubik.Slotnet59RankBlocks
+public import Rubik.Slotnet59RankTables
 import Mathlib.Tactic
 
 /-! Convert the last sparse checkpoint to ranked rows before the dense replay. -/
@@ -15,8 +16,8 @@ open PackedChoose TwoOptionNetwork
 def addPointWith {α : Type} (mask : α → BitVec 24) (accept : BitVec 48 → α → Bool)
     (a : BitVec 24) (ha : a.cpop.toNat = 8) (bitmap : Nat) (seed : α) : Nat :=
   let b := mask seed
-  if b.cpop.toNat = 8 ∧ a &&& b = 0 ∧ accept (packGroups (a, b)) seed = true then
-    bitmap ||| (2 ^ columnOrdinal a ha b)
+  if population24 b = 8 ∧ a &&& b = 0 ∧ accept (packGroups (a, b)) seed = true then
+    bitmap ||| (2 ^ columnRankTable.rank (compactMask a ha b))
   else bitmap
 
 def pointBitmapWith {α : Type} (mask : α → BitVec 24) (accept : BitVec 48 → α → Bool)
@@ -48,12 +49,16 @@ private theorem pointBitmapWith_marked {α : Type} (mask : α → BitVec 24)
       · dsimp only [addPointWith] at bit
         split at bit
         · rename_i valid
+          have weight : (mask x).cpop.toNat = 8 := (population24_eq _).symm.trans valid.1
           rw [Nat.testBit_or, Bool.or_eq_true] at bit
           obtain old | inserted := bit
           · exact .inl old
           · have sameLane : columnOrdinal a ha (mask x) = columnOrdinal a ha b := by
-              simpa only [lane, Nat.testBit_two_pow, decide_eq_true_eq] using inserted
-            have sameMask := columnOrdinal_injective a (mask x) b ha valid.1 hb valid.2.1 hab sameLane
+              have rank : columnRankTable.rank (compactMask a ha (mask x)) =
+                  columnOrdinal a ha (mask x) :=
+                columnRankTable.rank_eq _ ((compactMask_cpop _ ha _ valid.2.1).trans weight)
+              simpa only [lane, rank, Nat.testBit_two_pow, decide_eq_true_eq] using inserted
+            have sameMask := columnOrdinal_injective a (mask x) b ha weight hb valid.2.1 hab sameLane
             exact .inr ⟨x, sameMask ▸ valid.2.2⟩
         · exact .inl bit
       · exact .inr member
@@ -63,13 +68,12 @@ def RankBlock.checkPointsWith {α : Type} (block : RankBlock) (mask : α → Bit
     (accept : BitVec 48 → α → Bool) (seeds : Array (List α)) : Bool :=
   (List.range block.rows.size).all fun offset =>
     let i := block.start + offset
-    if i < rowCount then
+    if hi : i < rowCount then
       let a := unrankBits 24 8 i
-      if ha : a.cpop.toNat = 8 then
-        let claimed := block.bitmap i
-        let support := pointBitmapWith mask accept a ha (seeds[offset]?.getD [])
-        claimed &&& support == claimed
-      else false
+      let ha : a.cpop.toNat = 8 := unrankBits_cpop (⟨i, rowCount_eq ▸ hi⟩ : Fin ((24 : Nat).choose 8))
+      let claimed := block.bitmap i
+      let support := pointBitmapWith mask accept a ha (seeds[offset]?.getD [])
+      claimed &&& support == claimed
     else true
 
 theorem RankBlock.sound_pointsWith {α : Type} (block : RankBlock) (mask : α → BitVec 24)
@@ -87,7 +91,7 @@ theorem RankBlock.sound_pointsWith {α : Type} (block : RankBlock) (mask : α �
       have unrank : unrankBits 24 8 (rowOrdinal a) = a := unrankBits_rankBits a ha
       have h := List.all_eq_true.mp checked offset (List.mem_range.mpr upper)
       dsimp only at h
-      rw [index, ite_eq_left (rowOrdinal_lt a ha), unrank, dite_eq_left ha] at h
+      simp only [index, dite_eq_left (rowOrdinal_lt a ha), unrank] at h
       have bit := congrArg (fun n : Nat => n.testBit (columnOrdinal a ha b)) (beq_iff_eq.mp h)
       simp only [Nat.testBit_and, marked, Bool.true_and] at bit
       obtain ⟨seed, accepted⟩ := pointBitmapWith_marked mask accept a b ha hb hab _ bit

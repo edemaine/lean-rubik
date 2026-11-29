@@ -26,7 +26,7 @@ from pathlib import Path
 from struct import iter_unpack
 import subprocess
 import sys
-from threading import Event, Lock
+from threading import Condition, Lock
 
 from checkpoints import compact_mask
 from point_index import read_permutations, successor_hints
@@ -114,18 +114,22 @@ def joins(entries, name, declare):
 
 
 def emit_stage(directory, snapshots, stage, bank, width, per_part, resume=False,
-               point_bridge=False, direct=False, hinted_points=False, point_permutations=None):
+               point_bridge=False, direct=False, hinted_points=False, point_permutations=None,
+               fast_ranks=False):
     write = partial(write_module, directory, resume=resume)
     masks = array("I", first_masks())
     prefix = f"Slotnet59Stage{stage:02}"
     prev = f"Slotnet59Stage{stage + 1:02}"
     name = f"s{stage}"
     previous = f"s{stage + 1}Rows"
-    after = "readRow targetRows" if stage == 38 else f"{previous}.bitmap ∘ rowOrdinal"
+    ranker = "fastRowOrdinal" if fast_ranks else "rowOrdinal"
+    after = "readRow targetRows" if stage == 38 else f"{previous}.bitmap ∘ {ranker}"
     context_imports = ["Rubik.Slotnet59RankBlocks", "Rubik.Slotnet59PackedCheckpoints",
                        "Rubik.Slotnet59AtomicPicker", bank]
     if stage < 38:
         context_imports.append(f"{prev}Data")
+        if fast_ranks:
+            context_imports.append("Rubik.Slotnet59RankTables")
     context = f"{prefix}Context"
     stepped_points = point_permutations is not None
     point_rows = point_bridge or stepped_points
@@ -149,7 +153,7 @@ def {name}After : BitVec 24 → Nat := {after}
 def {name}Stage : Rubik.Cube.OneTurnStage := firstStages[{stage - 1}]'(by decide)
 """, expose=True)
     if stage == 1:
-        emit_final(write, prefix, context, prev, len(masks), width, per_part)
+        emit_final(write, prefix, context, prev, len(masks), width, per_part, fast_ranks)
         return
     check = f"{name}Picker {name}After {name}Stage"
     data_modules = []
@@ -254,6 +258,8 @@ theorem {block}Sound : {sound_type(block)} :=
     if stage < 38 and not point_rows:
         proof_imports.append(f"{prev}Proof")
         sound = f"s{stage + 1}Sound"
+        if fast_ranks:
+            sound = f"(fastRows_sound {previous}.bitmap _ {sound})"
     if point_rows:
         proofs.append(f"""theorem {name}Sound : {sound_type(f"{name}Rows")} := {root}Sound
 
@@ -268,7 +274,7 @@ theorem {block}Sound : {sound_type(block)} :=
     write(f"{prefix}Proof", [f"{prefix}Data"], "\n\n".join(proofs), private_imports=proof_imports)
 
 
-def emit_final(write, prefix, context, prev, row_count, width, per_part):
+def emit_final(write, prefix, context, prev, row_count, width, per_part, fast_ranks):
     blocks = (row_count + width - 1) // width
     test = "s1Window"
     common_check = (f"checkWindow s1Picker (fun _ => fullBitmap) s1After s1Stage"
@@ -299,11 +305,12 @@ def emit_final(write, prefix, context, prev, row_count, width, per_part):
         parts.append((start, root))
     proofs = []
     root = joins(parts, "s1Tree", lambda *node: declare_node(proofs, *node, private=True))
+    previous_sound = "(fastRows_sound s2Rows.bitmap _ s2Sound)" if fast_ranks else "s2Sound"
     proofs.append(f"""theorem firstCover : FirstCover := by
   apply firstCover_of_fullBitmap
   change BitmapSound ((fun _ => fullBitmap) ∘ rowOrdinal) (s1Stage :: firstStages.drop 1)
   apply checkWindows_sound s1Picker (fun _ => fullBitmap) s1After s1Stage _ {width} {blocks}
-    (by decide) s2Sound
+    (by decide) {previous_sound}
   intro i hi
   exact {root} i (Nat.zero_le i) hi
 
@@ -463,17 +470,20 @@ def available_memory():
     raise RuntimeError("could not determine available memory")
 
 
-def compile_stage(output, names, lean, env, jobs, resume, free_memory_gib=0):
+def compile_stage(output, names, lean, env, jobs, resume, free_memory_gib=0, worker_memory_gib=0):
     imports = {name: list(module_imports(output / f"{name}.lean")) for name in names}
     waiting = {name: set(imports[name]).intersection(imports) for name in names}
     roots = [Path(root) for root in env["LEAN_PATH"].split(os.pathsep)]
     ready = deque(name for name in names if not waiting[name])
     log = Lock()
-    launch = Lock()
-    failed = Event()
+    launch = Condition()
+    failed = False
+    running = 0
     reserve = free_memory_gib * (1 << 30)
+    worker_reserve = worker_memory_gib * (1 << 30)
 
     def compile_module(name):
+        nonlocal running
         source = output / f"{name}.lean"
         target = output / f"{name}.olean"
         if resume and compiled_after(source, target, imports[name], roots):
@@ -482,19 +492,30 @@ def compile_stage(output, names, lean, env, jobs, resume, free_memory_gib=0):
             return
         command = [lean, f"--root={output}", "-DautoImplicit=false", "-o", target, source]
         with launch:
-            if reserve and available_memory() < reserve:
-                with log:
-                    print(f"Waiting for {free_memory_gib:g} GiB free memory before checking {name}",
-                          file=sys.stderr, flush=True)
-                while not failed.wait(10) and available_memory() < reserve:
-                    pass
-            if failed.is_set():
+            announced = False
+            while not failed:
+                threshold = reserve + running * worker_reserve
+                if not threshold or available_memory() >= threshold:
+                    break
+                if not announced:
+                    with log:
+                        print(f"Waiting for {threshold / (1 << 30):g} GiB free memory before checking {name}",
+                              file=sys.stderr, flush=True)
+                    announced = True
+                launch.wait(10)
+            if failed:
                 return
             with log:
                 print(f"Checking {name}", file=sys.stderr, flush=True)
             child = subprocess.Popen(command, env=env)
-        if child.wait():
-            raise subprocess.CalledProcessError(child.returncode, command)
+            running += 1
+        try:
+            if child.wait():
+                raise subprocess.CalledProcessError(child.returncode, command)
+        finally:
+            with launch:
+                running -= 1
+                launch.notify_all()
 
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         active = {}
@@ -507,7 +528,9 @@ def compile_stage(output, names, lean, env, jobs, resume, free_memory_gib=0):
                 try:
                     task.result()
                 except BaseException:
-                    failed.set()
+                    with launch:
+                        failed = True
+                        launch.notify_all()
                     raise
                 name = active.pop(task)
                 waiting.pop(name)
@@ -533,6 +556,8 @@ def main():
     parser.add_argument("--jobs", type=int, default=1, help="simultaneous Lean processes")
     parser.add_argument("--free-memory-gib", type=int, default=0,
                         help="wait for this much available RAM and commit before a new Lean process")
+    parser.add_argument("--worker-memory-gib", type=float, default=0,
+                        help="increase the launch threshold for each active Lean process")
     parser.add_argument("--resume", action="store_true",
                         help="reuse matching generated files from the same verifier build")
     subset = parser.add_mutually_exclusive_group()
@@ -551,15 +576,19 @@ def main():
                             help="use complete stage diagrams from the bank's namespace")
     parser.add_argument("--hinted-points", action="store_true",
                         help="bridge from the point_hints.py proof")
+    parser.add_argument("--fast-ranks", action="store_true",
+                        help="use the checked split tables for successor row ranks")
     args = parser.parse_args()
     if args.window_rows <= 0 or args.windows_per_module <= 0:
         parser.error("window and module sizes must be positive")
     if args.jobs <= 0:
         parser.error("--jobs must be positive")
-    if args.free_memory_gib < 0:
-        parser.error("--free-memory-gib must be nonnegative")
+    if args.free_memory_gib < 0 or not 0 <= args.worker_memory_gib < float("inf"):
+        parser.error("memory reserves must be finite and nonnegative")
     if args.hinted_points and not args.points_bridge:
         parser.error("--hinted-points requires --points-bridge")
+    if args.fast_ranks and (args.points or args.points_bridge or args.step_from_points):
+        parser.error("--fast-ranks applies to ranked checkpoint transitions")
     last = args.stage if args.through is None else args.through
     if not 1 <= last <= args.stage:
         parser.error("--through must be between 1 and the starting stage")
@@ -586,7 +615,8 @@ def main():
                 emit_stage(output, args.snapshots, stage, args.bank, args.window_rows,
                            args.windows_per_module, resume=args.resume,
                            point_bridge=args.points_bridge, direct=args.direct,
-                           hinted_points=args.hinted_points, point_permutations=point_permutations)
+                           hinted_points=args.hinted_points, point_permutations=point_permutations,
+                           fast_ranks=args.fast_ranks)
         names = modules.getvalue()
         print(names, end="", flush=True)
         if args.lean:
@@ -597,7 +627,7 @@ def main():
                 selected = [name for name in selected if not name.endswith("Proof") and
                             name != "Slotnet59VerifiedBounds"]
             compile_stage(output, selected, args.lean, env, args.jobs, args.resume,
-                          args.free_memory_gib)
+                          args.free_memory_gib, args.worker_memory_gib)
 
 
 if __name__ == "__main__":

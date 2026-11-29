@@ -118,12 +118,15 @@ def main():
     parser.add_argument("--lean", required=True)
     parser.add_argument("--jobs", type=int, default=1)
     parser.add_argument("--free-memory-gib", type=int, default=0)
+    parser.add_argument("--worker-memory-gib", type=float, default=0)
     args = parser.parse_args()
     final_stage = args.through if args.through is not None else args.stage
     if not 16 <= final_stage <= args.stage:
         parser.error("the last stage must be between 16 and the starting stage")
     if args.windows_per_module < 1 or args.reuse_parts < 0 or args.jobs < 1 or args.free_memory_gib < 0:
         parser.error("invalid shard or worker count")
+    if not 0 <= args.worker_memory_gib < float("inf"):
+        parser.error("worker memory reserve must be finite and nonnegative")
     perms = read_permutations(args.permutations)
     output = args.output.resolve()
     env = os.environ.copy()
@@ -142,7 +145,7 @@ def main():
         names = modules.getvalue()
         print(names, end="", flush=True)
         compile_stage(output, names.splitlines(), args.lean, env, args.jobs, resume=True,
-                      free_memory_gib=args.free_memory_gib)
+                      free_memory_gib=args.free_memory_gib, worker_memory_gib=args.worker_memory_gib)
 
 
 if __name__ == "__main__":
