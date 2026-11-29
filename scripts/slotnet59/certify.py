@@ -317,10 +317,16 @@ def emit_final(write, prefix, context, prev, row_count, width, per_part, fast_ra
         parts.append((start, root))
     proofs = []
     root = joins(parts, "s1Tree", lambda *node: declare_node(proofs, *node, private=True))
+    windows_checked = f"{prefix}WindowsChecked"
+    proofs.append(f"""theorem allEntryWindows : WindowChecks {test} 0 {blocks} := {root}
+
+#print axioms allEntryWindows""")
+    write(windows_checked, [shared], "\n\n".join(proofs), private_imports=check_modules)
+
     previous_sound = "(fastRows_sound s2Rows.bitmap _ s2Sound)" if fast_ranks else "s2Sound"
-    final_check = (f"simpa only [{test}, checkFastWindow_eq] using {root} i (Nat.zero_le i) hi"
-                   if fast_unrank else f"exact {root} i (Nat.zero_le i) hi")
-    proofs.append(f"""theorem firstCover : FirstCover := by
+    final_check = (f"simpa only [{test}, checkFastWindow_eq] using allEntryWindows i (Nat.zero_le i) hi"
+                   if fast_unrank else "exact allEntryWindows i (Nat.zero_le i) hi")
+    write(f"{prefix}Proof", ["Rubik.Slotnet59First"], f"""theorem firstCover : FirstCover := by
   apply firstCover_of_fullBitmap
   change BitmapSound ((fun _ => fullBitmap) ∘ rowOrdinal) (s1Stage :: firstStages.drop 1)
   apply checkWindows_sound s1Picker (fun _ => fullBitmap) s1After s1Stage _ {width} {blocks}
@@ -328,9 +334,7 @@ def emit_final(write, prefix, context, prev, row_count, width, per_part, fast_ra
   intro i hi
   {final_check}
 
-#print axioms firstCover""")
-    write(f"{prefix}Proof", ["Rubik.Slotnet59First"], "\n\n".join(proofs),
-          private_imports=[f"{prev}Proof", *check_modules])
+#print axioms firstCover""", private_imports=[f"{prev}Proof", windows_checked])
     write("Slotnet59VerifiedBounds", ["Rubik.Slotnet59Odd"], """
 open Filter
 
