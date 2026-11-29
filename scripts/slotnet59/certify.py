@@ -554,7 +554,11 @@ def compile_stage(output, names, lean, env, jobs, resume, free_memory_gib=0, wor
                     if name in needs:
                         needs.remove(name)
                         if not needs:
-                            ready.appendleft(dependent)
+                            # Successor checks can start as soon as the data root is available.
+                            if dependent.endswith("Data"):
+                                ready.appendleft(dependent)
+                            else:
+                                ready.append(dependent)
     if waiting:
         raise ValueError(f"Unresolved generated imports: {', '.join(waiting)}")
 
