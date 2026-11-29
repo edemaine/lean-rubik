@@ -5,6 +5,10 @@ The output directory serves as a Lean source and import root. Generate stages
 in decreasing order, starting at 38. Each invocation prints the modules to
 compile, one per line. Run through `lake env` with `--lean lean` to compile
 them in separate processes. The stage 1 proof exports `firstCover`.
+
+Each check imports the preceding checkpoint's data, plus the current part.
+Stage proofs keep their own checks and the preceding stage's proof private,
+so later stages need neither the previous checks nor older checkpoint data.
 """
 
 import argparse

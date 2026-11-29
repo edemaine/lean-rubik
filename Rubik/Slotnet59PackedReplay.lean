@@ -67,24 +67,106 @@ structure VerifiedShuffle where
   layers : List Layer
   checked : checkRewire 16 8 layers wire = true
 
-/-- Compute the compact source permutation with one list of free wires on each side. -/
+/-- Store each free wire’s compact index in a four-bit field. -/
+def positionTable (offset : Nat) : List (Fin 24) → Nat
+  | [] => 0
+  | w :: tail => (offset <<< (4 * w.val)) ||| positionTable (offset + 1) tail
+
+private theorem testBit_positionWord (offset : Nat) (h : offset < 16)
+    (u w : Fin 24) (j : Nat) (hj : j < 4) :
+    (offset <<< (4 * u.val)).testBit (4 * w.val + j) =
+      if u = w then offset.testBit j else false := by
+  rw [Nat.testBit_shiftLeft]
+  by_cases e : u = w
+  · subst u
+    simp
+  · rw [ite_eq_right e]
+    by_cases low : 4 * u.val ≤ 4 * w.val + j
+    · have hv : u.val ≠ w.val := fun h => e (Fin.ext h)
+      have gap : 4 ≤ 4 * w.val + j - 4 * u.val := by omega
+      have hp : 16 ≤ 2 ^ (4 * w.val + j - 4 * u.val) :=
+        Nat.pow_le_pow_right (by decide : 0 < 2) gap
+      simp only [low, decide_true, Bool.true_and]
+      exact Nat.testBit_lt_two_pow (h.trans_le hp)
+    · simp [low]
+
+private theorem testBit_positionTable_off (ls : List (Fin 24)) (offset : Nat)
+    (bound : offset + ls.length ≤ 16) (w : Fin 24) (off : w ∉ ls) (j : Nat) (hj : j < 4) :
+    (positionTable offset ls).testBit (4 * w.val + j) = false := by
+  induction ls generalizing offset with
+  | nil => simp [positionTable]
+  | cons u tail ih =>
+    simp only [List.length_cons] at bound
+    have hu : u ≠ w := fun e => off (e ▸ List.mem_cons_self)
+    rw [positionTable, Nat.testBit_or, testBit_positionWord offset (by omega) u w j hj, ite_eq_right hu]
+    exact ih (offset + 1) (by omega) (fun h => off (List.mem_cons_of_mem _ h))
+
+private theorem testBit_positionTable (ls : List (Fin 24)) (nodup : ls.Nodup)
+    (offset : Nat) (bound : offset + ls.length ≤ 16) (w : Fin 24) (on : w ∈ ls)
+    (j : Nat) (hj : j < 4) :
+    (positionTable offset ls).testBit (4 * w.val + j) = (offset + ls.idxOf w).testBit j := by
+  induction ls generalizing offset with
+  | nil => simp at on
+  | cons u tail ih =>
+    simp only [List.length_cons] at bound
+    obtain ⟨notTail, tailNodup⟩ := List.nodup_cons.mp nodup
+    rw [positionTable, Nat.testBit_or, testBit_positionWord offset (by omega) u w j hj]
+    by_cases e : u = w
+    · subst u
+      rw [ite_eq_left rfl, List.idxOf_cons_self, Nat.add_zero,
+        testBit_positionTable_off tail (offset + 1) (by omega) w notTail j hj]
+      simp
+    · rw [ite_eq_right e, Bool.false_or, List.idxOf_cons_ne _ e]
+      rw [show offset + (tail.idxOf w).succ = offset + 1 + tail.idxOf w by omega]
+      exact ih tailNodup (offset + 1) (by omega) ((List.mem_cons.mp on).resolve_left (Ne.symm e))
+
+def positionIndex (table : Nat) (w : Fin 24) : Fin 16 :=
+  Fin.ofNat 16 (table >>> (4 * w.val))
+
+private theorem positionIndex_eq (ls : List (Fin 24)) (nodup : ls.Nodup)
+    (bound : ls.length ≤ 16) (w : Fin 24) (on : w ∈ ls) :
+    positionIndex (positionTable 0 ls) w = Fin.ofNat 16 (ls.idxOf w) := by
+  apply Fin.ext
+  change (positionTable 0 ls >>> (4 * w.val)) % 16 = ls.idxOf w % 16
+  apply Nat.eq_of_testBit_eq
+  intro j
+  change (_ % 2 ^ 4).testBit j = (_ % 2 ^ 4).testBit j
+  rw [Nat.testBit_mod_two_pow, Nat.testBit_mod_two_pow]
+  by_cases hj : j < 4
+  · simp only [hj, decide_true, Bool.true_and, Nat.testBit_shiftRight]
+    simpa using testBit_positionTable ls nodup 0 (by omega) w on j hj
+  · simp [hj]
+
+/-- Compute the compact source permutation with a packed inverse index. -/
 def relativeWireKey (t : OneTurnStage) (choice : Bool) (a : BitVec 24) : List (Fin 16) :=
-  let source := remainingWires a
+  let table := positionTable 0 (remainingWires a)
   let inverse := (t.wirePerm choice).symm
-  (remainingWires (binaryOption t choice a)).map fun w => Fin.ofNat 16 (source.idxOf (inverse w))
+  (remainingWires (binaryOption t choice a)).map fun w => positionIndex table (inverse w)
 
 theorem relativeWireKey_eq (t : OneTurnStage) (choice : Bool) (a : BitVec 24)
     (ha : a.cpop.toNat = 8) :
     relativeWireKey t choice a = (List.finRange 16).map (relativeWire t choice a ha) := by
-  have hb := (binaryOption_cpop t choice a).trans ha
-  apply List.ext_getElem
-  · simp [relativeWireKey, remainingWires_length hb]
-  · intro i hi hj
-    have h16 : i < 16 := by simpa using hj
-    simp only [relativeWireKey, List.getElem_map, List.getElem_finRange]
-    apply Fin.ext
-    change (relativeWire t choice a ha ⟨i, h16⟩).val % 16 = _
-    exact Nat.mod_eq_of_lt (Fin.isLt _)
+  calc
+    relativeWireKey t choice a =
+        (remainingWires (binaryOption t choice a)).map (fun w =>
+          Fin.ofNat 16 ((remainingWires a).idxOf ((t.wirePerm choice).symm w))) := by
+      simp only [relativeWireKey]
+      apply List.map_congr_left
+      intro w hw
+      apply positionIndex_eq _ ((List.nodup_finRange 24).filter _) (remainingWires_length ha).le
+      change (t.wirePerm choice).symm w ∈ remainingWires a
+      rw [mem_remaining, ← binaryOption_bits]
+      exact (mem_remaining w).mp hw
+    _ = (List.finRange 16).map (relativeWire t choice a ha) := by
+      have hb := (binaryOption_cpop t choice a).trans ha
+      apply List.ext_getElem
+      · simp [remainingWires_length hb]
+      · intro i hi hj
+        have h16 : i < 16 := by simpa using hj
+        simp only [List.getElem_map, List.getElem_finRange]
+        apply Fin.ext
+        change (relativeWire t choice a ha ⟨i, h16⟩).val % 16 = _
+        exact Nat.mod_eq_of_lt (Fin.isLt _)
 
 def pickVerified (lookup : List (Fin 16) → Option VerifiedShuffle)
     (t : OneTurnStage) (choice : Bool) (a : BitVec 24) : Option (List Layer) :=
