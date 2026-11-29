@@ -41,16 +41,19 @@ namespace Rubik.Cube.Slotnet59.Generated
 """
 
 
-def write_module(directory, name, imports, body, *, private_imports=(), expose=False, resume=False):
-    path = directory / f"{name}.lean"
+def module_source(imports, body, *, private_imports=(), expose=False):
     scope = "@[expose] public section" if expose else "public section"
-    source = "".join([
+    return "".join([
         "module\n\n",
         *(f"public import {dependency}\n" for dependency in imports),
         *(f"import {dependency}\n" for dependency in private_imports),
         f"\n{scope}\n\n{HEADER}\n{body}\nend Rubik.Cube.Slotnet59.Generated\n",
     ]).encode("utf-8")
-    write_source(path, source, resume)
+
+
+def write_module(directory, name, imports, body, *, private_imports=(), expose=False, resume=False):
+    source = module_source(imports, body, private_imports=private_imports, expose=expose)
+    write_source(directory / f"{name}.lean", source, resume)
     print(name)
 
 
@@ -61,6 +64,38 @@ def write_source(path, source, resume):
     else:
         with path.open("xb") as output:
             output.write(source)
+
+
+def write_ranked_checks(directory, name, imports, private_imports, leaves, branches,
+                        resume, checks_per_module, roots):
+    write = partial(write_module, directory, resume=resume)
+    if not checks_per_module or len(leaves) <= checks_per_module:
+        write(name, imports, "\n\n".join(leaves + branches), private_imports=private_imports)
+        return
+
+    path = directory / f"{name}.lean"
+    original = None
+    if resume and path.is_file():
+        source = module_source(imports, "\n\n".join(leaves + branches),
+                               private_imports=private_imports)
+        if path.read_bytes() == source:
+            if compiled_after(path, path.with_suffix(".olean"), imports + private_imports, roots):
+                print(name)
+                return
+            original = source
+
+    child_modules = []
+    for first in range(0, len(leaves), checks_per_module):
+        child = f"{name}WindowPart{first // checks_per_module}"
+        write(child, imports, "\n\n".join(leaves[first:first + checks_per_module]),
+              private_imports=private_imports)
+        child_modules.append(child)
+    if original is not None:
+        backup = path.with_suffix(".unsplit.lean")
+        if backup.exists() and backup.read_bytes() != original:
+            raise ValueError(f"Unexpected archived proof source: {backup}")
+        path.replace(backup)
+    write(name, imports, "\n\n".join(branches), private_imports=child_modules)
 
 
 def read_sparse(directory, stage, masks):
@@ -115,7 +150,8 @@ def joins(entries, name, declare):
 
 def emit_stage(directory, snapshots, stage, bank, width, per_part, resume=False,
                point_bridge=False, direct=False, hinted_points=False, point_permutations=None,
-               fast_ranks=False, fast_unrank=False, banded=False):
+               fast_ranks=False, fast_unrank=False, banded=False, checks_per_module=0,
+               import_roots=()):
     write = partial(write_module, directory, resume=resume)
     masks = array("I", first_masks())
     prefix = f"Slotnet59Stage{stage:02}"
@@ -208,7 +244,7 @@ def {name}Stage : Rubik.Cube.OneTurnStage := firstStages[{stage - 1}]'(by decide
             read = lambda i: bitmap(source, i)
             starts = range(0, len(masks), width)
         for offset in range(0, len(starts), per_part):
-            data, proofs, blocks = [], [], []
+            data, leaves, blocks = [], [], []
             part = f"{name}Part{offset // per_part}"
             for start in starts[offset:offset + per_part]:
                 rows = [read(i) for i in range(start, min(start + width, len(masks)))]
@@ -225,7 +261,7 @@ def {block} : RankBlocks := .leaf {block}Rows""")
                                             for b in seeds_for(i)) + "]"
                             for i in range(start, start + len(rows))
                         )
-                        proofs.append(f"""private def {block}Seeds : Array (List (BitVec 24 × Nat)) := #[{seeds}]
+                        leaves.append(f"""private def {block}Seeds : Array (List (BitVec 24 × Nat)) := #[{seeds}]
 
 theorem {block}Sound : {sound_type(block)} :=
   RankBlock.sound_hintedPoints {block}Rows p{stage + 1}Points {name}Stage _ {block}Seeds
@@ -235,7 +271,7 @@ theorem {block}Sound : {sound_type(block)} :=
                             "[" + ", ".join(f"{b}#24" for b in seeds_for(i)) + "]"
                             for i in range(start, start + len(rows))
                         )
-                        proofs.append(f"""private def {block}Seeds : Array (List (BitVec 24)) := #[{seeds}]
+                        leaves.append(f"""private def {block}Seeds : Array (List (BitVec 24)) := #[{seeds}]
 
 theorem {block}Sound : {sound_type(block)} :=
   RankBlock.sound_points {block}Rows {name}Contains {block}Seeds _ p{stage}Sound
@@ -248,11 +284,12 @@ theorem {block}Sound : {sound_type(block)} :=
     (numericBandPicker {bank}.stage {bank}.rules) {name}After {bank}.stage = true
   rw [← RankBlocks.bandCheck_eq]
 """
-                    proofs.append(f"""theorem {block}Checked : {block}.{check_method} {check} = true := by
+                    leaves.append(f"""theorem {block}Checked : {block}.{check_method} {check} = true := by
 {band_rewrite}  decide +kernel""")
                 blocks.append((start, block))
             if not blocks:
                 continue
+            proofs = []
             root = joins(blocks, part, lambda *node: declare_node(data, proofs, *node))
             part_module = f"{prefix}DataPart{offset // per_part}"
             check_module = f"{prefix}Check{offset // per_part}"
@@ -262,8 +299,8 @@ theorem {block}Sound : {sound_type(block)} :=
                 private_imports = [f"{point_stage}HintProof"]
             else:
                 private_imports = [f"Slotnet59Points{stage:02}{point_proof}"] if point_bridge else []
-            write(check_module, [part_module, context], "\n\n".join(proofs),
-                  private_imports=private_imports)
+            write_ranked_checks(directory, check_module, [part_module, context], private_imports,
+                                leaves, proofs, resume, checks_per_module, import_roots)
             data_modules.append(part_module)
             check_modules.append(check_module)
             parts.append((blocks[0][0], root))
@@ -588,6 +625,8 @@ def main():
     parser.add_argument("stage", type=int, choices=range(1, 39))
     parser.add_argument("--window-rows", type=int, default=32)
     parser.add_argument("--windows-per-module", type=int, default=128)
+    parser.add_argument("--checks-per-module", type=int, default=0,
+                        help="split ranked checks into smaller workers while preserving data modules")
     parser.add_argument("--through", type=int, help="last stage to generate, counting down")
     parser.add_argument("--lean", help="compile each generated module with this Lean executable")
     parser.add_argument("--jobs", type=int, default=1, help="simultaneous Lean processes")
@@ -622,6 +661,8 @@ def main():
     args = parser.parse_args()
     if args.window_rows <= 0 or args.windows_per_module <= 0:
         parser.error("window and module sizes must be positive")
+    if args.checks_per_module < 0:
+        parser.error("--checks-per-module must be nonnegative")
     if args.jobs <= 0:
         parser.error("--jobs must be positive")
     if args.free_memory_gib < 0 or not 0 <= args.worker_memory_gib < float("inf"):
@@ -658,7 +699,8 @@ def main():
                            point_bridge=args.points_bridge, direct=args.direct,
                            hinted_points=args.hinted_points, point_permutations=point_permutations,
                            fast_ranks=args.fast_ranks, fast_unrank=args.fast_unrank,
-                           banded=args.banded)
+                           banded=args.banded, checks_per_module=args.checks_per_module,
+                           import_roots=tuple(map(Path, roots)))
         names = modules.getvalue()
         print(names, end="", flush=True)
         if args.lean:
