@@ -19,6 +19,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextlib import ExitStack, redirect_stdout
 from functools import partial
 from io import StringIO
+from itertools import islice
 from mmap import ACCESS_READ, mmap
 import os
 from pathlib import Path
@@ -57,7 +58,7 @@ def write_module(directory, name, imports, body, *, private_imports=(), expose=F
     print(name)
 
 
-def read_sparse(directory, stage, masks):
+def read_sparse(directory, stage, masks, seconds=None):
     columns = {mask: index for index, mask in enumerate(
         mask for mask in range(1 << 16) if mask.bit_count() == 8
     )}
@@ -70,6 +71,8 @@ def read_sparse(directory, stage, masks):
                 rank = bisect_left(masks, a)
                 col = columns[compact_mask(a, b)]
                 rows[rank] = rows.get(rank, 0) | (1 << col)
+                if seconds is not None:
+                    seconds.setdefault(rank, []).append(b)
     return rows
 
 
@@ -101,7 +104,8 @@ def joins(entries, name, declare):
     return name
 
 
-def emit_stage(directory, snapshots, stage, bank, width, per_part, resume=False):
+def emit_stage(directory, snapshots, stage, bank, width, per_part, resume=False,
+               point_bridge=False, direct=False):
     write = partial(write_module, directory, resume=resume)
     masks = array("I", first_masks())
     prefix = f"Slotnet59Stage{stage:02}"
@@ -114,8 +118,15 @@ def emit_stage(directory, snapshots, stage, bank, width, per_part, resume=False)
     if stage < 38:
         context_imports.append(f"{prev}Data")
     context = f"{prefix}Context"
-    write(context, context_imports, f"""
-def {name}Picker : SwitchPicker := atomicPicker (libraryPicker verifiedBankLookup)
+    if point_bridge:
+        write(context, ["Rubik.Slotnet59PointBitmap", f"Slotnet59Points{stage:02}Data"], f"""
+def {name}Contains : BitVec 48 → Bool := p{stage}Points.contains
+""", expose=True)
+    else:
+        picker = (f"libraryPicker {bank}.verifiedBankLookup" if direct else
+                  "atomicPicker (libraryPicker verifiedBankLookup)")
+        write(context, context_imports, f"""
+def {name}Picker : SwitchPicker := {picker}
 def {name}After : BitVec 24 → Nat := {after}
 def {name}Stage : Rubik.Cube.OneTurnStage := firstStages[{stage - 1}]'(by decide)
 """, expose=True)
@@ -126,16 +137,25 @@ def {name}Stage : Rubik.Cube.OneTurnStage := firstStages[{stage - 1}]'(by decide
     data_modules = []
     check_modules = []
     parts = []
+    stages = f"(firstStages.drop {stage - 1})"
+
+    def sound_type(node):
+        return f"BitmapSound ({node}.bitmap ∘ rowOrdinal) {stages}"
 
     def declare_node(data, proofs, node, cut, left, right, private=False):
         data.append(f"def {node} : RankBlocks := .branch {cut} {left} {right}")
         visibility = "private " if private else ""
-        proofs.append(f"""{visibility}theorem {node}Checked : {node}.check {check} = true :=
+        if point_bridge:
+            proofs.append(f"""{visibility}theorem {node}Sound : {sound_type(node)} :=
+  RankBlocks.sound_fork {cut} {left} {right} _ {left}Sound {right}Sound""")
+        else:
+            proofs.append(f"""{visibility}theorem {node}Checked : {node}.check {check} = true :=
   RankBlocks.check_branch {check} {cut} {left} {right} {left}Checked {right}Checked""")
 
     with ExitStack() as stack:
+        seconds = {} if point_bridge else None
         if stage > 15:
-            sparse = read_sparse(snapshots, stage, masks)
+            sparse = read_sparse(snapshots, stage, masks, seconds)
             read = lambda i: sparse.get(i, 0)
             starts = sorted({i // width * width for i in sparse})
         else:
@@ -151,8 +171,21 @@ def {name}Stage : Rubik.Cube.OneTurnStage := firstStages[{stage - 1}]'(by decide
                     continue
                 block = f"{name}Block{start}"
                 values = ",\n    ".join(lean_bitmap(bits) for bits in rows)
-                data.append(f"def {block} : RankBlocks := .leaf ⟨{start}, #[{values}]⟩")
-                proofs.append(f"""theorem {block}Checked : {block}.check {check} = true := by
+                if point_bridge:
+                    data.append(f"""def {block}Rows : RankBlock := ⟨{start}, #[{values}]⟩
+def {block} : RankBlocks := .leaf {block}Rows""")
+                    seeds = ",\n    ".join(
+                        "[" + ", ".join(f"{b}#24" for b in seconds.get(i, [])) + "]"
+                        for i in range(start, start + len(rows))
+                    )
+                    proofs.append(f"""private def {block}Seeds : Array (List (BitVec 24)) := #[{seeds}]
+
+theorem {block}Sound : {sound_type(block)} :=
+  RankBlock.sound_points {block}Rows {name}Contains {block}Seeds _ p{stage}Sound
+    (by decide +kernel)""")
+                else:
+                    data.append(f"def {block} : RankBlocks := .leaf ⟨{start}, #[{values}]⟩")
+                    proofs.append(f"""theorem {block}Checked : {block}.check {check} = true := by
   decide +kernel""")
                 blocks.append((start, block))
             if not blocks:
@@ -161,7 +194,9 @@ def {name}Stage : Rubik.Cube.OneTurnStage := firstStages[{stage - 1}]'(by decide
             part_module = f"{prefix}DataPart{offset // per_part}"
             check_module = f"{prefix}Check{offset // per_part}"
             write(part_module, ["Rubik.Slotnet59RankBlocks"], "\n\n".join(data), expose=True)
-            write(check_module, [part_module, context], "\n\n".join(proofs))
+            private_imports = [f"Slotnet59Points{stage:02}Proof"] if point_bridge else []
+            write(check_module, [part_module, context], "\n\n".join(proofs),
+                  private_imports=private_imports)
             data_modules.append(part_module)
             check_modules.append(check_module)
             parts.append((blocks[0][0], root))
@@ -171,10 +206,15 @@ def {name}Stage : Rubik.Cube.OneTurnStage := firstStages[{stage - 1}]'(by decide
     write(f"{prefix}Data", data_modules, "\n\n".join(data), expose=True)
     proof_imports = [*check_modules]
     sound = "targetBitmap_sound"
-    if stage < 38:
+    if stage < 38 and not point_bridge:
         proof_imports.append(f"{prev}Proof")
         sound = f"s{stage + 1}Sound"
-    proofs.append(f"""theorem {name}Sound : BitmapSound ({name}Rows.bitmap ∘ rowOrdinal)
+    if point_bridge:
+        proofs.append(f"""theorem {name}Sound : {sound_type(f"{name}Rows")} := {root}Sound
+
+#print axioms {name}Sound""")
+    else:
+        proofs.append(f"""theorem {name}Sound : BitmapSound ({name}Rows.bitmap ∘ rowOrdinal)
     (firstStages.drop {stage - 1}) := by
   change BitmapSound ({name}Rows.bitmap ∘ rowOrdinal) ({name}Stage :: firstStages.drop {stage})
   exact RankBlocks.sound {check} _ {name}Rows {sound} {root}Checked
@@ -246,6 +286,75 @@ theorem oddUpper (ε : ℝ) (hε : 0 < ε) :
 #print axioms evenUpper
 #print axioms oddUpper
 """, private_imports=[f"{prefix}Proof"])
+
+
+def emit_points(directory, snapshots, stage, width, per_part, resume=False):
+    write = partial(write_module, directory, resume=resume)
+    prefix = f"Slotnet59Points{stage:02}"
+    prev = f"Slotnet59Points{stage + 1:02}"
+    name = f"p{stage}"
+    context = f"{prefix}Context"
+    imports = ["Rubik.Slotnet59PackedPoints"]
+    after = "fun key => key == packGroups groupTarget"
+    if stage < 38:
+        imports.append(f"{prev}Data")
+        after = f"p{stage + 1}Points.contains"
+    write(context, imports, f"""
+def {name}After : BitVec 48 → Bool := {after}
+def {name}Stage : Rubik.Cube.OneTurnStage := firstStages[{stage - 1}]'(by decide)
+""", expose=True)
+    action = f"{name}After {name}Stage"
+    data_modules, check_modules, parts = [], [], []
+
+    def declare_node(data, proofs, node, cut, left, right, private=False):
+        data.append(f"def {node} : PointTree := .fork {cut} {left} {right}")
+        visibility = "private " if private else ""
+        proofs.append(f"""{visibility}theorem {node}Checked : {node}.check {action} = true :=
+  PointTree.check_fork {action} {cut} {left} {right} {left}Checked {right}Checked""")
+
+    with (snapshots / f"{stage}.positions").open("rb") as file:
+        with mmap(file.fileno(), 0, access=ACCESS_READ) as positions:
+            keys = (k for (k,) in iter_unpack("<Q", positions))
+            part_count = (len(positions) // 8 + width * per_part - 1) // (width * per_part)
+            for part_idx in range(part_count):
+                data, proofs, buckets = [], [], []
+                part = f"{name}Part{part_idx}"
+                for index in range(per_part):
+                    bucket_keys = list(islice(keys, width))
+                    if not bucket_keys:
+                        break
+                    bucket = f"{part}Bucket{index}"
+                    payload = int.from_bytes(b"".join(k.to_bytes(6, "little") for k in bucket_keys),
+                                             "little")
+                    data.append(f"def {bucket} : PointTree := .bucket {len(bucket_keys)} 0x{payload:x}")
+                    proofs.append(f"""theorem {bucket}Checked : {bucket}.check {action} = true := by
+  decide +kernel""")
+                    buckets.append((bucket_keys[0], bucket))
+                root = joins(buckets, part, lambda *node: declare_node(data, proofs, *node))
+                part_module = f"{prefix}DataPart{part_idx}"
+                check_module = f"{prefix}Check{part_idx}"
+                write(part_module, ["Rubik.Slotnet59PackedPoints"], "\n\n".join(data), expose=True)
+                write(check_module, [part_module, context], "\n\n".join(proofs))
+                data_modules.append(part_module)
+                check_modules.append(check_module)
+                parts.append((buckets[0][0], root))
+            del keys
+    data, proofs = [], []
+    root = joins(parts, f"{name}Tree", lambda *node: declare_node(data, proofs, *node, private=True))
+    data.append(f"def {name}Points : PointTree := {root}")
+    write(f"{prefix}Data", data_modules, "\n\n".join(data), expose=True)
+    previous = "targetPoints_sound"
+    proof_imports = [*check_modules]
+    if stage < 38:
+        proof_imports.append(f"{prev}Proof")
+        previous = f"p{stage + 1}Sound"
+    proofs.append(f"""theorem {name}Sound : PointSound {name}Points.contains
+    (firstStages.drop {stage - 1}) := by
+  change PointSound {name}Points.contains ({name}Stage :: firstStages.drop {stage})
+  exact PointTree.sound {action} _ {name}Points {previous} {root}Checked
+
+#print axioms {name}Sound""")
+    write(f"{prefix}Proof", [f"{prefix}Data"], "\n\n".join(proofs), private_imports=proof_imports)
 
 
 def module_imports(source):
@@ -325,6 +434,13 @@ def main():
     parser.add_argument("--jobs", type=int, default=1, help="simultaneous Lean processes")
     parser.add_argument("--resume", action="store_true",
                         help="reuse matching generated files from the same verifier build")
+    point_mode = parser.add_mutually_exclusive_group()
+    point_mode.add_argument("--points", action="store_true",
+                            help="check raw positions for sparse stages 38 through 16")
+    point_mode.add_argument("--points-bridge", action="store_true",
+                            help="convert checked raw positions to the ranked checkpoint format")
+    point_mode.add_argument("--direct", action="store_true",
+                            help="use complete stage diagrams from the bank's namespace")
     args = parser.parse_args()
     if args.window_rows <= 0 or args.windows_per_module <= 0:
         parser.error("window and module sizes must be positive")
@@ -333,6 +449,8 @@ def main():
     last = args.stage if args.through is None else args.through
     if not 1 <= last <= args.stage:
         parser.error("--through must be between 1 and the starting stage")
+    if (args.points or args.points_bridge) and last < 16:
+        parser.error("raw position checkpoints end at stage 16")
     args.output.mkdir(parents=True, exist_ok=True)
     output = args.output.resolve()
     env = os.environ.copy()
@@ -344,8 +462,13 @@ def main():
     for stage in range(args.stage, last - 1, -1):
         modules = StringIO()
         with redirect_stdout(modules):
-            emit_stage(output, args.snapshots, stage, args.bank, args.window_rows,
-                       args.windows_per_module, resume=args.resume)
+            if args.points:
+                emit_points(output, args.snapshots, stage, args.window_rows,
+                            args.windows_per_module, resume=args.resume)
+            else:
+                emit_stage(output, args.snapshots, stage, args.bank, args.window_rows,
+                           args.windows_per_module, resume=args.resume,
+                           point_bridge=args.points_bridge, direct=args.direct)
         names = modules.getvalue()
         print(names, end="", flush=True)
         if args.lean:
