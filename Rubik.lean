@@ -91,6 +91,7 @@ public import Rubik.Slotnet59ColumnCancel
 public import Rubik.Slotnet59First
 public import Rubik.Slotnet59Routing
 public import Rubik.Slotnet59StripEffect
+public import Rubik.Slotnet59Bound
 public import Rubik.ExceptionalBound
 public import Rubik.WholeCube
 public import Rubik.Independence

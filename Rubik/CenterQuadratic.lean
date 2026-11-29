@@ -66,23 +66,27 @@ theorem eval_flatMap_on {m : ℕ} {A : Type*} [DecidableEq A]
     · rw [hfix a (by simp) hai s hs, hnext s hs]
       simp [Ne.symm hai]
 
-/-- Complete an exceptional-piece solve by solving the off-diagonal center
-orbits separately, at a cost of at most 144 moves each. -/
-theorem even_cube_quadratic_with {m : ℕ} (hm : 0 < m) (scramble pre : List (Move m))
+/-- Solve the specified off-diagonal orbits individually while leaving all
+other stickers fixed. Each repaired orbit costs at most 144 moves. -/
+theorem even_cube_finish_orbits {m : ℕ} (hm : 0 < m) (scramble pre : List (Move m))
+    (pairs : Finset (Fin m × Fin m))
+    (hpairs : ∀ p ∈ pairs, p.1 ≠ p.2)
     (hpre : ∀ (i : Fin m) (s : Sticker m), OneDepth i.succ s →
-      execute pre (execute scramble solved) s = solved s) :
+      execute pre (execute scramble solved) s = solved s)
+    (hready : ∀ i j : Fin m, i ≠ j → (i, j) ∉ pairs →
+      orbitColor i.succ j.succ (execute pre (execute scramble solved)) =
+        orbitColor i.succ j.succ solved) :
     ∃ word : List (Move m), Solves word (execute scramble solved) ∧
-      word.length ≤ pre.length + 144 * (m * m - m) := by
+      word.length ≤ pre.length + 144 * pairs.card := by
   classical
   let q := execute (scramble ++ pre) solved
-  let pairs := (univ : Finset (Fin m)).offDiag
   have hlocal (p : Fin m × Fin m) (hp : p ∈ pairs) :
       ∃ w : List (Move m), w.length ≤ 144 ∧
         orbitColor p.1.succ p.2.succ (execute w q) = orbitColor p.1.succ p.2.succ solved ∧
         ∀ s : Sticker m, (∀ k : Fin 24, speffz p.1.succ p.2.succ k ≠ s) →
           eval permutation w s = s :=
     greedy_center_orbit (Fin.succ_ne_zero _) (Fin.succ_ne_zero _)
-      (fun h => (mem_offDiag.mp hp).2.2 (Fin.succ_injective _ h)) (scramble ++ pre)
+      (fun h => (hpairs p hp) (Fin.succ_injective _ h)) (scramble ++ pre)
   let words (p : Fin m × Fin m) : List (Move m) := if h : p ∈ pairs then (hlocal p h).choose else []
   have hword (p : Fin m × Fin m) (hp : p ∈ pairs) := (hlocal p hp).choose_spec
   have hwords (p : Fin m × Fin m) (hp : p ∈ pairs) : words p = (hlocal p hp).choose := by
@@ -104,16 +108,16 @@ theorem even_cube_quadratic_with {m : ℕ} (hm : 0 < m) (scramble pre : List (Mo
         apply (hword p hp).2.2 s
         intro k hk
         exact speffz_not_oneDepth (Fin.succ_ne_zero _) (Fin.succ_ne_zero _)
-          (fun h => (mem_offDiag.mp hp).2.2 (Fin.succ_injective _ h)) k (hk ▸ hj)
+          (fun h => (hpairs p hp) (Fin.succ_injective _ h)) k (hk ▸ hj)
+      have hj' : (j, j) ∉ pairs := fun h => hpairs (j, j) h rfl
       have hfix : eval permutation main s = s := by
         have he := eval_flatMap_on words pairs.toList (· = s) (j, j) pairs.nodup_toList
-          (by intro x hx; subst x; simp [words, pairs])
+          (by intro x hx; subst x; simp [words, hj'])
           (by intro p hp _ x hx; subst x; exact hf p hp) s rfl
-        simpa [main, pairs] using he
+        simpa [main, hj'] using he
       rw [execute_of_fixed _ _ _ hfix]
       exact (congrFun hpreCat s).trans (hpre j s hj)
     · let p := (i, j)
-      have hp : p ∈ pairs := mem_offDiag.mpr ⟨mem_univ _, mem_univ _, hij⟩
       let S (s : Sticker m) := ∃ l : Fin 24, speffz i.succ j.succ l = s
       have hclosed (s : Sticker m) (hs : S s) : S (eval permutation (words p) s) := by
         obtain ⟨l, rfl⟩ := hs
@@ -135,15 +139,24 @@ theorem even_cube_quadratic_with {m : ℕ} (hm : 0 < m) (scramble pre : List (Mo
         rw [eval_undo _ _ inverse_perm] at hl
         exact ⟨l, hl.symm⟩
       have he := eval_flatMap_on words pairs.toList S p pairs.nodup_toList hclosed hfix u hu
-      rw [ite_eq_left (mem_toList.mpr hp)] at he
-      change eval permutation main u = _ at he
-      have he' : (eval permutation main).symm s = u := (Equiv.symm_apply_eq _).mpr
-        (he.trans ((eval permutation (words p)).apply_symm_apply s)).symm
-      change q ((eval permutation main).symm s) = solved s
-      rw [he']
-      have hsolve := congrFun (hword p hp).2.1 k
-      rw [← hwords p hp] at hsolve
-      exact hsolve
+      by_cases hp : p ∈ pairs
+      · rw [ite_eq_left (mem_toList.mpr hp)] at he
+        change eval permutation main u = _ at he
+        have he' : (eval permutation main).symm s = u := (Equiv.symm_apply_eq _).mpr
+          (he.trans ((eval permutation (words p)).apply_symm_apply s)).symm
+        change q ((eval permutation main).symm s) = solved s
+        rw [he']
+        have hsolve := congrFun (hword p hp).2.1 k
+        rw [← hwords p hp] at hsolve
+        exact hsolve
+      · rw [ite_eq_right (fun h => hp (mem_toList.mp h))] at he
+        have hu' : u = s := by
+          simp only [u, words, dite_eq_right hp, eval_nil]
+          rfl
+        rw [hu'] at he
+        change execute main q s = solved s
+        rw [execute_of_fixed _ _ _ he, hpreCat]
+        exact congrFun (hready i j hij hp) k
   · have hlen : main.length ≤ pairs.toList.length * 144 := by
       have hs : ((pairs.toList.map fun p => (words p).length).sum) ≤
           (pairs.toList.map fun p => (words p).length).length • 144 := by
@@ -154,9 +167,21 @@ theorem even_cube_quadratic_with {m : ℕ} (hm : 0 < m) (scramble pre : List (Mo
         rw [hwords p hpm]
         exact (hword p hpm).1
       simpa [main, List.length_flatMap, nsmul_eq_mul] using hs
-    rw [Finset.length_toList, offDiag_card, card_univ, Fintype.card_fin] at hlen
+    rw [Finset.length_toList] at hlen
     rw [List.length_append]
     omega
+
+/-- Complete an exceptional-piece solve by solving all off-diagonal center
+orbits separately, at a cost of at most 144 moves each. -/
+theorem even_cube_quadratic_with {m : ℕ} (hm : 0 < m) (scramble pre : List (Move m))
+    (hpre : ∀ (i : Fin m) (s : Sticker m), OneDepth i.succ s →
+      execute pre (execute scramble solved) s = solved s) :
+    ∃ word : List (Move m), Solves word (execute scramble solved) ∧
+      word.length ≤ pre.length + 144 * (m * m - m) := by
+  have h := even_cube_finish_orbits hm scramble pre (univ : Finset (Fin m)).offDiag
+    (fun _ hp => (mem_offDiag.mp hp).2.2) hpre
+    (fun i j hij hm => (hm (mem_offDiag.mpr ⟨mem_univ i, mem_univ j, hij⟩)).elim)
+  simpa [offDiag_card] using h
 
 /-- Solving centers separately gives a quadratic bound for all reachable even
 cubes with at least one interior depth, using generic exceptional preprocessing. -/
