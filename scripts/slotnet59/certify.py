@@ -195,7 +195,9 @@ def emit_final(directory, prefix, context, prev, row_count, width, per_part):
         for i in range(start, min(start + per_part, blocks)):
             leaf = f"s1Block{i}"
             proofs.append(f"""theorem {leaf} : WindowChecks {test} {i} {i + 1} :=
-  WindowChecks.single (test := {test}) (i := {i}) (by decide +kernel)""")
+  WindowChecks.single (test := {test}) (i := {i}) (by
+    unfold {test}
+    decide +kernel)""")
             entries.append((i, leaf))
         root = joins(entries, part, lambda *node: declare_node(proofs, *node))
         check_module = f"{prefix}Check{start}"
@@ -234,8 +236,9 @@ def main():
     if not 1 <= last <= args.stage:
         parser.error("--through must be between 1 and the starting stage")
     args.output.mkdir(parents=True, exist_ok=True)
+    output = args.output.resolve()
     env = os.environ.copy()
-    roots = [str(args.output.resolve())]
+    roots = [str(output)]
     if "LEAN_PATH" in env:
         roots.append(env["LEAN_PATH"])
     env["LEAN_PATH"] = os.pathsep.join(roots)
@@ -243,17 +246,17 @@ def main():
     for stage in range(args.stage, last - 1, -1):
         modules = StringIO()
         with redirect_stdout(modules):
-            emit_stage(args.output, args.snapshots, stage, args.bank, args.window_rows,
+            emit_stage(output, args.snapshots, stage, args.bank, args.window_rows,
                        args.windows_per_module)
         names = modules.getvalue()
         print(names, end="", flush=True)
         if args.lean:
             for name in names.splitlines():
                 print(f"Checking {name}", file=sys.stderr, flush=True)
-                source = args.output / f"{name}.lean"
-                target = args.output / f"{name}.olean"
-                subprocess.run([args.lean, "-DautoImplicit=false", "-o", target, source],
-                               env=env, check=True)
+                source = output / f"{name}.lean"
+                target = output / f"{name}.olean"
+                subprocess.run([args.lean, f"--root={output}", "-DautoImplicit=false",
+                                "-o", target, source], env=env, check=True)
 
 
 if __name__ == "__main__":
