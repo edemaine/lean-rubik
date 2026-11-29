@@ -1,0 +1,90 @@
+module
+
+public import Rubik.OneTurnStrip
+public import Mathlib.Data.Finset.Basic
+import Mathlib.Tactic
+
+/-! Visit only the permitted row settings. Returning to the baseline between
+settings adds at most two row switches per row and setting. -/
+
+@[expose] public section
+
+namespace Rubik.OneTurnStrip
+
+variable {R C M G : Type*} [DecidableEq R]
+
+def patternSetup (rows : List R) (switch : R → List M) (pattern : Finset R) : List M :=
+  rows.flatMap fun row => if row ∈ pattern then switch row else []
+
+def sparseColumnWord (inverse : M → M) (rows : List R) (switch : R → List M) (turn : C → M)
+    (setting : C → Finset R) : List (Finset R) → List C → List M
+  | [], _ => []
+  | pattern :: rest, cols =>
+    let setup := patternSetup rows switch pattern
+    setup ++ (cols.filter fun col => setting col == pattern).map turn ++ undo inverse setup ++
+      sparseColumnWord inverse rows switch turn setting rest
+        (cols.filter fun col => !(setting col == pattern))
+
+theorem patternSetup_length_le (rows : List R) (switch : R → List M) (pattern : Finset R)
+    (K : ℕ) (hK : ∀ row ∈ rows, (switch row).length ≤ K) :
+    (patternSetup rows switch pattern).length ≤ rows.length * K := by
+  induction rows with
+  | nil => simp [patternSetup]
+  | cons row rows ih =>
+    have hrow := hK row List.mem_cons_self
+    have htail := ih (fun r hr => hK r (List.mem_cons_of_mem _ hr))
+    simp only [patternSetup, List.flatMap_cons, List.length_append, List.length_cons, Nat.succ_mul]
+    split <;> simp_all [patternSetup] <;> omega
+
+theorem sparseColumnWord_length_le (inverse : M → M) (rows : List R) (switch : R → List M)
+    (turn : C → M) (setting : C → Finset R) (patterns : List (Finset R)) (cols : List C)
+    (K : ℕ) (hK : ∀ row ∈ rows, (switch row).length ≤ K) :
+    (sparseColumnWord inverse rows switch turn setting patterns cols).length ≤
+      cols.length + patterns.length * (2 * (rows.length * K)) := by
+  induction patterns generalizing cols with
+  | nil => simp [sparseColumnWord]
+  | cons pattern rest ih =>
+    have hp := patternSetup_length_le rows switch pattern K hK
+    have hs := List.length_eq_length_filter_add (l := cols) (fun c => setting c == pattern)
+    specialize ih (cols.filter fun c => !(setting c == pattern))
+    simp only [sparseColumnWord, List.length_append, List.length_map, undo_length,
+      List.length_cons, Nat.succ_mul, Nat.zero_mul, Nat.zero_add]
+    simp only [Nat.succ_mul, Nat.zero_mul, Nat.zero_add] at ih
+    omega
+
+/-- In a projection where only this column acts, the walk implements its
+prescribed conjugated turn when its setting is among the visited patterns. -/
+theorem eval_sparseColumnWord [Group G] [DecidableEq C] (move : M → G) (inverse : M → M)
+    (hinv : ∀ m, move (inverse m) = (move m)⁻¹)
+    (rows : List R) (switch : R → List M) (turn : C → M) (setting : C → Finset R)
+    (patterns : List (Finset R)) (cols : List C) (col : C) (hn : cols.Nodup)
+    (hother : ∀ c ∈ cols, c ≠ col → move (turn c) = 1) :
+    eval move (sparseColumnWord inverse rows switch turn setting patterns cols) =
+      if col ∈ cols ∧ setting col ∈ patterns then
+        (eval move (patternSetup rows switch (setting col)))⁻¹ * move (turn col) *
+          eval move (patternSetup rows switch (setting col))
+      else 1 := by
+  induction patterns generalizing cols with
+  | nil => simp [sparseColumnWord]
+  | cons pattern rest ih =>
+    let matching := cols.filter fun c => setting c == pattern
+    let remaining := cols.filter fun c => !(setting c == pattern)
+    have hfirst : eval move (matching.map turn) = if col ∈ matching then move (turn col) else 1 := by
+      simpa [columnWord, selectedSwitches] using eval_columnWord move inverse hinv
+        (fun (_ : Unit) => []) turn (fun _ _ => false) col [] matching (hn.filter _)
+        (fun c hc => hother c (List.mem_filter.mp hc).1)
+    have hrest := ih remaining (hn.filter _)
+      (fun c hc => hother c (List.mem_filter.mp hc).1)
+    simp only [sparseColumnWord, eval_append, eval_undo _ _ hinv]
+    change
+      eval move (sparseColumnWord inverse rows switch turn setting rest remaining) *
+        ((eval move (patternSetup rows switch pattern))⁻¹ *
+          (eval move (matching.map turn) * eval move (patternSetup rows switch pattern))) = _
+    rw [hfirst, hrest]
+    by_cases hset : setting col = pattern
+    · by_cases hcol : col ∈ cols
+      · simp [matching, remaining, hset, hcol, mul_assoc]
+      · simp [matching, remaining, hcol]
+    · simp [matching, remaining, hset]
+
+end Rubik.OneTurnStrip
