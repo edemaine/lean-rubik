@@ -1,0 +1,176 @@
+module
+
+public import Rubik.Slotnet59RowSet
+import Mathlib.Tactic
+
+/-! Backward reachability on an array of packed fixed-weight rows. The
+permutation certificates are independent of the contents of the rows. -/
+
+@[expose] public section
+
+namespace Rubik.Cube.Slotnet59
+
+open PackedChoose PackedBitPerm TwoOptionNetwork
+
+theorem rowCount_eq : rowCount = (24 : Nat).choose 8 := by
+  rw [Nat.choose_eq_fast_choose]
+  decide +kernel
+
+def rowOrdinal (a : BitVec 24) : Nat := rankBits 24 8 a
+
+theorem rowOrdinal_lt (a : BitVec 24) (ha : a.cpop.toNat = 8) :
+    rowOrdinal a < rowCount :=
+  rowCount_eq.symm ▸ rankBits_lt a ha
+
+theorem rowOrdinal_injective (a a' : BitVec 24)
+    (ha : a.cpop.toNat = 8) (ha' : a'.cpop.toNat = 8)
+    (h : rowOrdinal a = rowOrdinal a') : a = a' := by
+  have he := congrArg (unrankBits 24 8) h
+  rwa [rowOrdinal, rowOrdinal, unrankBits_rankBits a ha, unrankBits_rankBits a' ha'] at he
+
+theorem columnOrdinal_injective (a b b' : BitVec 24) (ha : a.cpop.toNat = 8)
+    (hb : b.cpop.toNat = 8) (hb' : b'.cpop.toNat = 8)
+    (hab : a &&& b = 0) (hab' : a &&& b' = 0)
+    (h : columnOrdinal a ha b = columnOrdinal a ha b') : b = b' := by
+  apply compactMask_injective a ha b b' hab hab'
+  have he := congrArg (unrankBits 16 8) h
+  rwa [columnOrdinal, columnOrdinal,
+    unrankBits_rankBits _ ((compactMask_cpop a ha b hab).trans hb),
+    unrankBits_rankBits _ ((compactMask_cpop a ha b' hab').trans hb')] at he
+
+def readRow (rows : RowSet) (a : BitVec 24) : Nat :=
+  getRow rows (rowOrdinal a)
+
+def readCell (rows : RowSet) (a b : BitVec 24) (ha : a.cpop.toNat = 8) : Bool :=
+  (readRow rows a).testBit (columnOrdinal a ha b)
+
+/-- A missing switch network contributes no reachable states. Supplied
+networks must match the compact permutation of their row. -/
+structure SwitchPicker where
+  pick : OneTurnStage → Bool → BitVec 24 → Option (List Layer)
+  sound : ∀ t choice a b (ha : a.cpop.toNat = 8) (_hb : b.cpop.toNat = 8) (_hab : a &&& b = 0)
+      layers, pick t choice a = some layers → ∀ bitmap : Nat,
+    (PackedBitPerm.apply layers bitmap).testBit (columnOrdinal a ha b) =
+      bitmap.testBit (columnOrdinal (binaryOption t choice a)
+        ((binaryOption_cpop t choice a).trans ha) (binaryOption t choice b))
+
+/-- A checked diagram can be stored once and reused wherever its relative
+wire permutation occurs. -/
+structure VerifiedShuffle where
+  wire : Fin 16 → Fin 16
+  layers : List Layer
+  checked : checkRewire 16 8 layers wire = true
+
+def pickVerified (lookup : List (Fin 16) → Option VerifiedShuffle)
+    (t : OneTurnStage) (choice : Bool) (a : BitVec 24) : Option (List Layer) :=
+  if ha : a.cpop.toNat = 8 then
+    let wire := relativeWire t choice a ha
+    match lookup ((List.finRange 16).map wire) with
+    | none => none
+    | some entry =>
+      if (List.finRange 16).all (fun i => entry.wire i == wire i) then
+        some entry.layers
+      else none
+  else none
+
+/-- An untrusted lookup may omit entries or return the wrong key. Either
+case is treated as an empty reachable set. -/
+def libraryPicker (lookup : List (Fin 16) → Option VerifiedShuffle) : SwitchPicker where
+  pick := pickVerified lookup
+  sound := by
+    intro t choice a b ha hb hab layers h bitmap
+    rw [pickVerified, dite_eq_left ha] at h
+    dsimp only at h
+    split at h
+    · contradiction
+    · rename_i entry _
+      split at h
+      · rename_i hw
+        have hl : entry.layers = layers := Option.some.inj h
+        subst layers
+        have he : entry.wire = relativeWire t choice a ha := by
+          funext i
+          exact beq_iff_eq.mp (List.all_eq_true.mp hw i (List.mem_finRange i))
+        exact checked_row_pullback t choice a b ha hb hab _ (he ▸ entry.checked) bitmap
+      · contradiction
+
+def pullRow (picker : SwitchPicker) (rows : RowSet)
+    (t : OneTurnStage) (choice : Bool) (a : BitVec 24) : Nat :=
+  let next := readRow rows (binaryOption t choice a)
+  if next = 0 then 0 else
+    match picker.pick t choice a with
+    | none => 0
+    | some layers => PackedBitPerm.apply layers next
+
+theorem pullRow_sound (picker : SwitchPicker) (rows : RowSet)
+    (t : OneTurnStage) (choice : Bool) (a b : BitVec 24)
+    (ha : a.cpop.toNat = 8) (hb : b.cpop.toNat = 8) (hab : a &&& b = 0)
+    (reachable : (pullRow picker rows t choice a).testBit (columnOrdinal a ha b) = true) :
+    readCell rows (binaryOption t choice a) (binaryOption t choice b)
+      ((binaryOption_cpop t choice a).trans ha) = true := by
+  unfold pullRow at reachable
+  dsimp only at reachable
+  split at reachable
+  · simp at reachable
+  split at reachable
+  · simp at reachable
+  · rename_i layers hl
+    rw [picker.sound t choice a b ha hb hab layers hl] at reachable
+    exact reachable
+
+def stepRows (picker : SwitchPicker) (rows : RowSet) (t : OneTurnStage) : RowSet :=
+  buildRows fun i =>
+    let a := unrankBits 24 8 i
+    pullRow picker rows t false a ||| pullRow picker rows t true a
+
+private theorem readRow_step (picker : SwitchPicker) (rows : RowSet) (t : OneTurnStage)
+    (a : BitVec 24) (ha : a.cpop.toNat = 8) :
+    readRow (stepRows picker rows t) a =
+      pullRow picker rows t false a ||| pullRow picker rows t true a := by
+  have hi := rowOrdinal_lt a ha
+  rw [readRow, stepRows, getRow_buildRows _ _ hi, rowOrdinal, unrankBits_rankBits a ha]
+
+theorem targetWeight : groupTarget.1.cpop.toNat = 8 := by decide +kernel
+theorem targetSecondWeight : groupTarget.2.cpop.toNat = 8 := by decide +kernel
+theorem targetDisjoint : groupTarget.1 &&& groupTarget.2 = 0 := by decide +kernel
+
+def targetRows : RowSet :=
+  orRow emptyRows (rowOrdinal groupTarget.1)
+    (2 ^ columnOrdinal groupTarget.1 targetWeight groupTarget.2)
+
+private theorem targetRows_sound (a b : BitVec 24) (ha : a.cpop.toNat = 8)
+    (hb : b.cpop.toNat = 8) (hab : a &&& b = 0)
+    (h : readCell targetRows a b ha = true) : (a, b) = groupTarget := by
+  obtain hn | ⟨he, hc⟩ := orRow_sound emptyRows (rowOrdinal groupTarget.1) _ _ _ h
+  · simp only [getRow_emptyRows _ (rowOrdinal_lt a ha), Nat.zero_testBit] at hn
+    cases hn
+  · have ha' : a = groupTarget.1 := rowOrdinal_injective a groupTarget.1 ha targetWeight he.symm
+    subst a
+    rw [Nat.testBit_two_pow, decide_eq_true_eq] at hc
+    exact Prod.ext rfl (columnOrdinal_injective _ _ _ ha hb targetSecondWeight hab targetDisjoint hc.symm)
+
+
+def replayRows (picker : SwitchPicker) : List OneTurnStage → RowSet
+  | [] => targetRows
+  | t :: rest => stepRows picker (replayRows picker rest) t
+
+/-- A set bit in the replay is a witness that the input routes to the target.
+This holds for any checked supply of switch networks. -/
+theorem replayRows_sound (picker : SwitchPicker) (stages : List OneTurnStage)
+    (a b : BitVec 24) (ha : a.cpop.toNat = 8) (hb : b.cpop.toNat = 8) (hab : a &&& b = 0)
+    (h : readCell (replayRows picker stages) a b ha = true) :
+    Routes (stages.map ternaryOption) (a, b) groupTarget := by
+  induction stages generalizing a b with
+  | nil => exact targetRows_sound a b ha hb hab h
+  | cons t stages ih =>
+    simp only [replayRows, readCell, readRow_step picker _ t a ha, Nat.testBit_or,
+      Bool.or_eq_true] at h
+    rcases h with h | h
+    · exact ⟨false, ih _ _ _ ((binaryOption_cpop t false b).trans hb)
+        (binaryOption_disjoint t false a b hab)
+        (pullRow_sound picker _ t false a b ha hb hab h)⟩
+    · exact ⟨true, ih _ _ _ ((binaryOption_cpop t true b).trans hb)
+        (binaryOption_disjoint t true a b hab)
+        (pullRow_sound picker _ t true a b ha hb hab h)⟩
+
+end Rubik.Cube.Slotnet59
