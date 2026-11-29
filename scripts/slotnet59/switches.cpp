@@ -171,7 +171,8 @@ int main(int argc, char** argv) {
         std::cerr << "Usage: switches [--wire-keys]\n";
         return 1;
     }
-    std::cout << "import Rubik.Slotnet59PackedReplay" << std::endl << std::endl
+    std::cout << "module\n\npublic import Rubik.Slotnet59PackedReplay\n\n"
+              << "@[expose] public section\n\n"
               << "open Rubik.Cube.Slotnet59 Rubik.PackedChoose Rubik.PackedBitPerm" << std::endl
               << "set_option maxRecDepth 32768" << std::endl
               << "set_option maxHeartbeats 0" << std::endl << std::endl;
@@ -182,7 +183,7 @@ int main(int argc, char** argv) {
     }
     // All keys have the same width, so the set's lexicographic order is numeric order.
     // Use transparent Nat tests so the kernel can reduce the resulting lookup.
-    std::cout << "private def lookupWireKey (key : Nat) : Option VerifiedShuffle :=\n";
+    std::cout << "def lookupWireKey (key : Nat) : Option VerifiedShuffle :=\n";
     emitLookup(keys, 0, keys.size(), 2);
     std::cout << "\ndef verifiedBankLookup (wires : List (Fin 16)) : Option VerifiedShuffle :=\n"
               << "  lookupWireKey (wires.foldl (fun key wire => 16 * key + wire.val) 0)\n";
