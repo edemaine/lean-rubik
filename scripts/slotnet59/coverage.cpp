@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <bit>
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
 #if defined(__BMI2__)
 #include <immintrin.h>
@@ -13,6 +14,9 @@
 // Build with C++20. On x86-64, -march=native enables BMI2 when available.
 // Add -fopenmp to parallelize the dense part. Read the 76 permutations on stdin
 // from EmitPermutations.lean. Supply an output path to write the suffix exceptions.
+// A second path writes proof checkpoint data into an existing directory:
+// stages 38 through 16 contain packed positions, and stages 15 through 2
+// contain bitmaps in increasing first-mask order. Words are little endian.
 
 constexpr uint32_t full = (1u << 24) - 1;
 constexpr size_t width = 12870;
@@ -120,11 +124,30 @@ bool bit(const uint64_t* row, unsigned i) {
     return (row[i >> 6] >> (i & 63)) & 1;
 }
 
+bool writeCheckpoint(const std::filesystem::path& directory, int stage, const char* kind,
+                     const std::vector<uint64_t>& words) {
+    if (directory.empty()) return true;
+    if constexpr (std::endian::native != std::endian::little) {
+        std::cerr << "Checkpoint export requires a little-endian host\n";
+        return false;
+    }
+    const auto path = directory / (std::to_string(stage) + "." + kind);
+    auto pending = path;
+    pending += ".pending";
+    std::ofstream output(pending, std::ios::binary);
+    output.write(reinterpret_cast<const char*>(words.data()), words.size() * sizeof(uint64_t));
+    output.close();
+    if (!output) return false;
+    std::filesystem::rename(pending, path);
+    return true;
+}
+
 int main(int argc, char** argv) {
-    if (argc > 2) {
-        std::cerr << "Usage: coverage [exceptions-output] < permutations" << std::endl;
+    if (argc > 3) {
+        std::cerr << "Usage: coverage [exceptions-output [checkpoint-directory]] < permutations\n";
         return 1;
     }
+    const std::filesystem::path checkpoints = argc == 3 ? argv[2] : "";
     std::array<std::array<Perm, 2>, 38> stages;
     for (auto& stage : stages) for (auto& p : stage) {
         uint32_t used = 0;
@@ -156,6 +179,7 @@ int main(int argc, char** argv) {
         next.erase(std::unique(next.begin(), next.end()), next.end());
         frontier.swap(next);
         std::cout << "Stage " << stage + 1 << ": " << frontier.size() << " reachable" << std::endl;
+        if (stage > 14 && !writeCheckpoint(checkpoints, stage + 1, "positions", frontier)) return 5;
     }
     std::vector<uint64_t> current(aMasks.size() * rowWords), next(current.size());
     for (uint64_t state : frontier) {
@@ -164,6 +188,7 @@ int main(int argc, char** argv) {
         current[uint64_t(aRank[a]) * rowWords + (rank >> 6)] |= 1ull << (rank & 63);
     }
     std::vector<uint64_t>().swap(frontier);
+    if (!writeCheckpoint(checkpoints, 15, "rows", current)) return 5;
     for (; stage >= 0; --stage) {
         auto a = prepare(stages[stage][0], aMasks, bMasks, aRank, bRank);
         auto b = prepare(stages[stage][1], aMasks, bMasks, aRank, bRank);
@@ -189,7 +214,8 @@ int main(int argc, char** argv) {
         }
         current.swap(next);
         std::cout << "Stage " << stage + 1 << ": " << count << " reachable" << std::endl;
-        if (stage == 1 && argc == 2) {
+        if (stage > 0 && !writeCheckpoint(checkpoints, stage + 1, "rows", current)) return 5;
+        if (stage == 1 && argc >= 2) {
             std::ofstream missed(argv[1]);
             if (!missed) return 5;
             for (size_t i = 0; i < aMasks.size(); ++i) {

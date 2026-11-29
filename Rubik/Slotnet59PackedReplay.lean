@@ -67,14 +67,33 @@ structure VerifiedShuffle where
   layers : List Layer
   checked : checkRewire 16 8 layers wire = true
 
+/-- Compute the compact source permutation with one list of free wires on each side. -/
+def relativeWireKey (t : OneTurnStage) (choice : Bool) (a : BitVec 24) : List (Fin 16) :=
+  let source := remainingWires a
+  let inverse := (t.wirePerm choice).symm
+  (remainingWires (binaryOption t choice a)).map fun w => Fin.ofNat 16 (source.idxOf (inverse w))
+
+theorem relativeWireKey_eq (t : OneTurnStage) (choice : Bool) (a : BitVec 24)
+    (ha : a.cpop.toNat = 8) :
+    relativeWireKey t choice a = (List.finRange 16).map (relativeWire t choice a ha) := by
+  have hb := (binaryOption_cpop t choice a).trans ha
+  apply List.ext_getElem
+  · simp [relativeWireKey, remainingWires_length hb]
+  · intro i hi hj
+    have h16 : i < 16 := by simpa using hj
+    simp only [relativeWireKey, List.getElem_map, List.getElem_finRange]
+    apply Fin.ext
+    change (relativeWire t choice a ha ⟨i, h16⟩).val % 16 = _
+    exact Nat.mod_eq_of_lt (Fin.isLt _)
+
 def pickVerified (lookup : List (Fin 16) → Option VerifiedShuffle)
     (t : OneTurnStage) (choice : Bool) (a : BitVec 24) : Option (List Layer) :=
-  if ha : a.cpop.toNat = 8 then
-    let wire := relativeWire t choice a ha
-    match lookup ((List.finRange 16).map wire) with
+  if a.cpop.toNat = 8 then
+    let key := relativeWireKey t choice a
+    match lookup key with
     | none => none
     | some entry =>
-      if (List.finRange 16).all (fun i => entry.wire i == wire i) then
+      if (List.finRange 16).map entry.wire == key then
         some entry.layers
       else none
   else none
@@ -85,7 +104,7 @@ def libraryPicker (lookup : List (Fin 16) → Option VerifiedShuffle) : SwitchPi
   pick := pickVerified lookup
   sound := by
     intro t choice a b ha hb hab layers h bitmap
-    rw [pickVerified, dite_eq_left ha] at h
+    rw [pickVerified, ite_eq_left ha] at h
     dsimp only at h
     split at h
     · contradiction
@@ -95,8 +114,9 @@ def libraryPicker (lookup : List (Fin 16) → Option VerifiedShuffle) : SwitchPi
         have hl : entry.layers = layers := Option.some.inj h
         subst layers
         have he : entry.wire = relativeWire t choice a ha := by
-          funext i
-          exact beq_iff_eq.mp (List.all_eq_true.mp hw i (List.mem_finRange i))
+          have hkeys := beq_iff_eq.mp hw
+          rw [relativeWireKey_eq t choice a ha, ← List.ofFn_eq_map, ← List.ofFn_eq_map] at hkeys
+          exact List.ofFn_injective hkeys
         exact checked_row_pullback t choice a b ha hb hab _ (he ▸ entry.checked) bitmap
       · contradiction
 

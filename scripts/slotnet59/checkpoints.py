@@ -19,14 +19,14 @@ def compact_mask(first, second):
     return sum(1 << i for i, wire in enumerate(remaining) if second & (1 << wire))
 
 
-def packet_tree(rows, start, end, indent):
+def packet_tree(rows, start, end, indent, format_bitmap=lambda bitmap: f"0x{bitmap:x}"):
     if start + 1 == end:
         mask, bitmap = rows[start]
-        return f"(.leaf ⟨{mask}#24, 0x{bitmap:x}⟩)"
+        return f"(.leaf ⟨{mask}#24, {format_bitmap(bitmap)}⟩)"
     middle = (start + end) // 2
     pad = " " * (indent + 2)
-    left = packet_tree(rows, start, middle, indent + 2)
-    right = packet_tree(rows, middle, end, indent + 2)
+    left = packet_tree(rows, start, middle, indent + 2, format_bitmap)
+    right = packet_tree(rows, middle, end, indent + 2, format_bitmap)
     return f"(.branch {rows[middle][0]}\n{pad}{left}\n{pad}{right})"
 
 

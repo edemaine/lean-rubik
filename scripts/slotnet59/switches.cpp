@@ -1,5 +1,6 @@
 // Generate the relative sixteen-wire switch bank as Lean source on stdout.
 // Build with C++20. The generated file checks each diagram with decide +kernel.
+// Pass --wire-keys to supply the sixteen-wire permutations on stdin.
 #include <algorithm>
 #include <bit>
 #include <cstdint>
@@ -133,24 +134,42 @@ void emitLookup(const std::vector<uint64_t>& keys, size_t first, size_t last, in
     emitLookup(keys, middle, last, indent + 2);
 }
 
-int main() {
+int main(int argc, char** argv) {
     std::vector<unsigned> masks;
     std::vector<int> rank(65536);
     for (unsigned i = 0; i < 65536; ++i) if (std::popcount(i) == 8) {
         rank[i] = masks.size();
         masks.push_back(i);
     }
-    std::vector<int> base(16);
-    std::iota(base.begin(), base.end(), 0);
-    std::set<std::vector<int>> bank{base};
-    for (int a = 0; a < 16; ++a) for (int b = a + 1; b < 16; ++b) {
-        auto sw = base, left = base, right = base;
-        std::swap(sw[a], sw[b]);
-        std::rotate(left.begin()+a, left.begin()+a+1, left.begin()+b+1);
-        std::rotate(right.begin()+a, right.begin()+b, right.begin()+b+1);
-        bank.insert(sw);
-        bank.insert(left);
-        bank.insert(right);
+    std::set<std::vector<int>> bank;
+    if (argc == 1) {
+        std::vector<int> base(16);
+        std::iota(base.begin(), base.end(), 0);
+        bank.insert(base);
+        for (int a = 0; a < 16; ++a) for (int b = a + 1; b < 16; ++b) {
+            auto sw = base, left = base, right = base;
+            std::swap(sw[a], sw[b]);
+            std::rotate(left.begin()+a, left.begin()+a+1, left.begin()+b+1);
+            std::rotate(right.begin()+a, right.begin()+b, right.begin()+b+1);
+            bank.insert(sw);
+            bank.insert(left);
+            bank.insert(right);
+        }
+    } else if (argc == 2 && std::string(argv[1]) == "--wire-keys") {
+        std::vector<int> wires(16);
+        while (std::cin >> wires[0]) {
+            for (int i = 1; i < 16; ++i) if (!(std::cin >> wires[i])) return 2;
+            unsigned seen = 0;
+            for (int wire : wires) {
+                if (wire < 0 || wire >= 16 || (seen & (1u << wire))) return 2;
+                seen |= 1u << wire;
+            }
+            bank.insert(wires);
+        }
+        if (!std::cin.eof() || bank.empty()) return 2;
+    } else {
+        std::cerr << "Usage: switches [--wire-keys]\n";
+        return 1;
     }
     std::cout << "import Rubik.Slotnet59PackedReplay" << std::endl << std::endl
               << "open Rubik.Cube.Slotnet59 Rubik.PackedChoose Rubik.PackedBitPerm" << std::endl
