@@ -95,4 +95,54 @@ theorem columns_cancel_at {m : ℕ} (d : Fin (m + 1)) :
     rw [← hn, Nat.mul_comm (signedSteps sign stages / 4) 4, pow_mul, quarter_pow_four, one_pow]
   · exact eval_other_depth d stages ha s hd
 
+private theorem eval_column_blocks {m : ℕ} (cols : List (Fin (m + 1))) (hn : cols.Nodup)
+    (ts : List OneTurnStage) (ha : ∀ t ∈ ts, t.column.1 = .z) (s : Sticker m) :
+    let d := (coordinate .z s.val.1).1
+    eval permutation (ts.flatMap fun t => cols.map t.columnAt) s =
+      if d ∈ cols then eval permutation (ts.map fun t => t.columnAt d) s else s := by
+  dsimp only
+  induction ts generalizing s with
+  | nil => simp
+  | cons t ts ih =>
+    let d := (coordinate .z s.val.1).1
+    have haxis := ha t List.mem_cons_self
+    have hblock : eval permutation (cols.map t.columnAt) s =
+        if d ∈ cols then permutation (t.columnAt d) s else s := by
+      change eval permutation (layerWord t.column.1 t.column.2.1.2 t.column.2.2 cols) s = _
+      rw [eval_layerWord _ _ _ _ hn, haxis]
+      by_cases hm : d ∈ cols
+      · rw [ite_eq_left hm]
+        by_cases hsign : (coordinate .z s.val.1).2 = t.column.2.1.2
+        · rw [ite_eq_left ⟨hm, hsign⟩]
+          unfold OneTurnStage.columnAt
+          rw [haxis, ← hsign]
+        · rw [ite_eq_right (fun h => hsign h.2)]
+          symm
+          unfold OneTurnStage.columnAt
+          rw [haxis]
+          exact permutation_off_layer _ _ _ _ (fun h => hsign (congrArg Prod.snd h))
+      · rw [ite_eq_right hm, ite_eq_right (fun h => hm h.1)]
+    simp only [List.flatMap_cons, List.map_cons, eval_append, eval_cons, Equiv.Perm.mul_apply]
+    rw [hblock]
+    by_cases hm : d ∈ cols
+    · rw [ite_eq_left hm, ite_eq_left hm,
+        ih (fun u hu => ha u (List.mem_cons_of_mem _ hu))]
+      have hcoord : coordinate .z (permutation (t.columnAt d) s).val.1 =
+          coordinate .z s.val.1 := by
+        unfold OneTurnStage.columnAt
+        rw [haxis, coordinate_permutation]
+      rw [hcoord, ite_eq_left hm]
+    · rw [ite_eq_right hm, ite_eq_right hm, ih (fun u hu => ha u (List.mem_cons_of_mem _ hu)),
+        ite_eq_right hm]
+
+/-- A strip of uncompensated columns has identity action over all 59 stages. -/
+theorem columns_cancel_over {m : ℕ} (cols : List (Fin (m + 1))) (hn : cols.Nodup) :
+    eval permutation (stages.flatMap fun t => cols.map t.columnAt) = 1 := by
+  apply Equiv.ext
+  intro s
+  rw [eval_column_blocks cols hn stages
+    (fun t ht => of_decide_eq_true (List.all_eq_true.mp allColumns_z t ht))]
+  rw [columns_cancel_at]
+  split <;> rfl
+
 end Rubik.Cube.Slotnet59

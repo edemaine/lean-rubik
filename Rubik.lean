@@ -89,6 +89,8 @@ public import Rubik.Permnet61Bound
 public import Rubik.Slotnet59Checked
 public import Rubik.Slotnet59ColumnCancel
 public import Rubik.Slotnet59First
+public import Rubik.Slotnet59Routing
+public import Rubik.Slotnet59StripEffect
 public import Rubik.ExceptionalBound
 public import Rubik.WholeCube
 public import Rubik.Independence
