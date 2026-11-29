@@ -115,7 +115,7 @@ def joins(entries, name, declare):
 
 def emit_stage(directory, snapshots, stage, bank, width, per_part, resume=False,
                point_bridge=False, direct=False, hinted_points=False, point_permutations=None,
-               fast_ranks=False):
+               fast_ranks=False, fast_unrank=False):
     write = partial(write_module, directory, resume=resume)
     masks = array("I", first_masks())
     prefix = f"Slotnet59Stage{stage:02}"
@@ -130,6 +130,8 @@ def emit_stage(directory, snapshots, stage, bank, width, per_part, resume=False,
         context_imports.append(f"{prev}Data")
         if fast_ranks:
             context_imports.append("Rubik.Slotnet59RankTables")
+    if fast_unrank:
+        context_imports.append("Rubik.Slotnet59FastUnrank")
     context = f"{prefix}Context"
     stepped_points = point_permutations is not None
     point_rows = point_bridge or stepped_points
@@ -153,9 +155,12 @@ def {name}After : BitVec 24 → Nat := {after}
 def {name}Stage : Rubik.Cube.OneTurnStage := firstStages[{stage - 1}]'(by decide)
 """, expose=True)
     if stage == 1:
-        emit_final(write, prefix, context, prev, len(masks), width, per_part, fast_ranks)
+        emit_final(write, prefix, context, prev, len(masks), width, per_part, fast_ranks, fast_unrank)
         return
     check = f"{name}Picker {name}After {name}Stage"
+    check_method = "fastCheck" if fast_unrank else "check"
+    branch_rule = "fastCheck_branch" if fast_unrank else "check_branch"
+    sound_rule = "sound_fastCheck" if fast_unrank else "sound"
     data_modules = []
     check_modules = []
     parts = []
@@ -171,8 +176,8 @@ def {name}Stage : Rubik.Cube.OneTurnStage := firstStages[{stage - 1}]'(by decide
             proofs.append(f"""{visibility}theorem {node}Sound : {sound_type(node)} :=
   RankBlocks.sound_fork {cut} {left} {right} _ {left}Sound {right}Sound""")
         else:
-            proofs.append(f"""{visibility}theorem {node}Checked : {node}.check {check} = true :=
-  RankBlocks.check_branch {check} {cut} {left} {right} {left}Checked {right}Checked""")
+            proofs.append(f"""{visibility}theorem {node}Checked : {node}.{check_method} {check} = true :=
+  RankBlocks.{branch_rule} {check} {cut} {left} {right} {left}Checked {right}Checked""")
 
     with ExitStack() as stack:
         if stage > 15:
@@ -230,7 +235,7 @@ theorem {block}Sound : {sound_type(block)} :=
     (by decide +kernel)""")
                 else:
                     data.append(f"def {block} : RankBlocks := .leaf ⟨{start}, #[{values}]⟩")
-                    proofs.append(f"""theorem {block}Checked : {block}.check {check} = true := by
+                    proofs.append(f"""theorem {block}Checked : {block}.{check_method} {check} = true := by
   decide +kernel""")
                 blocks.append((start, block))
             if not blocks:
@@ -268,16 +273,17 @@ theorem {block}Sound : {sound_type(block)} :=
         proofs.append(f"""theorem {name}Sound : BitmapSound ({name}Rows.bitmap ∘ rowOrdinal)
     (firstStages.drop {stage - 1}) := by
   change BitmapSound ({name}Rows.bitmap ∘ rowOrdinal) ({name}Stage :: firstStages.drop {stage})
-  exact RankBlocks.sound {check} _ {name}Rows {sound} {root}Checked
+  exact RankBlocks.{sound_rule} {check} _ {name}Rows {sound} {root}Checked
 
 #print axioms {name}Sound""")
     write(f"{prefix}Proof", [f"{prefix}Data"], "\n\n".join(proofs), private_imports=proof_imports)
 
 
-def emit_final(write, prefix, context, prev, row_count, width, per_part, fast_ranks):
+def emit_final(write, prefix, context, prev, row_count, width, per_part, fast_ranks, fast_unrank):
     blocks = (row_count + width - 1) // width
     test = "s1Window"
-    common_check = (f"checkWindow s1Picker (fun _ => fullBitmap) s1After s1Stage"
+    window = "checkFastWindow" if fast_unrank else "checkWindow"
+    common_check = (f"{window} s1Picker (fun _ => fullBitmap) s1After s1Stage"
                     f" ({width} * index) {width}")
     shared = f"{prefix}Window"
     write(shared, [context], f"def {test} (index : Nat) : Prop := {common_check} = true", expose=True)
@@ -306,13 +312,15 @@ def emit_final(write, prefix, context, prev, row_count, width, per_part, fast_ra
     proofs = []
     root = joins(parts, "s1Tree", lambda *node: declare_node(proofs, *node, private=True))
     previous_sound = "(fastRows_sound s2Rows.bitmap _ s2Sound)" if fast_ranks else "s2Sound"
+    final_check = (f"simpa only [{test}, checkFastWindow_eq] using {root} i (Nat.zero_le i) hi"
+                   if fast_unrank else f"exact {root} i (Nat.zero_le i) hi")
     proofs.append(f"""theorem firstCover : FirstCover := by
   apply firstCover_of_fullBitmap
   change BitmapSound ((fun _ => fullBitmap) ∘ rowOrdinal) (s1Stage :: firstStages.drop 1)
   apply checkWindows_sound s1Picker (fun _ => fullBitmap) s1After s1Stage _ {width} {blocks}
     (by decide) {previous_sound}
   intro i hi
-  exact {root} i (Nat.zero_le i) hi
+  {final_check}
 
 #print axioms firstCover""")
     write(f"{prefix}Proof", ["Rubik.Slotnet59First"], "\n\n".join(proofs),
@@ -580,6 +588,8 @@ def main():
                         help="bridge from the point_hints.py proof")
     parser.add_argument("--fast-ranks", action="store_true",
                         help="use the checked split tables for successor row ranks")
+    parser.add_argument("--fast-unrank", action="store_true",
+                        help="use the checked binomial table for the window's input masks")
     args = parser.parse_args()
     if args.window_rows <= 0 or args.windows_per_module <= 0:
         parser.error("window and module sizes must be positive")
@@ -589,8 +599,8 @@ def main():
         parser.error("memory reserves must be finite and nonnegative")
     if args.hinted_points and not args.points_bridge:
         parser.error("--hinted-points requires --points-bridge")
-    if args.fast_ranks and (args.points or args.points_bridge or args.step_from_points):
-        parser.error("--fast-ranks applies to ranked checkpoint transitions")
+    if (args.fast_ranks or args.fast_unrank) and (args.points or args.points_bridge or args.step_from_points):
+        parser.error("the fast window options apply to ranked checkpoint transitions")
     last = args.stage if args.through is None else args.through
     if not 1 <= last <= args.stage:
         parser.error("--through must be between 1 and the starting stage")
@@ -618,7 +628,7 @@ def main():
                            args.windows_per_module, resume=args.resume,
                            point_bridge=args.points_bridge, direct=args.direct,
                            hinted_points=args.hinted_points, point_permutations=point_permutations,
-                           fast_ranks=args.fast_ranks)
+                           fast_ranks=args.fast_ranks, fast_unrank=args.fast_unrank)
         names = modules.getvalue()
         print(names, end="", flush=True)
         if args.lean:

@@ -13,15 +13,39 @@ from pathlib import Path
 import subprocess
 import sys
 
-from certify import compile_stage, module_imports
+from certify import compile_stage, module_imports, write_source
 from direct_bank import generate
 from point_index import BUCKET_WIDTH, read_permutations
 from windows import first_masks, relative_key
 
 
+AXIOM_AUDIT = """import Slotnet59Stage01Proof
+import Slotnet59VerifiedBounds
+import Lean.Util.CollectAxioms
+
+open Lean Elab Command Rubik.Cube.Slotnet59.Generated
+
+run_cmd do
+  let allowed := #[``propext, ``Classical.choice, ``Quot.sound]
+  for declaration in #[``firstCover, ``evenUpper, ``oddUpper] do
+    let axioms ← collectAxioms declaration
+    let unexpected := axioms.filter fun name => !(allowed.contains name)
+    unless unexpected.isEmpty do
+      throwError "{declaration} depends on extra axioms {unexpected}"
+    logInfo m!"{declaration} uses axioms {axioms}"
+"""
+
+
 def run(script, *arguments):
     subprocess.run([sys.executable, "-Bu", "-X", "utf8", Path(__file__).with_name(script),
                     *map(str, arguments)], check=True)
+
+
+def lean_environment(output):
+    env = os.environ.copy()
+    env["LEAN_PATH"] = os.pathsep.join([str(output), *filter(None, [env.get("LEAN_PATH")])])
+    env.setdefault("LEAN_NUM_THREADS", "1")
+    return env
 
 
 def check_bank(output, name, switches, keys, lean, jobs, reserve, per_worker):
@@ -30,10 +54,7 @@ def check_bank(output, name, switches, keys, lean, jobs, reserve, per_worker):
         modules = [*module_imports(source), name]
     else:
         modules = generate(output, name, switches, sorted(keys()), 304, resume=True)
-    env = os.environ.copy()
-    env["LEAN_PATH"] = os.pathsep.join([str(output), *filter(None, [env.get("LEAN_PATH")])])
-    env.setdefault("LEAN_NUM_THREADS", "1")
-    compile_stage(output, modules, lean, env, jobs, resume=True,
+    compile_stage(output, modules, lean, lean_environment(output), jobs, resume=True,
                   free_memory_gib=reserve, worker_memory_gib=per_worker)
 
 
@@ -84,6 +105,8 @@ def main():
             flags = []
             if not context.is_file() or "Rubik.Slotnet59RankTables" in imports:
                 flags.append("--fast-ranks")
+            if not context.is_file() or "Rubik.Slotnet59FastUnrank" in imports:
+                flags.append("--fast-unrank")
             if atomic_bank in imports:
                 bank = atomic_bank
             else:
@@ -97,6 +120,9 @@ def main():
     if args.through == 1:
         if not (output / "Slotnet59VerifiedBounds.olean.private").is_file():
             raise RuntimeError("missing compiled final bound module")
+        audit = output / "Slotnet59AxiomAudit.lean"
+        write_source(audit, AXIOM_AUDIT.encode("utf-8"), resume=True)
+        subprocess.run([args.lean, f"--root={output}", audit], env=lean_environment(output), check=True)
         print("The slotnet59 coverage proof and both bounds are kernel checked.", flush=True)
 
 
