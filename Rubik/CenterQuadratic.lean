@@ -68,31 +68,31 @@ theorem eval_flatMap_on {m : ℕ} {A : Type*} [DecidableEq A]
 
 /-- Solve the specified off-diagonal orbits individually while leaving all
 other stickers fixed. Each repaired orbit costs at most 144 moves. -/
-theorem even_cube_finish_orbits {m : ℕ} (hm : 0 < m) (scramble pre : List (Move m))
+theorem finish_orbits_with {m : ℕ} (hm : 0 < m) (scramble pre : List (Move m))
+    (allowed : Move m → Prop)
     (pairs : Finset (Fin m × Fin m))
     (hpairs : ∀ p ∈ pairs, p.1 ≠ p.2)
     (hpre : ∀ (i : Fin m) (s : Sticker m), OneDepth i.succ s →
       execute pre (execute scramble solved) s = solved s)
     (hready : ∀ i j : Fin m, i ≠ j → (i, j) ∉ pairs →
       orbitColor i.succ j.succ (execute pre (execute scramble solved)) =
-        orbitColor i.succ j.succ solved) :
-    ∃ word : List (Move m), Solves word (execute scramble solved) ∧
-      word.length ≤ pre.length + 144 * pairs.card := by
+        orbitColor i.succ j.succ solved)
+    (hlocal : ∀ p ∈ pairs, ∃ w : List (Move m), w.length ≤ 144 ∧
+        orbitColor p.1.succ p.2.succ (execute w (execute (scramble ++ pre) solved)) =
+          orbitColor p.1.succ p.2.succ solved ∧
+        (∀ s : Sticker m, (∀ k : Fin 24, speffz p.1.succ p.2.succ k ≠ s) →
+          eval permutation w s = s) ∧
+        ∀ u ∈ w, allowed u) :
+    ∃ repair : List (Move m), Solves (pre ++ repair) (execute scramble solved) ∧
+      repair.length ≤ 144 * pairs.card ∧ ∀ u ∈ repair, allowed u := by
   classical
   let q := execute (scramble ++ pre) solved
-  have hlocal (p : Fin m × Fin m) (hp : p ∈ pairs) :
-      ∃ w : List (Move m), w.length ≤ 144 ∧
-        orbitColor p.1.succ p.2.succ (execute w q) = orbitColor p.1.succ p.2.succ solved ∧
-        ∀ s : Sticker m, (∀ k : Fin 24, speffz p.1.succ p.2.succ k ≠ s) →
-          eval permutation w s = s :=
-    greedy_center_orbit (Fin.succ_ne_zero _) (Fin.succ_ne_zero _)
-      (fun h => (hpairs p hp) (Fin.succ_injective _ h)) (scramble ++ pre)
   let words (p : Fin m × Fin m) : List (Move m) := if h : p ∈ pairs then (hlocal p h).choose else []
   have hword (p : Fin m × Fin m) (hp : p ∈ pairs) := (hlocal p hp).choose_spec
   have hwords (p : Fin m × Fin m) (hp : p ∈ pairs) : words p = (hlocal p hp).choose := by
     simp [words, hp]
   let main := pairs.toList.flatMap words
-  refine ⟨pre ++ main, ?_, ?_⟩
+  refine ⟨main, ?_, ?_, ?_⟩
   · have hcat : execute (pre ++ main) (execute scramble solved) =
         execute main (execute pre (execute scramble solved)) :=
       (centerGrid m faceIndex).execute_append pre main (execute scramble solved)
@@ -105,7 +105,7 @@ theorem even_cube_finish_orbits {m : ℕ} (hm : 0 < m) (scramble pre : List (Mov
     · have hf (p : Fin m × Fin m) (hp : p ∈ pairs.toList) : eval permutation (words p) s = s := by
         rw [mem_toList] at hp
         rw [hwords p hp]
-        apply (hword p hp).2.2 s
+        apply (hword p hp).2.2.1 s
         intro k hk
         exact speffz_not_oneDepth (Fin.succ_ne_zero _) (Fin.succ_ne_zero _)
           (fun h => (hpairs p hp) (Fin.succ_injective _ h)) k (hk ▸ hj)
@@ -127,7 +127,7 @@ theorem even_cube_finish_orbits {m : ℕ} (hm : 0 < m) (scramble pre : List (Mov
           (s : Sticker m) (hs : S s) : eval permutation (words r) s = s := by
         rw [mem_toList] at hr
         rw [hwords r hr]
-        apply (hword r hr).2.2 s
+        apply (hword r hr).2.2.1 s
         obtain ⟨l, rfl⟩ := hs
         intro v hv
         obtain ⟨h₁, h₂⟩ := speffz_eq_parameters hv
@@ -168,8 +168,30 @@ theorem even_cube_finish_orbits {m : ℕ} (hm : 0 < m) (scramble pre : List (Mov
         exact (hword p hpm).1
       simpa [main, List.length_flatMap, nsmul_eq_mul] using hs
     rw [Finset.length_toList] at hlen
-    rw [List.length_append]
     omega
+  · intro u hu
+    obtain ⟨p, hp, hmove⟩ := List.mem_flatMap.mp hu
+    have hm := mem_toList.mp hp
+    rw [hwords p hm] at hmove
+    exact (hword p hm).2.2.2 u hmove
+
+theorem even_cube_finish_orbits {m : ℕ} (hm : 0 < m) (scramble pre : List (Move m))
+    (pairs : Finset (Fin m × Fin m))
+    (hpairs : ∀ p ∈ pairs, p.1 ≠ p.2)
+    (hpre : ∀ (i : Fin m) (s : Sticker m), OneDepth i.succ s →
+      execute pre (execute scramble solved) s = solved s)
+    (hready : ∀ i j : Fin m, i ≠ j → (i, j) ∉ pairs →
+      orbitColor i.succ j.succ (execute pre (execute scramble solved)) =
+        orbitColor i.succ j.succ solved) :
+    ∃ word : List (Move m), Solves word (execute scramble solved) ∧
+      word.length ≤ pre.length + 144 * pairs.card := by
+  obtain ⟨w, hw, hl, _⟩ :=
+    finish_orbits_with hm scramble pre (fun _ => True) pairs hpairs hpre hready (by
+      intro p hp
+      obtain ⟨w, hl, ha, hf⟩ := greedy_center_orbit (Fin.succ_ne_zero _) (Fin.succ_ne_zero _)
+        (fun h => hpairs p hp (Fin.succ_injective _ h)) (scramble ++ pre)
+      exact ⟨w, hl, ha, hf, fun _ _ => trivial⟩)
+  exact ⟨pre ++ w, hw, by simpa using hl⟩
 
 /-- Complete an exceptional-piece solve by solving all off-diagonal center
 orbits separately, at a cost of at most 144 moves each. -/

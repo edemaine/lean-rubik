@@ -14,10 +14,10 @@ namespace Rubik.Cube.Slotnet59
 open Filter Finset
 open scoped Topology
 
-private def sameStripPairs (m w : ℕ) : Finset (Fin m × Fin m) :=
+def sameStripPairs (m w : ℕ) : Finset (Fin m × Fin m) :=
   (univ : Finset (Fin m)).offDiag.filter fun p => p.1.val / w = p.2.val / w
 
-private theorem sameStripPairs_card (m w : ℕ) (hw : 0 < w) :
+theorem sameStripPairs_card (m w : ℕ) (hw : 0 < w) :
     (sameStripPairs m w).card ≤ m * w := by
   calc
     _ ≤ (univ : Finset (Fin m × Fin w)).card := by
@@ -37,7 +37,7 @@ private theorem sameStripPairs_card (m w : ℕ) (hw : 0 < w) :
           _ = q.2.val := Nat.div_add_mod _ _
     _ = _ := by simp
 
-private theorem repairs_negligible (ε : ℝ) (hε : 0 < ε) :
+theorem repairs_negligible (ε : ℝ) (hε : 0 < ε) :
     ∀ᶠ x : ℕ in atTop, 144 * (x : ℝ) * (stripWidth (x : ℝ) : ℝ) ≤
       ε * (2 * (x : ℝ)) ^ 2 / lg (2 * (x : ℝ)) := by
   have hsmall : Tendsto (fun x : ℝ => 36 * ((lg x) ^ 2 / x + lg x / x)) atTop (𝓝 0) := by
@@ -67,7 +67,7 @@ private theorem repairs_negligible (ε : ℝ) (hε : 0 < ε) :
       ring
     _ ≤ ε := hsmall.le
 
-/-- A certificate for the ternary phase gives the (14.75 + arepsilon)
+/-- A certificate for the ternary phase gives the `14.75 + ε`
 upper bound for all sufficiently large reachable even cubes. -/
 theorem even_cube_upper (cover : FirstCover) (ε : ℝ) (hε : 0 < ε) :
     ∀ᶠ m : ℕ in atTop, ∀ scramble : List (Move m),

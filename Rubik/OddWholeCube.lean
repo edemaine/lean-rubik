@@ -150,7 +150,7 @@ private theorem ordinary_words (net : CertifiedSchedule) (m : ℕ) (w : ℕ)
 def collapseMove {m : ℕ} (t : Cube.Move (m + 1)) : Move m :=
   (t.1, collapseCoord t.2.1, t.2.2)
 
-private theorem expand_collapse_word {m : ℕ} (l : List (Cube.Move (m + 1)))
+theorem expand_collapse_word {m : ℕ} (l : List (Cube.Move (m + 1)))
     (h : ∀ t ∈ l, t.2.1.1 ≠ Fin.last (m + 1)) : (l.map collapseMove).flatMap expandMove = l := by
   induction l with
   | nil => rfl

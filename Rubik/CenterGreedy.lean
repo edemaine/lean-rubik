@@ -75,21 +75,24 @@ theorem usable_center_perm {m : ℕ} {d e : Fin (m + 1)}
 
 /-- Realize a list of usable cycles through a given single-cycle implementation. -/
 private theorem realize_center_word {m : ℕ} {d e : Fin (m + 1)}
+    (allowed : Move m → Prop)
     (realize : ∀ p : Equiv.Perm (Fin 24), UsableCycle orbitTarget p →
       ∃ w : List (Move m), w.length ≤ 12 ∧
         (∀ k : Fin 24, eval permutation w (speffz d e k) = speffz d e (p k)) ∧
-        ∀ s : Sticker m, (∀ k : Fin 24, speffz d e k ≠ s) → eval permutation w s = s)
+        (∀ s : Sticker m, (∀ k : Fin 24, speffz d e k ≠ s) → eval permutation w s = s) ∧
+        ∀ u ∈ w, allowed u)
     (steps : List (Equiv.Perm (Fin 24))) (hs : ∀ p ∈ steps, UsableCycle orbitTarget p) :
     ∃ w : List (Move m), w.length ≤ 12 * steps.length ∧
       (∀ k : Fin 24, eval permutation w (speffz d e k) =
         speffz d e (eval id steps k)) ∧
-      ∀ s : Sticker m, (∀ k : Fin 24, speffz d e k ≠ s) → eval permutation w s = s := by
+      (∀ s : Sticker m, (∀ k : Fin 24, speffz d e k ≠ s) → eval permutation w s = s) ∧
+      ∀ u ∈ w, allowed u := by
   induction steps with
-  | nil => exact ⟨[], Nat.zero_le _, fun _ => rfl, fun _ _ => rfl⟩
+  | nil => exact ⟨[], Nat.zero_le _, fun _ => rfl, fun _ _ => rfl, by simp⟩
   | cons p ps ih =>
-    obtain ⟨u, hul, hua, huf⟩ := realize p (hs p (by simp))
-    obtain ⟨v, hvl, hva, hvf⟩ := ih (fun r hr => hs r (List.mem_cons_of_mem _ hr))
-    refine ⟨u ++ v, ?_, ?_, ?_⟩
+    obtain ⟨u, hul, hua, huf, hus⟩ := realize p (hs p (by simp))
+    obtain ⟨v, hvl, hva, hvf, hvs⟩ := ih (fun r hr => hs r (List.mem_cons_of_mem _ hr))
+    refine ⟨u ++ v, ?_, ?_, ?_, ?_⟩
     · simp only [List.length_append, List.length_cons, Nat.mul_succ]
       omega
     · intro k
@@ -97,17 +100,22 @@ private theorem realize_center_word {m : ℕ} {d e : Fin (m + 1)}
       rfl
     · intro s h
       rw [eval_append, Equiv.Perm.mul_apply, huf s h, hvf s h]
+    · intro t ht
+      exact (List.mem_append.mp ht).elim (hus t) (hvs t)
 
 /-- Solve any center orbit with a physical implementation of its usable cycles. -/
-theorem greedy_center_orbit_of {m : ℕ} {d e : Fin (m + 1)}
+theorem greedy_center_orbit_of_supported {m : ℕ} {d e : Fin (m + 1)}
+    (allowed : Move m → Prop)
     (realize : ∀ p : Equiv.Perm (Fin 24), UsableCycle orbitTarget p →
       ∃ w : List (Move m), w.length ≤ 12 ∧
         (∀ k : Fin 24, eval permutation w (speffz d e k) = speffz d e (p k)) ∧
-        ∀ s : Sticker m, (∀ k : Fin 24, speffz d e k ≠ s) → eval permutation w s = s)
+        (∀ s : Sticker m, (∀ k : Fin 24, speffz d e k ≠ s) → eval permutation w s = s) ∧
+        ∀ u ∈ w, allowed u)
     (scramble : List (Move m)) :
     ∃ w : List (Move m), w.length ≤ 144 ∧
       orbitColor d e (execute w (execute scramble solved)) = orbitColor d e solved ∧
-      ∀ s : Sticker m, (∀ k : Fin 24, speffz d e k ≠ s) → eval permutation w s = s := by
+      (∀ s : Sticker m, (∀ k : Fin 24, speffz d e k ≠ s) → eval permutation w s = s) ∧
+      ∀ u ∈ w, allowed u := by
   let state := faceIndex ∘ orbitColor d e (execute scramble solved)
   obtain ⟨p, hp⟩ := orbitColor_reordered d e scramble
   have hperm : state = permute p.symm orbitTarget := by
@@ -120,13 +128,13 @@ theorem greedy_center_orbit_of {m : ℕ} {d e : Fin (m + 1)}
   have hsize (c : Color) : 2 ≤ (fiber orbitTarget c).card := by
     fin_cases c <;> decide
   obtain ⟨steps, hs, hsolve, hlen⟩ := greedy_solve orbitTarget state hbalance hsize
-  obtain ⟨w, hwl, hwa, hwf⟩ := realize_center_word realize steps hs
+  obtain ⟨w, hwl, hwa, hwf, hws⟩ := realize_center_word allowed realize steps hs
   have hcard := Finset.card_le_univ (wrong orbitTarget state)
   have htw : steps.length ≤ 12 := by
     change _ ≤ Fintype.card (Fin 24) at hcard
     rw [Fintype.card_fin] at hcard
     omega
-  refine ⟨w, by omega, ?_, hwf⟩
+  refine ⟨w, by omega, ?_, hwf, hws⟩
   funext k
   have hback : (eval permutation w).symm (speffz d e k) =
       speffz d e ((eval id steps).symm k) := by
@@ -138,6 +146,22 @@ theorem greedy_center_orbit_of {m : ℕ} {d e : Fin (m + 1)}
   rw [hback]
   exact (congrFun hsolve k).trans (congrFun (labeled_solved_orbit d e) k).symm
 
+/-- Solve any center orbit with a physical implementation of its usable cycles. -/
+theorem greedy_center_orbit_of {m : ℕ} {d e : Fin (m + 1)}
+    (realize : ∀ p : Equiv.Perm (Fin 24), UsableCycle orbitTarget p →
+      ∃ w : List (Move m), w.length ≤ 12 ∧
+        (∀ k : Fin 24, eval permutation w (speffz d e k) =
+          speffz d e (p k)) ∧
+        ∀ s : Sticker m, (∀ k : Fin 24, speffz d e k ≠ s) → eval permutation w s = s)
+    (scramble : List (Move m)) :
+    ∃ w : List (Move m), w.length ≤ 144 ∧
+      orbitColor d e (execute w (execute scramble solved)) = orbitColor d e solved ∧
+      ∀ s : Sticker m, (∀ k : Fin 24, speffz d e k ≠ s) → eval permutation w s = s := by
+  obtain ⟨w, hl, ha, hf, _⟩ := greedy_center_orbit_of_supported (fun _ => True)
+    (fun p hp => by obtain ⟨w, hl, ha, hf⟩ := realize p hp
+                    exact ⟨w, hl, ha, hf, fun _ _ => trivial⟩) scramble
+  exact ⟨w, hl, ha, hf⟩
+
 /-- Solve a single off-diagonal center orbit in at most twelve usable
 3-cycles of at most twelve turns each, preserving every other sticker. -/
 theorem greedy_center_orbit {m : ℕ} {d e : Fin (m + 1)}
@@ -146,5 +170,20 @@ theorem greedy_center_orbit {m : ℕ} {d e : Fin (m + 1)}
       orbitColor d e (execute w (execute scramble solved)) = orbitColor d e solved ∧
       ∀ s : Sticker m, (∀ k : Fin 24, speffz d e k ≠ s) → eval permutation w s = s :=
   greedy_center_orbit_of (fun _ => usable_center_perm hd he hde) scramble
+
+/-- This repair uses only the outer turns and the two depths of its orbit. -/
+theorem greedy_center_orbit_supported {m : ℕ} {d e : Fin (m + 1)}
+    (hd : d ≠ 0) (he : e ≠ 0) (hde : d ≠ e) (scramble : List (Move m)) :
+    ∃ w : List (Move m), w.length ≤ 144 ∧
+      orbitColor d e (execute w (execute scramble solved)) = orbitColor d e solved ∧
+      (∀ s : Sticker m, (∀ k : Fin 24, speffz d e k ≠ s) → eval permutation w s = s) ∧
+      ∀ u ∈ w, u.2.1.1 = 0 ∨ u.2.1.1 = d ∨ u.2.1.1 = e := by
+  apply greedy_center_orbit_of_supported _ _ scramble
+  intro p hp
+  obtain ⟨t, ht, rfl⟩ := usableCycle_representation hp
+  obtain ⟨w, hw, ha, hf, hs⟩ := usable_center_cycle_word_supported hd he hde t ht
+  have h := centerCycleWord_correct t ht
+  simp only [checkCenterCycle, Bool.and_eq_true_iff, decide_eq_true_eq] at h
+  exact ⟨w, hw.le.trans h.1.1, ha, hf, hs⟩
 
 end Rubik.Cube

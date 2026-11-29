@@ -93,6 +93,7 @@ public import Rubik.Slotnet59Exceptions
 public import Rubik.Slotnet59Routing
 public import Rubik.Slotnet59StripEffect
 public import Rubik.Slotnet59Bound
+public import Rubik.Slotnet59Odd
 public import Rubik.ExceptionalBound
 public import Rubik.WholeCube
 public import Rubik.Independence

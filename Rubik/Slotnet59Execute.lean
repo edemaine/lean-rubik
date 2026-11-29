@@ -190,121 +190,132 @@ theorem runStrip_fixes_outside {m : ℕ} {d e : Fin (m + 1)}
 
 open Finset
 
-private theorem disjoint_depths {m : ℕ} (S : Finset (Fin m)) :
-    List.Disjoint (depthList S) (depthList Sᶜ) := by
+private theorem disjoint_depths {m : ℕ} (S C : Finset (Fin m)) (h : Disjoint S C) :
+    List.Disjoint (depthList S) (depthList C) := by
   intro d hd hc
   obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hd
-  exact (mem_compl.mp ((mem_depthList _ i).mp hc)) (by simpa using hi)
+  exact Finset.disjoint_left.mp h (by simpa using hi) ((mem_depthList _ i).mp hc)
 
-private theorem runStrip_cell {m : ℕ} (S : Finset (Fin m))
+private theorem runStrip_cell {m : ℕ} (S C : Finset (Fin m)) (hdisjoint : Disjoint S C)
     (choice : OneTurnStage → Fin (m + 1) → Fin (m + 1) → Bool)
     (q : State m) (i j : Fin m) (hne : i ≠ j) :
     let grid := centerGrid m faceIndex
-    let out := grid.cell (execute (runStrip (depthList S) (depthList Sᶜ) choice) q) j i
+    let out := grid.cell (execute (runStrip (depthList S) (depthList C) choice) q) j i
     let input := grid.cell q j i
-    out = if i ∈ S ∧ j ∉ S then
+    out = if i ∈ S ∧ j ∈ C then
       input.map (fun q => eval id (stages.map fun t => colorOption t (choice t j.succ i.succ)) q)
       else input := by
   dsimp only
   let rows := depthList S
-  let cols := depthList Sᶜ
+  let cols := depthList C
   have hr := depthList_nodup S
-  have hc := depthList_nodup Sᶜ
+  have hc := depthList_nodup C
   have hr0 := depthList_nonzero S
-  have hc0 := depthList_nonzero Sᶜ
-  have hdis := disjoint_depths S
+  have hc0 := depthList_nonzero C
+  have hdis := disjoint_depths S C hdisjoint
   have hin (p : Fin m) : p.succ ∈ rows ↔ p ∈ S := mem_depthList _ _
-  have hout (p : Fin m) : p.succ ∈ cols ↔ p ∉ S := (mem_depthList _ _).trans mem_compl
+  have hout (p : Fin m) : p.succ ∈ cols ↔ p ∈ C := mem_depthList _ _
   have hij : i.succ ≠ j.succ := fun h => hne (Fin.succ_injective m h)
-  by_cases hi : i ∈ S
-  · by_cases hj : j ∈ S
-    · have hf (k : Fin 24) :
-          eval permutation (runStrip rows cols choice) (speffz j.succ i.succ k) =
-            speffz j.succ i.succ k := by
-        simpa only [mapSpeffz] using runStrip_fixes_no_columns
-          (Fin.succ_ne_zero j) (Fin.succ_ne_zero i) (Ne.symm hij) rows cols hc hc0
-          (fun h => (hout j).mp h hj) (fun h => (hout i).mp h hi) choice (speffz 1 2 k)
-      rw [ite_eq_right (fun h => h.2 hj)]
-      simp only [centerGrid, Ne.symm hne, ite_false, Option.some.injEq]
-      funext k
-      exact congrArg faceIndex (execute_of_fixed _ q _ (hf k))
-    · rw [ite_eq_left ⟨hi, hj⟩]
-      simp only [centerGrid, Ne.symm hne, ite_false, Option.map_some, Option.some.injEq]
-      exact runStrip_selected rows cols hr hc hr0 hc0 hdis ((hin i).mpr hi) ((hout j).mpr hj)
-        choice q
-  · have hf (k : Fin 24) :
-        eval permutation (runStrip rows cols choice) (speffz j.succ i.succ k) =
-          speffz j.succ i.succ k := by
-      by_cases hj : j ∈ S
-      · have hwrong : OneTurnStage.inSelectedOrbit (speffz (m := 2) 1 2 k) = false := by
-          rw [outside_iff]
-          intro u he
-          exact (by decide : (1 : Fin 3) ≠ 2) (speffz_eq_parameters he).1
-        simpa only [mapSpeffz] using runStrip_fixes_outside rows cols hr hc hr0 hc0 hdis
-          ((hin j).mpr hj) ((hout i).mpr hi) choice (speffz 1 2 k) hwrong
-      · simpa only [mapSpeffz] using runStrip_fixes_no_rows
-          (Fin.succ_ne_zero j) (Fin.succ_ne_zero i) (Ne.symm hij) rows cols hr hc hr0
-          (fun h => hj ((hin j).mp h)) (fun h => hi ((hin i).mp h)) choice (speffz 1 2 k)
-    rw [ite_eq_right (fun h => hi h.1)]
+  by_cases ht : i ∈ S ∧ j ∈ C
+  · rw [ite_eq_left ht]
+    simp only [centerGrid, Ne.symm hne, ite_false, Option.map_some, Option.some.injEq]
+    exact runStrip_selected rows cols hr hc hr0 hc0 hdis ((hin i).mpr ht.1) ((hout j).mpr ht.2)
+      choice q
+  · rw [ite_eq_right ht]
     simp only [centerGrid, Ne.symm hne, ite_false, Option.some.injEq]
     funext k
-    exact congrArg faceIndex (execute_of_fixed _ q _ (hf k))
+    apply congrArg faceIndex
+    apply execute_of_fixed
+    by_cases hrow : i ∉ S ∧ j ∉ S
+    · simpa only [mapSpeffz] using runStrip_fixes_no_rows
+        (Fin.succ_ne_zero j) (Fin.succ_ne_zero i) (Ne.symm hij) rows cols hr hc hr0
+        (fun h => hrow.2 ((hin j).mp h)) (fun h => hrow.1 ((hin i).mp h)) choice (speffz 1 2 k)
+    by_cases hcol : i ∉ C ∧ j ∉ C
+    · simpa only [mapSpeffz] using runStrip_fixes_no_columns
+        (Fin.succ_ne_zero j) (Fin.succ_ne_zero i) (Ne.symm hij) rows cols hc hc0
+        (fun h => hcol.2 ((hout j).mp h)) (fun h => hcol.1 ((hout i).mp h)) choice (speffz 1 2 k)
+    have hreverse : j ∈ S ∧ i ∈ C := by
+      have hd := Finset.disjoint_left.mp hdisjoint
+      by_cases hi : i ∈ S
+      · exact (hcol ⟨fun hc => hd hi hc, fun hj => ht ⟨hi, hj⟩⟩).elim
+      · have hj : j ∈ S := by by_contra hn; exact hrow ⟨hi, hn⟩
+        exact ⟨hj, by by_contra hn; exact hcol ⟨hn, fun hc => hd hj hc⟩⟩
+    have hwrong : OneTurnStage.inSelectedOrbit (speffz (m := 2) 1 2 k) = false := by
+      rw [outside_iff]
+      intro u he
+      exact (by decide : (1 : Fin 3) ≠ 2) (speffz_eq_parameters he).1
+    simpa only [mapSpeffz] using runStrip_fixes_outside rows cols hr hc hr0 hc0 hdis
+      ((hin j).mpr hreverse.1) ((hout i).mpr hreverse.2) choice (speffz 1 2 k) hwrong
+
+def stripRowsWithin {m : ℕ} (D : Finset (Fin m)) (w k : ℕ) :=
+  RectangleStage.stripRows m w k ∩ D
 
 /-- Run a strip against the column depths outside that strip. -/
-def partitionStrips (m w : ℕ) : List (List (Fin (m + 1)) × List (Fin (m + 1))) :=
+def partitionStrips {m : ℕ} (D : Finset (Fin m)) (w : ℕ) : List (List (Fin (m + 1)) × List (Fin (m + 1))) :=
   (List.range (m / w + 1)).map fun k =>
-    let S := RectangleStage.stripRows m w k
-    (depthList S, depthList Sᶜ)
+    let S := stripRowsWithin D w k
+    (depthList S, depthList (D \ S))
 
-theorem partitionStrips_count (m w : ℕ) :
-    (partitionStrips m w).length ≤ (m + 1) / w + 1 := by
+theorem partitionStrips_count {m : ℕ} (D : Finset (Fin m)) (w : ℕ) :
+    (partitionStrips D w).length ≤ (m + 1) / w + 1 := by
   simpa [partitionStrips] using Nat.div_le_div_right (Nat.le_succ m) (c := w)
 
-theorem partitionStrips_size (m w : ℕ) (hw : 0 < w) {strip}
-    (hs : strip ∈ partitionStrips m w) : strip.1.length ≤ w ∧ strip.2.length ≤ m + 1 := by
+theorem partitionStrips_size {m : ℕ} (D : Finset (Fin m)) (w : ℕ) (hw : 0 < w) {strip}
+    (hs : strip ∈ partitionStrips D w) : strip.1.length ≤ w ∧ strip.2.length ≤ m + 1 := by
   obtain ⟨k, _, rfl⟩ := List.mem_map.mp hs
   simp only [depthList, List.length_map, length_sort]
-  exact ⟨RectangleStage.stripRows_card_le m w k hw,
+  exact ⟨(card_le_card inter_subset_left).trans (RectangleStage.stripRows_card_le m w k hw),
     (Finset.card_le_univ _).trans (by simp)⟩
 
-theorem execute_partitionStrips {m w : ℕ}
+theorem execute_partitionStrips {m w : ℕ} (D : Finset (Fin m))
     (choice : OneTurnStage → Fin (m + 1) → Fin (m + 1) → Bool) (q : State m)
     (i j : Fin m) (hne : i ≠ j) :
-    let word := plan (partitionStrips m w) (fun _ => choice)
+    let word := plan (partitionStrips D w) (fun _ => choice)
     faceIndex ∘ orbitColor j.succ i.succ (execute word q) =
-      if i.val / w ≠ j.val / w then
+      if i ∈ D ∧ j ∈ D ∧ i.val / w ≠ j.val / w then
         eval id (stages.map fun t => colorOption t (choice t j.succ i.succ))
           (faceIndex ∘ orbitColor j.succ i.succ q)
       else faceIndex ∘ orbitColor j.succ i.succ q := by
   let grid := centerGrid m faceIndex
-  let hit (k : ℕ) := decide (i.val / w = k ∧ j.val / w ≠ k)
+  let hit (k : ℕ) := decide (i ∈ D ∧ j ∈ D ∧ i.val / w = k ∧ j.val / w ≠ k)
   let action : Option (Fin 24 → Color) → Option (Fin 24 → Color) := Option.map (fun q =>
     eval id (stages.map fun t => colorOption t (choice t j.succ i.succ)) q)
-  let words (k : ℕ) := runStrip (depthList (RectangleStage.stripRows m w k))
-    (depthList (RectangleStage.stripRows m w k)ᶜ) choice
+  let words (k : ℕ) := runStrip (depthList (stripRowsWithin D w k))
+    (depthList (D \ stripRowsWithin D w k)) choice
   have hexec (k : ℕ) (_ : k ∈ List.range (m / w + 1)) (r : State m) :
       grid.cell (grid.execute (words k) r) j i =
         if hit k then action (grid.cell r j i) else grid.cell r j i := by
     change grid.cell (execute (words k) r) j i = _
-    simpa [grid, words, hit, action, RectangleStage.stripRows] using
-      runStrip_cell (RectangleStage.stripRows m w k) choice r i j hne
+    have H := runStrip_cell (stripRowsWithin D w k) (D \ stripRowsWithin D w k)
+      disjoint_sdiff choice r i j hne
+    dsimp only at H
+    have he : (i ∈ stripRowsWithin D w k ∧ j ∈ D \ stripRowsWithin D w k) ↔
+        i ∈ D ∧ j ∈ D ∧ i.val / w = k ∧ j.val / w ≠ k := by
+      simp only [stripRowsWithin, RectangleStage.stripRows, mem_inter, mem_sdiff,
+        mem_filter, mem_univ, true_and]
+      tauto
+    by_cases hh : i ∈ stripRowsWithin D w k ∧ j ∈ D \ stripRowsWithin D w k
+    · rw [ite_eq_left hh] at H
+      simpa only [grid, words, hit, action, decide_eq_true_eq, ite_eq_left (he.mp hh)] using H
+    · rw [ite_eq_right hh] at H
+      simpa only [grid, words, hit, action, decide_eq_true_eq, ite_eq_right (mt he.mpr hh)] using H
   have huniq (k : ℕ) (_ : k ∈ List.range (m / w + 1)) (l : ℕ) (_ : l ∈ List.range (m / w + 1))
       (hk : hit k = true) (hl : hit l = true) : k = l :=
-    (of_decide_eq_true hk).1.symm.trans (of_decide_eq_true hl).1
-  have hany : (List.range (m / w + 1)).any hit = true ↔ i.val / w ≠ j.val / w := by
+    (of_decide_eq_true hk).2.2.1.symm.trans (of_decide_eq_true hl).2.2.1
+  have hany : (List.range (m / w + 1)).any hit = true ↔ i ∈ D ∧ j ∈ D ∧ i.val / w ≠ j.val / w := by
     rw [List.any_eq_true]
     constructor
     · rintro ⟨k, _, hk⟩
-      obtain ⟨hi, hj⟩ := of_decide_eq_true hk
-      exact fun h => hj (h.symm.trans hi)
-    · intro h
+      obtain ⟨hi, hj, he, hn⟩ := of_decide_eq_true hk
+      exact ⟨hi, hj, fun h => hn (h.symm.trans he)⟩
+    · rintro ⟨hi, hj, h⟩
       exact ⟨i.val / w,
         List.mem_range.mpr (Nat.lt_succ_of_le (Nat.div_le_div_right i.isLt.le)),
-        decide_eq_true ⟨rfl, Ne.symm h⟩⟩
+        decide_eq_true ⟨hi, hj, rfl, Ne.symm h⟩⟩
   have h := RectangleStage.execute_unique (grid := grid) _ words hit action j i hexec
     List.nodup_range huniq q
   have hword : (List.range (m / w + 1)).flatMap words =
-      plan (partitionStrips m w) (fun _ => choice) := by
+      plan (partitionStrips D w) (fun _ => choice) := by
     simp only [plan, partitionStrips, List.flatMap_map, words, runStrip]
   rw [hword] at h
   simp only [grid, centerGrid, Ne.symm hne, ite_false, action, Option.map_some, hany] at h
@@ -347,43 +358,55 @@ private theorem liftOne_outside (d : Fin 3) (s : Sticker 1) :
   exact (by decide : (1 : Fin 3) ≠ 2)
     ((hda.resolve_left (by decide)).trans (hdb.resolve_left (by decide)).symm)
 
-private theorem runStrip_fixes_liftOne {m : ℕ} (S : Finset (Fin m)) (i j : Fin m)
+private theorem runStrip_fixes_liftOne {m : ℕ} (S C : Finset (Fin m))
+    (hdisjoint : Disjoint S C) (i j : Fin m)
     (hij : i ≠ j) (choice : OneTurnStage → Fin (m + 1) → Fin (m + 1) → Bool) (s : Sticker 1) :
-    eval permutation (runStrip (depthList S) (depthList Sᶜ) choice) (liftOne i.succ s) =
+    eval permutation (runStrip (depthList S) (depthList C) choice) (liftOne i.succ s) =
       liftOne i.succ s := by
   let rows := depthList S
-  let cols := depthList Sᶜ
+  let cols := depthList C
   have hr := depthList_nodup S
-  have hc := depthList_nodup Sᶜ
+  have hc := depthList_nodup C
   have hr0 := depthList_nonzero S
-  have hc0 := depthList_nonzero Sᶜ
-  have hdis := disjoint_depths S
+  have hc0 := depthList_nonzero C
+  have hdis := disjoint_depths S C hdisjoint
   have hin (p : Fin m) : p.succ ∈ rows ↔ p ∈ S := mem_depthList _ _
-  have hout (p : Fin m) : p.succ ∈ cols ↔ p ∉ S := (mem_depthList _ _).trans mem_compl
+  have hout (p : Fin m) : p.succ ∈ cols ↔ p ∈ C := mem_depthList _ _
   have hne : i.succ ≠ j.succ := fun h => hij (Fin.succ_injective _ h)
   have hrow : mapSticker (instantiateDepth i.succ j.succ) rfl (liftOne 1 s) = liftOne i.succ s :=
     map_liftOne _ rfl 1 s
   have hcol : mapSticker (instantiateDepth j.succ i.succ) rfl (liftOne 2 s) = liftOne i.succ s :=
     map_liftOne _ rfl 2 s
-  by_cases hi : i ∈ S <;> by_cases hj : j ∈ S
-  · have h := runStrip_fixes_no_columns (Fin.succ_ne_zero i) (Fin.succ_ne_zero j) hne rows cols
-      hc hc0 (fun h => (hout i).mp h hi) (fun h => (hout j).mp h hj) choice (liftOne 1 s)
+  by_cases hrow' : i ∉ S ∧ j ∉ S
+  · have h := runStrip_fixes_no_rows (Fin.succ_ne_zero i) (Fin.succ_ne_zero j) hne rows cols
+      hr hc hr0 (fun h => hrow'.1 ((hin i).mp h)) (fun h => hrow'.2 ((hin j).mp h))
+      choice (liftOne 1 s)
     simpa only [hrow] using h
+  by_cases hcol' : i ∉ C ∧ j ∉ C
+  · have h := runStrip_fixes_no_columns (Fin.succ_ne_zero i) (Fin.succ_ne_zero j) hne rows cols
+      hc hc0 (fun h => hcol'.1 ((hout i).mp h)) (fun h => hcol'.2 ((hout j).mp h))
+      choice (liftOne 1 s)
+    simpa only [hrow] using h
+  have hcase : (i ∈ S ∧ j ∈ C) ∨ (j ∈ S ∧ i ∈ C) := by
+    have hd := Finset.disjoint_left.mp hdisjoint
+    by_cases hi : i ∈ S
+    · exact .inl ⟨hi, by by_contra hn; exact hcol' ⟨fun hc => hd hi hc, hn⟩⟩
+    · have hj : j ∈ S := by by_contra hn; exact hrow' ⟨hi, hn⟩
+      exact .inr ⟨hj, by by_contra hn; exact hcol' ⟨hn, fun hc => hd hj hc⟩⟩
+  rcases hcase with ⟨hi, hj⟩ | ⟨hj, hi⟩
   · have h := runStrip_fixes_outside rows cols hr hc hr0 hc0 hdis ((hin i).mpr hi) ((hout j).mpr hj)
       choice (liftOne 1 s) (liftOne_outside 1 s)
     simpa only [hrow] using h
   · have h := runStrip_fixes_outside rows cols hr hc hr0 hc0 hdis ((hin j).mpr hj) ((hout i).mpr hi)
       choice (liftOne 2 s) (liftOne_outside 2 s)
     simpa only [hcol] using h
-  · have h := runStrip_fixes_no_rows (Fin.succ_ne_zero i) (Fin.succ_ne_zero j) hne rows cols
-      hr hc hr0 (fun h => hi ((hin i).mp h)) (fun h => hj ((hin j).mp h)) choice (liftOne 1 s)
-    simpa only [hrow] using h
 
+set_option maxHeartbeats 1000000 in
 /-- Every complete strip restores the stickers of every single-depth projection. -/
-theorem partitionStrips_fixes_oneDepth {m w : ℕ} (hm : 1 < m)
+theorem partitionStrips_fixes_oneDepth {m w : ℕ} (D : Finset (Fin m)) (hm : 1 < m)
     (choice : OneTurnStage → Fin (m + 1) → Fin (m + 1) → Bool)
     (i : Fin m) (s : Sticker m) (hs : OneDepth i.succ s) :
-    eval permutation (plan (partitionStrips m w) (fun _ => choice)) s = s := by
+    eval permutation (plan (partitionStrips D w) (fun _ => choice)) s = s := by
   obtain ⟨ref, rfl⟩ := liftOne_surjective_on i.succ s hs
   obtain ⟨j, hij⟩ : ∃ j : Fin m, i ≠ j := by
     let a : Fin m := ⟨0, by omega⟩
@@ -392,16 +415,74 @@ theorem partitionStrips_fixes_oneDepth {m w : ℕ} (hm : 1 < m)
       rw [hi]
       exact fun he => Nat.zero_ne_one (congrArg Fin.val he)
     · exact ⟨a, hi⟩
-  let words (k : ℕ) := runStrip (depthList (RectangleStage.stripRows m w k))
-    (depthList (RectangleStage.stripRows m w k)ᶜ) choice
+  let words (k : ℕ) := runStrip (depthList (stripRowsWithin D w k))
+    (depthList (D \ stripRowsWithin D w k)) choice
   have h (ts : List ℕ) : eval permutation (ts.flatMap words) (liftOne i.succ ref) =
       liftOne i.succ ref := by
     induction ts with
     | nil => rfl
     | cons t ts ih =>
       rw [List.flatMap_cons, eval_append, Equiv.Perm.mul_apply]
-      rw [runStrip_fixes_liftOne _ i j hij choice ref, ih]
+      have hf := runStrip_fixes_liftOne (stripRowsWithin D w t) (D \ stripRowsWithin D w t)
+        disjoint_sdiff i j hij choice ref
+      change eval permutation (words t) (liftOne i.succ ref) = _ at hf
+      rw [hf, ih]
   simpa only [plan, partitionStrips, runStrip, List.flatMap_map, words] using h _
+
+private theorem word_avoids_depth {m : ℕ} (d : Fin (m + 1)) (hd : d ≠ 0)
+    (rows cols : List (Fin (m + 1))) (hr : d ∉ rows) (hc : d ∉ cols)
+    (t : OneTurnStage) (choice : Fin (m + 1) → Fin (m + 1) → Bool) :
+    ∀ u ∈ t.stripWord rows cols choice, u.2.1.1 ≠ d := by
+  have hbatch (rs : List (Fin (m + 1))) (hs : d ∉ rs) (word : List (Move 2)) :
+      ∀ u ∈ batchWord rs [] word, u.2.1.1 ≠ d := by
+    intro u hu
+    obtain ⟨⟨a, ⟨i, b⟩, q⟩, _, hu⟩ := List.mem_flatMap.mp hu
+    obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hu
+    change j ∈ depthsFor rs [] i at hj
+    change j ≠ d
+    fin_cases i
+    · simp [depthsFor] at hj
+      simp [hj, hd.symm]
+    · exact fun h => hs (h ▸ hj)
+    · simp [depthsFor] at hj
+  let P (w : List (Move m)) := ∀ u ∈ w, u.2.1.1 ≠ d
+  have happ {w v : List (Move m)} (hw : P w) (hv : P v) : P (w ++ v) :=
+    fun u hu => (List.mem_append.mp hu).elim (hw u) (hv u)
+  have hund {w : List (Move m)} (hw : P w) : P (undo inverse w) := by
+    intro u hu
+    obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hu
+    have h := hw a (List.mem_reverse.mp ha)
+    rcases a with ⟨axis, coord, angle⟩
+    cases angle <;> exact h
+  let sw (r : Fin (m + 1)) : List (Move m) := batchWord [r] [] t.switch
+  have hcolumn (rs cs : List (Fin (m + 1))) (hr : d ∉ rs) (hc : d ∉ cs) :
+      P (OneTurnStrip.columnWord inverse sw t.columnAt choice rs cs) := by
+    induction rs generalizing cs with
+    | nil =>
+      intro u hu
+      obtain ⟨c, h, rfl⟩ := List.mem_map.mp hu
+      exact fun he => hc (he ▸ h)
+    | cons r rs ih =>
+      have hs : P (sw r) := hbatch [r] (fun h => hr (List.mem_cons.mpr
+        (.inl (List.mem_singleton.mp h)))) _
+      have hr' : d ∉ rs := fun h => hr (List.mem_cons_of_mem _ h)
+      change P (_ ++ _ ++ _ ++ _)
+      exact happ (happ (happ (ih _ hr' (fun h => hc (List.mem_of_mem_filter h))) hs)
+        (ih _ hr' (fun h => hc (List.mem_of_mem_filter h)))) (hund hs)
+  exact happ (happ (hbatch rows hr _) (hcolumn rows cols hr hc)) (hund (hbatch rows hr _))
+
+/-- The strip program never turns a depth omitted from its set of rows and columns. -/
+theorem partitionStrips_avoids {m w : ℕ} (D : Finset (Fin m))
+    (choice : OneTurnStage → Fin (m + 1) → Fin (m + 1) → Bool)
+    (i : Fin m) (hi : i ∉ D) :
+    ∀ u ∈ plan (partitionStrips D w) (fun _ => choice), u.2.1.1 ≠ i.succ := by
+  intro u hu
+  obtain ⟨pair, hp, hu⟩ := List.mem_flatMap.mp hu
+  obtain ⟨k, _, rfl⟩ := List.mem_map.mp hp
+  obtain ⟨t, _, hu⟩ := List.mem_flatMap.mp hu
+  exact word_avoids_depth i.succ (Fin.succ_ne_zero i) _ _
+    (fun h => hi (mem_inter.mp ((mem_depthList _ i).mp h)).2)
+    (fun h => hi (mem_sdiff.mp ((mem_depthList _ i).mp h)).1) t _ u hu
 
 open Filter
 
@@ -436,16 +517,16 @@ theorem cross_strip_upper (cover : FirstCover) (ε : ℝ) (hε : 0 < ε) :
     exact ⟨p, by rw [← labeled_solved_orbit e d, hp]; rfl⟩
   choose choice hchoice using hroute
   let bits := fun t e d => choice e d t
-  refine ⟨plan (partitionStrips m w) (fun _ => bits), ?_, ?_, ?_⟩
+  refine ⟨plan (partitionStrips (univ : Finset (Fin m)) w) (fun _ => bits), ?_, ?_, ?_⟩
   · intro i j hdiff
     have hne : i ≠ j := fun h => hdiff (congrArg (fun k : Fin m => k.val / w) h)
-    have h := execute_partitionStrips (w := w) bits q i j hne
+    have h := execute_partitionStrips (w := w) univ bits q i j hne
     dsimp only at h
-    rw [ite_eq_left hdiff, hchoice j.succ i.succ,
+    rw [ite_eq_left ⟨mem_univ _, mem_univ _, hdiff⟩, hchoice j.succ i.succ,
       ← labeled_solved_orbit j.succ i.succ] at h
     funext k
     exact faceIndex_injective (congrFun h k)
-  · exact partitionStrips_fixes_oneDepth (by omega) bits
-  · exact hbudget _ _ (partitionStrips_count m w) (fun _ hs => partitionStrips_size m w hw hs)
+  · exact partitionStrips_fixes_oneDepth univ (by omega) bits
+  · exact hbudget _ _ (partitionStrips_count univ w) (fun _ hs => partitionStrips_size univ w hw hs)
 
 end Rubik.Cube.Slotnet59
