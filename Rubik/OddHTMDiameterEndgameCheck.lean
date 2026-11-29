@@ -125,11 +125,11 @@ private theorem code_checked {i : FrontIndex} {j : TailIndex} {row : Nat}
     ∃ code, checkCase i j code = true :=
   code_in_cases (frontRecord i) _ row h hj
 
-theorem choice_of_row {i : FrontIndex} {j : TailIndex} {row : Nat}
-    (h : checkRow i row = true) (hlen : lengthOf (frontRecord i) ≤ 12)
-    (stored : ∀ d : DirectIndex, checkStored d = true) :
+theorem endpoint_of_row {i : FrontIndex} {j : TailIndex} {row : Nat}
+    (h : checkRow i row = true) (hlen : lengthOf (frontRecord i) ≤ 12) :
     fits i j = true ∨ ∃ (r : Route) (reversed : Bool), checkMatch i j r reversed = true ∧
-      (fits r.front r.tail = true ∨ ∃ reply, checkDirect r.front r.tail reply = true) := by
+      (fits r.front r.tail = true ∨ ∃ d : DirectIndex, r.front = directFront d ∧
+        r.tail = directTail d) := by
   by_cases hshort : lengthOf (frontRecord i) + lengthOf (tailRecord j) ≤ 20
   · exact Or.inl (by simp only [fits, fitsRecords, decide_eq_true hshort, Bool.true_or])
   have hj : j ∈ expensiveTails (lengthOf (frontRecord i)) := by
@@ -143,7 +143,17 @@ theorem choice_of_row {i : FrontIndex} {j : TailIndex} {row : Nat}
     · simp only [checkRouteRecords, Bool.and_eq_true] at hc
       exact Or.inr ⟨_, _, hc.2, Or.inl hc.1⟩
     · exact Or.inr ⟨directRoute code, directReversed code, hc,
-        Or.inr ⟨_, stored (directIndex code)⟩⟩
+        Or.inr ⟨directIndex code, rfl, rfl⟩⟩
+
+theorem choice_of_row {i : FrontIndex} {j : TailIndex} {row : Nat}
+    (h : checkRow i row = true) (hlen : lengthOf (frontRecord i) ≤ 12)
+    (stored : ∀ d : DirectIndex, checkStored d = true) :
+    fits i j = true ∨ ∃ (r : Route) (reversed : Bool), checkMatch i j r reversed = true ∧
+      (fits r.front r.tail = true ∨ ∃ reply, checkDirect r.front r.tail reply = true) := by
+  rcases endpoint_of_row (j := j) h hlen with hfit | ⟨r, reversed, hmatch, hfit | ⟨d, ha, hb⟩⟩
+  · exact Or.inl hfit
+  · exact Or.inr ⟨r, reversed, hmatch, Or.inl hfit⟩
+  · exact Or.inr ⟨r, reversed, hmatch, Or.inr ⟨directReply d, ha.symm ▸ hb.symm ▸ stored d⟩⟩
 
 theorem difficultIndex_entry : tailEntry difficultIndex = DiameterFinish.difficultTail := by
   rfl

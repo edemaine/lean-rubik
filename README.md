@@ -12,7 +12,7 @@ Lean 4 formalization of results from Mrzyglocki, Rokicki, Perroni-Scharf, and De
 
 - Flat cubes have an asymptotic upper bound with leading coefficient 1.5 in the same $n^2/\log_2 n$ scale. [Even](Rubik/FlatAsymptotics.lean#L51) · [Odd](Rubik/FlatOdd.lean#L359)
 - The development includes [finite bounds for even cubes](Rubik/EvenFinite.lean#L181) and a [14-turn bound for solving their corners](Rubik/CornerDiameter.lean#L85).
-- Lean proves a [43-face-turn bound for 3×3×3 outer-turn scrambles](Rubik/OddHTMDiameterBound.lean#L1480) and a [45-move bound for the reduced pieces of odd cubes](Rubik/OddHTMDiameterBound.lean#L1587), including center alignment. The exact 20-turn bound remains open in this formalization.
+- Lean proves a [42-face-turn bound for 3×3×3 outer-turn scrambles](Rubik/OddHTMDiameterBound.lean#L1505) and a [44-move bound for the reduced pieces of odd cubes](Rubik/OddHTMDiameterBound.lean#L1618), including center alignment. The exact 20-turn bound remains open in this formalization.
 
 ## Build
 
@@ -24,6 +24,8 @@ To limit memory use on a cold build, check the 3×3×3 certificates in pairs bef
 parts=(
   Rubik.OddHTMDiameterEndgamePart{0..83}
   Rubik.OddHTMDiameterEndgameWitnessPart{0..11}
+  Rubik.OddHTMDiameterEndgameNineteenPart{0..83}
+  Rubik.OddHTMDiameterEndgameNineteenWitnessPart{0..55}
   Rubik.OddHTMCornerElevenPart{0..23}
   Rubik.OddHTMDiameterOrbitThirteenPart{0..21}
   Rubik.OddHTMDiameterOrbitTwelvePart{0..21}
