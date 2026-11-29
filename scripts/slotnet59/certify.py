@@ -288,10 +288,15 @@ def emit_final(write, prefix, context, prev, row_count, width, per_part, fast_ra
     shared = f"{prefix}Window"
     write(shared, [context], f"def {test} (index : Nat) : Prop := {common_check} = true", expose=True)
 
-    def declare_node(proofs, node, _cut, left, right, private=False):
+    bounds = {}
+
+    def declare_node(proofs, node, cut, left, right, private=False):
+        lo, hi = bounds[left][0], bounds[right][1]
+        bounds[node] = (lo, hi)
         visibility = "private " if private else ""
-        proofs.append(f"""{visibility}theorem {node} : WindowChecks {test} _ _ :=
-  WindowChecks.append {left} {right}""")
+        proofs.append(f"""{visibility}theorem {node} : WindowChecks {test} {lo} {hi} :=
+  WindowChecks.append (test := {test}) (lo := {lo}) (mid := {cut}) (hi := {hi})
+    {left} {right}""")
 
     check_modules, parts = [], []
     for start in range(0, blocks, per_part):
@@ -299,6 +304,7 @@ def emit_final(write, prefix, context, prev, row_count, width, per_part, fast_ra
         part = f"s1Part{start}"
         for i in range(start, min(start + per_part, blocks)):
             leaf = f"s1Block{i}"
+            bounds[leaf] = (i, i + 1)
             proofs.append(f"""theorem {leaf} : WindowChecks {test} {i} {i + 1} :=
   WindowChecks.single (test := {test}) (i := {i}) (by
     unfold {test}
