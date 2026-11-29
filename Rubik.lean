@@ -86,6 +86,7 @@ public import Rubik.Permnet72Color
 public import Rubik.ReferenceNetwork
 public import Rubik.UniversalAsymptotics
 public import Rubik.Permnet61Bound
+public import Rubik.Slotnet61Routing
 public import Rubik.Slotnet59Checked
 public import Rubik.Slotnet59ColumnCancel
 public import Rubik.Slotnet59First
