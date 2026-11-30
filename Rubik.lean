@@ -99,6 +99,8 @@ public import Rubik.Slotnet61ChoiceWords
 public import Rubik.Slotnet61ColorSampling
 public import Rubik.Slotnet61SampleRows
 public import Rubik.Slotnet61OddBound
+public import Rubik.Slotnet61LocalRouting
+public import Rubik.Slotnet61TrialRAM
 public import Rubik.OneTurnStageSparse
 public import Rubik.SparseColumnWalk
 public import Rubik.SparseRowConcentration
