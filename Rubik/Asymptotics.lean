@@ -63,7 +63,8 @@ theorem stripWidth_le_lg : ∀ᶠ x in atTop, (stripWidth x : ℝ) ≤ lg x := b
   have hlog : 0 ≤ lg (lg x) := (Real.logb_pos (by norm_num) hx).le
   exact (Nat.floor_le hw).trans (by linarith)
 
-private theorem pow_stripWidth_le :
+/-- The subtraction of two iterated logarithms pays for visiting row settings. -/
+theorem pow_stripWidth_le :
     ∀ᶠ x in atTop, (2 : ℝ) ^ stripWidth x ≤ x / (lg x) ^ 2 := by
   filter_upwards [rawWidth_nonneg, lg_tendsto.eventually_gt_atTop (0 : ℝ),
     eventually_gt_atTop (0 : ℝ)] with x hw hl hx
