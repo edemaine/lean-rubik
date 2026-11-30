@@ -67,6 +67,7 @@ theorem exec {W src n q ceiling : ℕ} (x : Data 16)
     (hfit : ∀ i < q, FitsTrial W x.mem (src + 4 * n * i) n)
     (hceiling : ∀ i < q, first x.mem src n i < ceiling) :
     ∃ y, ExecWithin W code x y ((17 * n + 11) * q + 2) ∧ y.mem = x.mem ∧
+      Registers y n q ∧
       y.regs best < q ∧ y.regs cost = first x.mem src n (y.regs best) ∧
       ∀ i < q, y.regs cost ≤ first x.mem src n i ∧
         (y.regs cost = first x.mem src n i → y.regs best ≤ i) := by
@@ -212,9 +213,9 @@ theorem exec {W src n q ceiling : ℕ} (x : Data 16)
   have hstart : P (x.regs index) x := by simp [P, hi, hr, hs, valid, hc, minimum]
   obtain ⟨y, he, hy, _⟩ :=
     ExecWithin.loop_count P (fun _ h => h.1.trials) hbody (by omega) hstart
-  obtain ⟨_, hm, _, hv, hmin⟩ := hy
+  obtain ⟨hr, hm, _, hv, hmin⟩ := hy
   have hz : q ≠ 0 := hq.ne'
   simp only [valid, ite_eq_right hz] at hv
-  exact ⟨y, by simpa [code, hi, Nat.mul_comm] using he, hm, hv.1, hv.2, hmin⟩
+  exact ⟨y, by simpa [code, hi, Nat.mul_comm] using he, hm, hr, hv.1, hv.2, hmin⟩
 
 end Rubik.ColumnScoreMinRAM

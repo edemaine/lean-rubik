@@ -1,8 +1,7 @@
 module
 
 public import Rubik.Slotnet61IntegerSelection
-public import Rubik.ColumnCacheRAM
-public import Rubik.ColumnScoreMinRAM
+public import Rubik.ColumnSelectionRAM
 import Mathlib.Tactic
 
 /-! A trial reads immutable cache entries and scores only incident events.
@@ -106,12 +105,12 @@ buffers already available. The bounds include both final loop tests. -/
 def scanAndCommitTime (blocks : List (SelectionBlock m)) : ℕ :=
   ∑ j : Fin m,
     let terms := letters * (adjacent blocks j).length
-    (((17 * terms + 11) * letters + 2) + (14 * terms + 2))
+    ((17 * terms + 11) * letters + 14 * terms + 8)
 
 theorem gridScanAndCommitTime_le {u W : ℕ} (hu : 0 < u) (D : Finset (Fin m))
     (scramble : List (Move m)) :
     scanAndCommitTime (gridSelection u W D) ≤
-      (186 * letters ^ 2 + 11 * letters + 4) * m ^ 2 := by
+      (186 * letters ^ 2 + 11 * letters + 8) * m ^ 2 := by
   let blocks := gridSelection u W D
   have hq : 1 ≤ letters := by rw [letters_eq]; exact Fintype.card_pos
   have hlen (j : Fin m) : (trialList blocks j).length ≤
@@ -122,17 +121,17 @@ theorem gridScanAndCommitTime_le {u W : ℕ} (hu : 0 < u) (D : Finset (Fin m))
     simpa only [trialList_length, trialTerms] using gridTrialTerms_le hu D scramble
   have hm : m ≤ m ^ 2 := by cases m <;> nlinarith
   calc
-    _ ≤ ∑ j : Fin m, (31 * (letters * (trialList blocks j).length) + (11 * letters + 4)) := by
+    _ ≤ ∑ j : Fin m, (31 * (letters * (trialList blocks j).length) + (11 * letters + 8)) := by
       simp only [scanAndCommitTime, ← trialList_length]
       apply Finset.sum_le_sum
       intro j _
       have := Nat.mul_le_mul_left 14 (hlen j)
       nlinarith
-    _ = 31 * (∑ j : Fin m, letters * (trialList blocks j).length) + (11 * letters + 4) * m := by
+    _ = 31 * (∑ j : Fin m, letters * (trialList blocks j).length) + (11 * letters + 8) * m := by
       rw [Finset.sum_add_distrib, ← Finset.mul_sum, Finset.sum_const, Finset.card_univ,
         Fintype.card_fin, nsmul_eq_mul, Nat.cast_id]
       exact congrArg (_ + ·) (Nat.mul_comm _ _)
-    _ ≤ 31 * (6 * letters ^ 2 * m ^ 2) + (11 * letters + 4) * m ^ 2 :=
+    _ ≤ 31 * (6 * letters ^ 2 * m ^ 2) + (11 * letters + 8) * m ^ 2 :=
       Nat.add_le_add (Nat.mul_le_mul_left _ hterms) (Nat.mul_le_mul_left _ hm)
     _ = _ := by ring
 
@@ -210,8 +209,57 @@ private theorem product_fits (e : Entry m) (u : ℕ) (scramble : List (Move m))
 
 namespace ColumnScoresRAM
 
-/-- Execute one grid trial over the prepared four-word terms.
-All product and score bounds follow from the grid size and the width unit. -/
+private theorem trial_entry_valid {u W : ℕ} (D : Finset (Fin m)) (j : Fin m)
+    (i : Fin (trialList (gridSelection u W D) j).length) :
+    let e := (trialList (gridSelection u W D) j)[i].1
+    e.touched j = true ∧ e.column ∉ e.rows ∧ e.rows.card ≤ 11440 * u := by
+  let xs := trialList (gridSelection u W D) j
+  have hmem : xs[i] ∈ xs := List.getElem_mem _
+  obtain ⟨e, he, hpair⟩ := List.mem_flatMap.mp hmem
+  obtain ⟨c, _, hc⟩ := List.mem_map.mp hpair
+  have hes : (xs[i]).1 = e := (congrArg Prod.fst hc).symm
+  change xs[i].1.touched j = true ∧ xs[i].1.column ∉ xs[i].1.rows ∧ _
+  rw [hes]
+  obtain ⟨hentry, ht⟩ := List.mem_filter.mp he
+  obtain ⟨b, hb, hs⟩ := List.mem_flatMap.mp hentry
+  obtain ⟨d, hd, rfl⟩ := List.mem_map.mp hs
+  have h := (gridSelection_valid D hb).1
+  exact ⟨ht, h.2.2 d hd, (Nat.le_add_right ..).trans (block_exponent_le _ _ _ h.2.1)⟩
+
+/-- Arithmetic safety of a trial follows from the width unit and the grid size. -/
+theorem trial_fits {u W src wordWidth : ℕ} (hu : 0 < u) (D : Finset (Fin m))
+    (hw : scoreWordWidth m u ≤ wordWidth)
+    (scramble : List (Move m)) (j : Fin m) (p : Fin m → Option EvenWires) (a : EvenWires)
+    (hp : p j = none) (mem : ℕ → ℕ) :
+    let blocks := gridSelection u W D
+    let xs := trialList blocks j
+    (∀ i < xs.length, Fits wordWidth (mem (src + 4 * i))) →
+    PreparedTrial mem src u scramble j p a xs →
+    ColumnScoreMinRAM.FitsTrial wordWidth mem src xs.length := by
+  intro blocks xs hptr hm
+  have liftFits (v : ℕ) (h : Fits (scoreWordWidth m u) v) : Fits wordWidth v :=
+    h.trans_le (Nat.pow_le_pow_right (by decide) hw)
+  refine ⟨?_, hptr, ?_, ?_, ?_⟩
+  · intro i hi
+    obtain ⟨_, hd, _, _⟩ := hm ⟨i, hi⟩
+    rw [hd]
+    exact Entry.trial_divisor_pos ..
+  · intro i hi
+    obtain ⟨hc, _, _, _⟩ := hm ⟨i, hi⟩
+    rw [hc]
+    exact liftFits _ (product_fits _ _ _ _ _ (trial_entry_valid D j (u := u) (W := W) ⟨i, hi⟩).2.2)
+  · intro i hi
+    obtain ⟨hc, hd, hf, _⟩ := hm ⟨i, hi⟩
+    obtain ⟨ht, hn, hb⟩ := trial_entry_valid D j (u := u) (W := W) ⟨i, hi⟩
+    rw [Rubik.ColumnScoresRAM.replacement, Rubik.ColumnScoresRAM.quotient, hc, hd, hf]
+    let ec := xs.get ⟨i, hi⟩
+    rw [Entry.trial_replacement_eq ec.1 u scramble j p a ec.2 ht hn hp]
+    exact liftFits _ (product_fits _ _ _ _ _ hb)
+  · rw [prefixScore_eq_trialSum _ _ _ _ _ _ _ _ hm,
+      sum_trialList u scramble blocks (fun b hb => (gridSelection_valid D hb).1) j p a hp]
+    exact liftFits _ (incidentScore_fits hu D scramble j _)
+
+/-- Execute one grid trial over the prepared four-word terms. -/
 theorem exec_grid_trial {u W src : ℕ} (hu : 0 < u) (D : Finset (Fin m))
     (scramble : List (Move m)) (j : Fin m) (p : Fin m → Option EvenWires) (a : EvenWires)
     (hp : p j = none) (x : Data 11) :
@@ -232,40 +280,96 @@ theorem exec_grid_trial {u W src : ℕ} (hu : 0 < u) (D : Finset (Fin m))
       y.regs Rubik.ColumnScoresRAM.sum =
         incidentScore u scramble blocks j (Function.update p j (some a)) := by
   intro blocks xs fits hcursor hlimit hsource hzero hone hfour hspace hptr hm
+  have hfit := trial_fits (W := W) hu D le_rfl scramble j p a hp x.mem hptr hm
   rw [← sum_trialList u scramble blocks (fun b hb => (gridSelection_valid D hb).1) j p a hp,
     ← prefixScore_eq_trialSum _ _ _ _ _ _ _ _ hm]
-  have hv (i : Fin xs.length) :
-      let e := xs[i].1
-      e.touched j = true ∧ e.column ∉ e.rows ∧ e.rows.card ≤ 11440 * u := by
-    have hmem : xs[i] ∈ trialList blocks j := List.getElem_mem _
-    obtain ⟨e, he, hpair⟩ := List.mem_flatMap.mp hmem
-    obtain ⟨c, _, hc⟩ := List.mem_map.mp hpair
-    have hes : (xs[i]).1 = e := (congrArg Prod.fst hc).symm
-    rw [hes]
-    obtain ⟨hentry, ht⟩ := List.mem_filter.mp he
-    obtain ⟨b, hb, hs⟩ := List.mem_flatMap.mp hentry
-    obtain ⟨d, hd, rfl⟩ := List.mem_map.mp hs
-    have h := (gridSelection_valid D hb).1
-    exact ⟨ht, h.2.2 d hd, (Nat.le_add_right ..).trans (block_exponent_le _ _ _ h.2.1)⟩
-  refine Rubik.ColumnScoresRAM.exec x hcursor hlimit hsource hzero hone hfour hspace ?_ hptr ?_ ?_ ?_
-  · intro i hi
-    obtain ⟨_, hd, _, _⟩ := hm ⟨i, hi⟩
-    rw [hd]
-    exact Entry.trial_divisor_pos ..
-  · intro i hi
-    obtain ⟨hc, _, _, _⟩ := hm ⟨i, hi⟩
-    rw [hc]
-    exact product_fits _ _ _ _ _ (hv ⟨i, hi⟩).2.2
-  · intro i hi
-    obtain ⟨hc, hd, hf, _⟩ := hm ⟨i, hi⟩
-    obtain ⟨ht, hn, hb⟩ := hv ⟨i, hi⟩
-    rw [Rubik.ColumnScoresRAM.replacement, Rubik.ColumnScoresRAM.quotient, hc, hd, hf]
-    let ec := xs.get ⟨i, hi⟩
-    rw [Entry.trial_replacement_eq ec.1 u scramble j p a ec.2 ht hn hp]
-    exact product_fits _ _ _ _ _ hb
-  · rw [prefixScore_eq_trialSum _ _ _ _ _ _ _ _ hm,
-      sum_trialList u scramble blocks (fun b hb => (gridSelection_valid D hb).1) j p a hp]
-    exact incidentScore_fits hu D scramble j _
+  exact Rubik.ColumnScoresRAM.exec x hcursor hlimit hsource hzero hone hfour hspace
+    hfit.divPos hfit.pointer hfit.oldValue hfit.newValue hfit.score
+
+private theorem argmin_of_first {A : Type*} [DecidableEq A] (alphabet : List A) (f : A → ℕ)
+    (hn : alphabet.Nodup) (j : ℕ) (hj : j < alphabet.length)
+    (h : ∀ i (hi : i < alphabet.length), f alphabet[j] ≤ f alphabet[i] ∧
+      (f alphabet[j] = f alphabet[i] → j ≤ i)) :
+    alphabet.argmin f = some alphabet[j] := by
+  apply List.argmin_eq_some_iff.mpr
+  refine ⟨List.getElem_mem _, ?_, ?_⟩
+  · intro a ha
+    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp ha
+    exact (h i hi).1
+  · intro a ha hf
+    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp ha
+    rw [hn.idxOf_getElem j hj, hn.idxOf_getElem i hi]
+    exact (h i hi).2 ((h i hi).1.antisymm hf)
+
+set_option maxHeartbeats 400000 in
+/-- For one unset depth, run all trials, select the same candidate as the
+rational selector, and install its new products in the cache. -/
+theorem exec_grid_choice {u W src wordWidth : ℕ} (hu : 0 < u) (D : Finset (Fin m))
+    (hw : scoreWordWidth m u < wordWidth)
+    (scramble : List (Move m)) (j : Fin m) (p : Fin m → Option EvenWires)
+    (hp : p j = none) (alphabet : List EvenWires) (hn : alphabet.Nodup) (hq : 0 < alphabet.length)
+    (x : Data 17) :
+    let blocks := gridSelection u W D
+    let xs := trialList blocks j
+    let n := xs.length
+    let q := alphabet.length
+    let atTrial (i : ℕ) := src + 4 * n * i
+    let reg := x.comap ColumnSelectionRAM.selectBank
+    ColumnScoreMinRAM.Registers reg n q →
+    reg.regs ColumnScoreMinRAM.index = 0 →
+    x.regs ColumnSelectionRAM.source = src →
+    reg.regs ColumnScoreMinRAM.cost = 2 ^ scoreWordWidth m u →
+    Fits wordWidth (atTrial q + 4) → Fits wordWidth q →
+    (∀ i : Fin q, PreparedTrial x.mem (atTrial i.val) u scramble j p alphabet[i] xs) →
+    (∀ i < q, ∀ k < n, Fits wordWidth (x.mem (atTrial i + 4 * k))) →
+    (∀ i < q, ∀ a < n, ∀ b < n, x.mem (atTrial i + 4 * a) = x.mem (atTrial i + 4 * b) → a = b) →
+    (∀ i < q, ∀ a < n,
+      x.mem (atTrial i + 4 * a) < atTrial i ∨ atTrial i + 4 * n ≤ x.mem (atTrial i + 4 * a)) →
+    ∃ y, ExecWithin wordWidth ColumnSelectionRAM.code x y ((17 * n + 11) * q + 14 * n + 8) ∧
+      let rank := y.regs ColumnSelectionRAM.best
+      let a := alphabet[rank]?.getD 1
+      rank < q ∧ a = choose u scramble blocks j p alphabet ∧
+      ∀ i : Fin n,
+        let (e, c) := xs[i]
+        y.mem (x.mem (atTrial rank + 4 * i.val)) =
+          product e.stage scramble e.rows e.column (Function.update p j (some a)) c := by
+  intro blocks xs n q atTrial reg hr hindex hsrc hcost hspace hqFits hprep hptr hdis hframe
+  let measure := fun a => incidentScore u scramble blocks j (Function.update p j (some a))
+  have hscore (i : ℕ) (hi : i < q) : ColumnScoreMinRAM.first x.mem src n i = measure alphabet[i] := by
+    unfold ColumnScoreMinRAM.first
+    rw [prefixScore_eq_trialSum _ _ _ _ _ _ _ _ (hprep ⟨i, hi⟩)]
+    exact sum_trialList u scramble blocks (fun b hb => (gridSelection_valid D hb).1) j p _ hp
+  obtain ⟨y, hrun, hj, hmin, hwrite, _⟩ := ColumnSelectionRAM.exec x hr hq hindex hsrc hcost hspace hqFits
+    (fun i hi => trial_fits hu D hw.le scramble j p alphabet[i] hp x.mem (hptr i hi) (hprep ⟨i, hi⟩))
+    (fun i hi => by rw [hscore i hi]; exact incidentScore_fits hu D scramble j _)
+    hdis hframe
+  let rank := y.regs ColumnSelectionRAM.best
+  have ha : alphabet.argmin measure = some alphabet[rank] := by
+    apply argmin_of_first alphabet measure hn rank hj
+    intro i hi
+    have h := hmin i hi
+    change ColumnScoreMinRAM.first x.mem src n rank ≤ ColumnScoreMinRAM.first x.mem src n i ∧
+      (ColumnScoreMinRAM.first x.mem src n rank = ColumnScoreMinRAM.first x.mem src n i → rank ≤ i) at h
+    rw [hscore rank hj, hscore i hi] at h
+    exact h
+  refine ⟨y, hrun, hj, ?_, ?_⟩
+  · change alphabet[rank]?.getD 1 = _
+    rw [List.getElem?_eq_getElem hj]
+    change alphabet[rank] = (alphabet.argmin measure).getD 1
+    rw [ha, Option.getD_some]
+  · intro i
+    let ec := xs.get i
+    have hw := hwrite i.val i.isLt
+    obtain ⟨hc, hd, hf, _⟩ := hprep ⟨rank, hj⟩ i
+    obtain ⟨ht, hcol, _⟩ := trial_entry_valid D j (u := u) (W := W) i
+    rw [ColumnScoresRAM.replacement, ColumnScoresRAM.quotient, hc, hd, hf] at hw
+    let selected := alphabet[(⟨rank, hj⟩ : Fin q)]
+    have hresult := hw.trans (ec.1.trial_replacement_eq u scramble j p selected ec.2 ht hcol hp)
+    change y.mem (x.mem (atTrial rank + 4 * i.val)) =
+      product ec.1.stage scramble ec.1.rows ec.1.column
+        (Function.update p j (some (alphabet[rank]?.getD 1))) ec.2
+    rw [List.getElem?_eq_getElem hj, Option.getD_some]
+    exact hresult
 
 end ColumnScoresRAM
 
