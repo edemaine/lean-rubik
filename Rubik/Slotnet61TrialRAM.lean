@@ -1,6 +1,8 @@
 module
 
 public import Rubik.Slotnet61IntegerSelection
+public import Rubik.ColumnCacheRAM
+public import Rubik.ColumnScoreMinRAM
 import Mathlib.Tactic
 
 /-! A trial reads immutable cache entries and scores only incident events.
@@ -98,6 +100,41 @@ theorem trialList_length (blocks : List (SelectionBlock m)) (j : Fin m) :
   simp only [trialList, List.length_flatMap, List.length_map, length_toList, card_univ, ← letters_eq]
   change (List.map (Function.const _ letters) _).sum = _
   rw [List.map_const, List.sum_replicate, nsmul_eq_mul, Nat.cast_id, Nat.mul_comm]
+
+/-- The scan and commit instruction budgets for all depths, with the trial
+buffers already available. The bounds include both final loop tests. -/
+def scanAndCommitTime (blocks : List (SelectionBlock m)) : ℕ :=
+  ∑ j : Fin m,
+    let terms := letters * (adjacent blocks j).length
+    (((17 * terms + 11) * letters + 2) + (14 * terms + 2))
+
+theorem gridScanAndCommitTime_le {u W : ℕ} (hu : 0 < u) (D : Finset (Fin m))
+    (scramble : List (Move m)) :
+    scanAndCommitTime (gridSelection u W D) ≤
+      (186 * letters ^ 2 + 11 * letters + 4) * m ^ 2 := by
+  let blocks := gridSelection u W D
+  have hq : 1 ≤ letters := by rw [letters_eq]; exact Fintype.card_pos
+  have hlen (j : Fin m) : (trialList blocks j).length ≤
+      letters * (trialList blocks j).length := by
+    simpa only [Nat.one_mul] using Nat.mul_le_mul_right (trialList blocks j).length hq
+  have hterms : (∑ j : Fin m, letters * (trialList blocks j).length) ≤
+      6 * letters ^ 2 * m ^ 2 := by
+    simpa only [trialList_length, trialTerms] using gridTrialTerms_le hu D scramble
+  have hm : m ≤ m ^ 2 := by cases m <;> nlinarith
+  calc
+    _ ≤ ∑ j : Fin m, (31 * (letters * (trialList blocks j).length) + (11 * letters + 4)) := by
+      simp only [scanAndCommitTime, ← trialList_length]
+      apply Finset.sum_le_sum
+      intro j _
+      have := Nat.mul_le_mul_left 14 (hlen j)
+      nlinarith
+    _ = 31 * (∑ j : Fin m, letters * (trialList blocks j).length) + (11 * letters + 4) * m := by
+      rw [Finset.sum_add_distrib, ← Finset.mul_sum, Finset.sum_const, Finset.card_univ,
+        Fintype.card_fin, nsmul_eq_mul, Nat.cast_id]
+      exact congrArg (_ + ·) (Nat.mul_comm _ _)
+    _ ≤ 31 * (6 * letters ^ 2 * m ^ 2) + (11 * letters + 4) * m ^ 2 :=
+      Nat.add_le_add (Nat.mul_le_mul_left _ hterms) (Nat.mul_le_mul_left _ hm)
+    _ = _ := by ring
 
 noncomputable def trialValue (u : ℕ) (scramble : List (Move m))
     (j : Fin m) (p : Fin m → Option EvenWires) (a : EvenWires)

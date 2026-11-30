@@ -56,7 +56,7 @@ def prefixScore (mem : ℕ → ℕ) (src n : ℕ) : ℕ :=
 
 /-- A trial reads the cache without modifying it and takes constant time
 per prepared contribution, with a final loop test. -/
-theorem exec {W src n : ℕ} (x : Data 11)
+theorem exec_frame {W src n : ℕ} (x : Data 11)
     (hc : x.regs cursor = 0) (hl : x.regs limit = n) (hs : x.regs source = src)
     (hz : x.regs sum = 0) (h1 : x.regs one = 1) (h4 : x.regs four = 4)
     (hspace : Fits W (src + 4 * n + 4))
@@ -66,7 +66,8 @@ theorem exec {W src n : ℕ} (x : Data 11)
     (hproduct : ∀ i < n, Fits W (replacement x.mem (src + 4 * i)))
     (htotal : Fits W (prefixScore x.mem src n)) :
     ∃ y, ExecWithin W code x y (17 * n + 2) ∧ y.mem = x.mem ∧
-      y.regs sum = prefixScore x.mem src n := by
+      y.regs sum = prefixScore x.mem src n ∧
+      y.regs limit = n ∧ y.regs source = src ∧ y.regs one = 1 ∧ y.regs four = 4 := by
   let P (j : ℕ) (y : Data 11) : Prop :=
     y.regs limit = n ∧ y.regs source = src ∧ y.regs one = 1 ∧ y.regs four = 4 ∧
     y.regs sum = prefixScore x.mem src j ∧ y.mem = x.mem
@@ -118,6 +119,22 @@ theorem exec {W src n : ℕ} (x : Data 11)
       by simp +decide [z, j], hmem⟩, by simp +decide [z, j]⟩
   have hstart : P (x.regs cursor) x := ⟨hl, hs, h1, h4, by simp [hc, hz, prefixScore], rfl⟩
   obtain ⟨y, he, hy, _⟩ := ExecWithin.loop_count P (fun _ h => h.1) hbody (by omega) hstart
-  exact ⟨y, by simpa [code, hc, Nat.mul_comm] using he, hy.2.2.2.2.2, hy.2.2.2.2.1⟩
+  exact ⟨y, by simpa [code, hc, Nat.mul_comm] using he, hy.2.2.2.2.2, hy.2.2.2.2.1,
+    hy.1, hy.2.1, hy.2.2.1, hy.2.2.2.1⟩
+
+theorem exec {W src n : ℕ} (x : Data 11)
+    (hc : x.regs cursor = 0) (hl : x.regs limit = n) (hs : x.regs source = src)
+    (hz : x.regs sum = 0) (h1 : x.regs one = 1) (h4 : x.regs four = 4)
+    (hspace : Fits W (src + 4 * n + 4))
+    (hdiv : ∀ i < n, 0 < x.mem (src + 4 * i + 1))
+    (hptr : ∀ i < n, Fits W (x.mem (src + 4 * i)))
+    (hread : ∀ i < n, Fits W (x.mem (x.mem (src + 4 * i))))
+    (hproduct : ∀ i < n, Fits W (replacement x.mem (src + 4 * i)))
+    (htotal : Fits W (prefixScore x.mem src n)) :
+    ∃ y, ExecWithin W code x y (17 * n + 2) ∧ y.mem = x.mem ∧
+      y.regs sum = prefixScore x.mem src n := by
+  obtain ⟨y, he, hm, hsum, _⟩ :=
+    exec_frame x hc hl hs hz h1 h4 hspace hdiv hptr hread hproduct htotal
+  exact ⟨y, he, hm, hsum⟩
 
 end Rubik.ColumnScoresRAM
