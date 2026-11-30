@@ -49,6 +49,46 @@ theorem grid_count {m d : ℕ} (hd : d ≤ m) (u W : ℕ) :
   simp only [GridJobs.jobs, GridJobs.stageJobs, List.length_flatMap, List.length_append,
     List.length_zipIdx, List.length_map, List.length_replicate, stripBlocks_length]
 
+/-- Within a shape, enumerate the row intervals in frame order and then
+the padding jobs. This arithmetic accessor also covers the empty final block. -/
+def jobAt {m d : ℕ} (hd : d ≤ m) (u W k : ℕ) (i : Fin 61) (j : ℕ) :
+    Option (GridJobs.Job m) :=
+  let h := stripHeight d W k
+  let b := substripWidth i u
+  let n := h / b + 1
+  if hj : j < n then
+    some ⟨k, i, .block
+      ⟨substripStart (stripStart d W k) b j, substripHeight h b j,
+        substrip_fit (stripHeight_fit hd) (Nat.le_of_lt_succ hj)⟩ j⟩
+  else if j < n + OneTurnStage.padding n then some ⟨k, i, .pad⟩ else none
+
+theorem jobAt_eq {m d : ℕ} (hd : d ≤ m) (u W k : ℕ) (i : Fin 61) (j : ℕ) :
+    jobAt hd u W k i j = (GridJobs.stageJobs hd u W k i)[j]? := by
+  let xs := stripBlocks hd W (substripWidth i u) k
+  let n := stripHeight d W k / substripWidth i u + 1
+  have hlen : xs.length = n := stripBlocks_length ..
+  have hpre : (xs.zipIdx.map fun (b, f) => (⟨k, i, .block b f⟩ : GridJobs.Job m)).length = n := by
+    rw [List.length_map, List.length_zipIdx, hlen]
+  change jobAt hd u W k i j = (xs.zipIdx.map (fun (b, f) => ⟨k, i, .block b f⟩) ++
+    List.replicate (OneTurnStage.padding xs.length) ⟨k, i, .pad⟩)[j]?
+  have hlen' : (xs.zipIdx.map (fun (b, f) => (⟨k, i, .block b f⟩ : GridJobs.Job m)) ++
+      List.replicate (OneTurnStage.padding xs.length) (⟨k, i, .pad⟩ : GridJobs.Job m)).length =
+      n + OneTurnStage.padding n := by rw [List.length_append, hpre, List.length_replicate, hlen]
+  by_cases hj : j < n
+  · have hj' : j < (xs.zipIdx.map fun (b, f) => (⟨k, i, .block b f⟩ : GridJobs.Job m)).length :=
+      hpre.symm ▸ hj
+    have hp : j < n + OneTurnStage.padding n := hj.trans_le (Nat.le_add_right ..)
+    rw [List.getElem?_eq_getElem (hlen'.symm ▸ hp), List.getElem_append_left hj', List.getElem_map,
+      List.getElem_zipIdx]
+    simp only [jobAt, dite_eq_left (show j < stripHeight d W k / substripWidth i u + 1 from hj),
+      Nat.zero_add, xs, stripBlocks, List.getElem_ofFn]
+  · rw [List.getElem?_append_right (hpre.symm ▸ Nat.le_of_not_gt hj)]
+    simp only [jobAt, dite_eq_right (show ¬j < stripHeight d W k / substripWidth i u + 1 from hj),
+      hpre, hlen, List.getElem?_replicate]
+    change (if j < n + OneTurnStage.padding n then some _ else none) =
+      (if j - n < OneTurnStage.padding n then some _ else none)
+    simp only [show j < n + OneTurnStage.padding n ↔ j - n < OneTurnStage.padding n by omega]
+
 abbrev index : Fin 22 := 0
 abbrev limit : Fin 22 := 1
 abbrev dest : Fin 22 := 2
