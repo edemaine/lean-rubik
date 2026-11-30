@@ -185,4 +185,79 @@ theorem stripMoves_eval (hm : 2 ≤ m) (rows : Fin h ↪ Fin m) (cols : List (Fi
         depthList (maskRows rows (r.first / m)) from restrictRows_eq hh]
   exact runTemplate_eval t ht _ _ (depthList_nodup _) (depthList_nodup _)
 
+theorem allRows_length (rows : Fin h ↪ Fin m) : (allRows rows).length = h := by
+  simp [allRows, depthList]
+
+/-- Each occupied mask needs one switch template. The empty block has only
+one mask and can pay for its outer-only switch separately. -/
+theorem stripMoves_length_le (hm : 0 < m) (rows : Fin h ↪ Fin m) (cols : List (Fin m))
+    (t : OneTurnStage) (ht : OneTurnStage.Projection.ReferenceShape t)
+    (choice : Fin (m + 1) → Fin (m + 1) → Bool) (keys : List ℕ)
+    (hp : keys.Perm (cols.map (stripRecord fun i c => choice c.succ (rows i).succ)))
+    (hs : keys.Pairwise (· < ·)) (cutoff B K : ℕ)
+    (hB : t.baseline.length ≤ B) (hK : t.switch.length ≤ K) :
+    let patterns := OneTurnStage.sparsePatterns (allRows rows) (cols.map Fin.succ) cutoff choice
+    (stripMoves rows t keys).length ≤
+      cols.length + 2 * B * (h + 1) + patterns.length * (4 * K * h) + 2 * K := by
+  let rs := runs m keys
+  let pat := OneTurnStage.sparsePatterns (allRows rows) (cols.map Fin.succ) cutoff choice
+  obtain ⟨hg, hnonempty⟩ := groups_spec hm rows cols choice keys hp hs
+  have hgroups : rs.length ≤ pat.length := by
+    have hsub : ((groups rows keys).map Prod.fst).Subperm pat := by
+      apply List.subperm_of_subset hg.distinct
+      intro p h
+      obtain ⟨g, hmem, rfl⟩ := List.mem_map.mp h
+      obtain ⟨c, hc⟩ := List.exists_mem_of_ne_nil _ (hnonempty g hmem)
+      rw [← hg.same g hmem c hc]
+      exact OneTurnStage.sparsePatterns_complete _ _ _ _ _
+        (hg.covers.mem_iff.mp (List.mem_flatMap.mpr ⟨g, hmem, hc⟩))
+    simpa only [groups, List.length_map] using hsub.length_le
+  have hrows (mask : ℕ) : (depthList (maskRows rows mask)).length ≤ h := by
+    simp only [depthList, List.length_map, Finset.length_sort, maskRows, Finset.card_map]
+    exact (Finset.card_le_univ _).trans_eq (Fintype.card_fin h)
+  have hcolSum : (rs.map fun r => (depthList (r.columns m)).length).sum = cols.length := by
+    simpa only [groups, List.length_flatMap, List.map_map, Function.comp_def, List.length_map] using hg.covers.length_eq
+  have hswitch : rs.length * (2 * K * (h + 1)) ≤ pat.length * (4 * K * h) + 2 * K := by
+    by_cases hn : h = 0
+    · have he : allRows rows = [] := List.length_eq_zero_iff.mp ((allRows_length rows).trans hn)
+      have hzero : ∀ g ∈ groups rows keys, g.1 = ∅ := by
+        intro g hmem
+        obtain ⟨c, hc⟩ := List.exists_mem_of_ne_nil _ (hnonempty g hmem)
+        rw [← hg.same g hmem c hc, OneTurnStage.columnSetting, he]
+        simp
+      have hle : ((groups rows keys).map Prod.fst).length ≤ ([∅] : List (Finset (Fin (m + 1)))).length :=
+        (List.subperm_of_subset hg.distinct (by
+          intro p hmem
+          obtain ⟨g, h', rfl⟩ := List.mem_map.mp hmem
+          simp [hzero g h'])).length_le
+      have hrs : rs.length ≤ 1 := by simpa only [groups, List.length_map, List.length_singleton] using hle
+      simpa [hn] using Nat.mul_le_mul_right (2 * K) hrs
+    · have hh : h + 1 ≤ 2 * h := by omega
+      calc
+        _ ≤ pat.length * (2 * K * (2 * h)) :=
+          Nat.mul_le_mul hgroups (Nat.mul_le_mul_left _ hh)
+        _ ≤ pat.length * (4 * K * h) + 2 * K := by
+          rw [show 2 * K * (2 * h) = 4 * K * h by ring]
+          exact Nat.le_add_right ..
+  have hrun : (runMoves rows t keys).length ≤
+      cols.length + rs.length * (2 * K * (h + 1)) := by
+    rw [runMoves, List.length_flatMap]
+    calc
+      _ ≤ (rs.map fun r => (depthList (r.columns m)).length + 2 * K * (h + 1)).sum := by
+        apply List.sum_le_sum
+        intro r _
+        exact (runTemplate_length_le t ht _ _ hK).trans
+          (Nat.add_le_add_left (Nat.mul_le_mul_left _ (Nat.add_le_add_right (hrows _) 1)) _)
+      _ = _ := by rw [List.sum_map_add, hcolSum]; simp
+  have hbase : (batchWord (allRows rows) [] t.baseline).length ≤ B * (h + 1) := by
+    rw [batchWord_length, allRows_length]
+    simp only [List.length_nil, Nat.mul_zero, Nat.add_zero, Nat.mul_succ]
+    exact (Nat.add_le_add (List.countP_le_length.trans hB)
+      (Nat.mul_le_mul_right _ (List.countP_le_length.trans hB))).trans_eq (Nat.add_comm _ _)
+  change (stripMoves rows t keys).length ≤
+    cols.length + 2 * B * (h + 1) + pat.length * (4 * K * h) + 2 * K
+  simp only [stripMoves, List.length_append, undo_length, Nat.mul_assoc]
+  rw [← Nat.mul_assoc 4 K h]
+  omega
+
 end Rubik.Cube.Slotnet61.RunEmission
