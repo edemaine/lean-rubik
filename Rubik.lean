@@ -104,6 +104,7 @@ public import Rubik.Slotnet61OrbitLookup
 public import Rubik.Slotnet61RoutePass
 public import Rubik.Slotnet61TrialRAM
 public import Rubik.Slotnet61TrialPreparation
+public import Rubik.Slotnet61TrialRecords
 public import Rubik.Slotnet61DepthSelection
 public import Rubik.Slotnet61WeightTable
 public import Rubik.Slotnet61Incidences
@@ -114,6 +115,7 @@ public import Rubik.Slotnet61DepthIncidence
 public import Rubik.Slotnet61GroupedOutput
 public import Rubik.Slotnet61SortTime
 public import Rubik.Slotnet61EmitTime
+public import Rubik.Slotnet61RAMBudgets
 public import Rubik.Slotnet61WidthRAM
 public import Rubik.OneTurnStageSparse
 public import Rubik.SparseColumnWalk
