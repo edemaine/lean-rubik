@@ -152,13 +152,13 @@ private theorem arithmetic {W : ℕ} {f : BinOp} {i j : Fin 9} {x : Data 9} {v :
   rw [he] at hstep
   exact hstep
 
-theorem exec_frame {W base : ℕ} (x : Data 9) (alphabet : Fin letters → EvenWires) (k : Key)
+theorem exec_value_frame {W base v : ℕ} (x : Data 9) (k : Key)
     (ho : x.regs orderReg = k.order.val) (hc : x.regs columnReg = k.column.val)
     (hr : x.regs rowReg = k.row.val) (hk : x.regs orbitReg = k.orbit.val)
     (ha : x.regs alphabetSize = letters) (hs : x.regs orbitSize = 6 ^ 24)
     (hb : x.regs tableBase = base) (hf : Fits W (base + tableLength))
-    (hmem : ∀ i < tableLength, x.mem (base + i) = table alphabet i) :
-    ∃ y, ExecWithin W code x y 8 ∧ y.mem = x.mem ∧ y.regs output = value alphabet k ∧
+    (hv : x.mem (base + k.index) = v) :
+    ∃ y, ExecWithin W code x y 8 ∧ y.mem = x.mem ∧ y.regs output = v ∧
       ∀ r : Fin 9, r ≠ address → r ≠ output → y.regs r = x.regs r := by
   have hletters : 1 ≤ letters := by rw [letters_eq]; exact Fintype.card_pos
   have h₀ : Fits W k.index := hf.of_le (k.index_lt.le.trans (Nat.le_add_left ..))
@@ -168,8 +168,6 @@ theorem exec_frame {W base : ℕ} (x : Data 9) (alphabet : Fin letters → EvenW
   have h₄ : Fits W k.prefix := h₃.of_le (Nat.le_mul_of_pos_right _ hletters)
   have h₅ : Fits W (k.order.val * letters) := h₄.of_le (Nat.le_add_right ..)
   have h₆ : Fits W (base + k.index) := hf.of_le (Nat.add_le_add_left k.index_lt.le _)
-  have hv : x.mem (base + k.index) = value alphabet k :=
-    (hmem k.index k.index_lt).trans (table_index alphabet k)
   let s₁ := x.set address (k.order.val * letters)
   let s₂ := s₁.set address k.prefix
   let s₃ := s₂.set address (k.prefix * letters)
@@ -177,7 +175,7 @@ theorem exec_frame {W base : ℕ} (x : Data 9) (alphabet : Fin letters → EvenW
   let s₅ := s₄.set address (k.lettersIndex * 6 ^ 24)
   let s₆ := s₅.set address k.index
   let s₇ := s₆.set address (base + k.index)
-  let y := s₇.set output (value alphabet k)
+  let y := s₇.set output v
   have e₁ : ExecWithin W (ram[address ← orderReg * alphabetSize] : Code .standard 9) x s₁ 1 :=
     arithmetic (by rw [ho, ha]; rfl) h₅
   have e₂ : ExecWithin W (ram[address ← address + columnReg] : Code .standard 9) s₁ s₂ 1 :=
@@ -192,7 +190,7 @@ theorem exec_frame {W base : ℕ} (x : Data 9) (alphabet : Fin letters → EvenW
     arithmetic (by simp +decide [s₁, s₂, s₃, s₄, s₅, hk, Key.index, BinOp.eval]) h₀
   have e₇ : ExecWithin W (ram[address ← tableBase + address] : Code .standard 9) s₆ s₇ 1 :=
     arithmetic (by simp +decide [s₁, s₂, s₃, s₄, s₅, s₆, hb, BinOp.eval]) h₆
-  have hy : s₇.mem (s₇.regs address) = value alphabet k := by
+  have hy : s₇.mem (s₇.regs address) = v := by
     change x.mem (s₇.regs address) = _
     rw [show s₇.regs address = base + k.index by simp [s₇], hv]
   have e₈ : ExecWithin W (ram[output ← *address] : Code .standard 9) s₇ y 1 := by
@@ -201,6 +199,16 @@ theorem exec_frame {W base : ℕ} (x : Data 9) (alphabet : Fin letters → EvenW
   intro r h₁ h₂
   simp only [y, s₇, s₆, s₅, s₄, s₃, s₂, s₁, Data.set_regs, Function.update_of_ne h₁,
     Function.update_of_ne h₂]
+
+theorem exec_frame {W base : ℕ} (x : Data 9) (alphabet : Fin letters → EvenWires) (k : Key)
+    (ho : x.regs orderReg = k.order.val) (hc : x.regs columnReg = k.column.val)
+    (hr : x.regs rowReg = k.row.val) (hk : x.regs orbitReg = k.orbit.val)
+    (ha : x.regs alphabetSize = letters) (hs : x.regs orbitSize = 6 ^ 24)
+    (hb : x.regs tableBase = base) (hf : Fits W (base + tableLength))
+    (hmem : ∀ i < tableLength, x.mem (base + i) = table alphabet i) :
+    ∃ y, ExecWithin W code x y 8 ∧ y.mem = x.mem ∧ y.regs output = value alphabet k ∧
+      ∀ r : Fin 9, r ≠ address → r ≠ output → y.regs r = x.regs r :=
+  exec_value_frame x k ho hc hr hk ha hs hb hf ((hmem k.index k.index_lt).trans (table_index alphabet k))
 
 theorem exec {W base : ℕ} (x : Data 9) (alphabet : Fin letters → EvenWires) (k : Key)
     (ho : x.regs orderReg = k.order.val) (hc : x.regs columnReg = k.column.val)

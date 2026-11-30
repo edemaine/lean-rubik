@@ -122,7 +122,7 @@ private theorem linear_lt {m : ℕ} (i j : Fin m) : i.val * m + j.val < m * m :=
     rw [Nat.add_mul, Nat.one_mul]
     exact Nat.add_lt_add_left j.isLt _).trans_le (Nat.mul_le_mul_right _ i.isLt)
 
-noncomputable def outputWord {m : ℕ} (q : State m) (alphabet : Fin letters → EvenWires)
+def mappedWord {m : ℕ} (q : State m) (values : OrbitLookup.Key → ℕ)
     (ranks : Fin m → Fin letters) (p : ℕ) : ℕ :=
   if h : p < m * m then
     let hm : 0 < m := by
@@ -131,21 +131,31 @@ noncomputable def outputWord {m : ℕ} (q : State m) (alphabet : Fin letters →
       simp [he] at h
     let r : Fin m := ⟨p / m, (Nat.div_lt_iff_lt_mul hm).mpr h⟩
     let c : Fin m := ⟨p % m, Nat.mod_lt _ hm⟩
-    OrbitLookup.value alphabet (OrbitLookup.query (decide (r < c)) (ranks c) (ranks r)
+    values (OrbitLookup.query (decide (r < c)) (ranks c) (ranks r)
       (CenterPlanRAM.cellColors q c r))
   else 0
 
-theorem outputWord_at {m : ℕ} (q : State m) (alphabet : Fin letters → EvenWires)
+theorem mappedWord_at {m : ℕ} (q : State m) (values : OrbitLookup.Key → ℕ)
     (ranks : Fin m → Fin letters) (r c : Fin m) :
-    outputWord q alphabet ranks (r.val * m + c.val) =
-      OrbitLookup.value alphabet (OrbitLookup.query (decide (r < c)) (ranks c) (ranks r)
+    mappedWord q values ranks (r.val * m + c.val) =
+      values (OrbitLookup.query (decide (r < c)) (ranks c) (ranks r)
         (CenterPlanRAM.cellColors q c r)) := by
-  rw [outputWord, dite_eq_left (linear_lt r c)]
+  rw [mappedWord, dite_eq_left (linear_lt r c)]
   have hr : (r.val * m + c.val) / m = r.val := by
     rw [Nat.add_comm, Nat.add_mul_div_right _ _ c.pos, Nat.div_eq_of_lt c.isLt, Nat.zero_add]
   have hc : (r.val * m + c.val) % m = c.val := by
     rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt c.isLt]
   simp only [hr, hc, Fin.eta]
+
+noncomputable def outputWord {m : ℕ} (q : State m) (alphabet : Fin letters → EvenWires)
+    (ranks : Fin m → Fin letters) (p : ℕ) : ℕ := mappedWord q (OrbitLookup.value alphabet) ranks p
+
+theorem outputWord_at {m : ℕ} (q : State m) (alphabet : Fin letters → EvenWires)
+    (ranks : Fin m → Fin letters) (r c : Fin m) :
+    outputWord q alphabet ranks (r.val * m + c.val) =
+      OrbitLookup.value alphabet (OrbitLookup.query (decide (r < c)) (ranks c) (ranks r)
+        (CenterPlanRAM.cellColors q c r)) :=
+  mappedWord_at q (OrbitLookup.value alphabet) ranks r c
 
 theorem outputWord_bit {m : ℕ} (scramble : List (Move m))
     (alphabet : Fin letters → EvenWires) (ranks : Fin m → Fin letters)
@@ -158,7 +168,7 @@ theorem outputWord_bit {m : ℕ} (scramble : List (Move m))
 
 theorem outputWord_lt {m : ℕ} (q : State m) (alphabet : Fin letters → EvenWires)
     (ranks : Fin m → Fin letters) (p : ℕ) : outputWord q alphabet ranks p < 2 ^ 61 := by
-  unfold outputWord
+  unfold outputWord mappedWord
   split
   · exact OrbitLookup.value_lt _ _
   · decide
@@ -175,7 +185,7 @@ private theorem order_exec {W : ℕ} (x : Data 30) (h : Fits W 1) :
 
 /-- Visit each ordered pair once, transpose its raw address, pack its 24 colors
 and look up the stage mask after the selected row permutations. -/
-theorem exec {m W raw ranks out table : ℕ} (q : State m) (alphabet : Fin letters → EvenWires)
+theorem exec_values {m W raw ranks out table : ℕ} (q : State m) (values : OrbitLookup.Key → ℕ)
     (sample : Fin m → Fin letters) (x : Data 30)
     (hr : Registers x m raw ranks out table) (hc : x.regs cursor = 0)
     (hinput : raw + 24 * (m * m) ≤ out) (hrank : ranks + m ≤ out)
@@ -183,9 +193,9 @@ theorem exec {m W raw ranks out table : ℕ} (q : State m) (alphabet : Fin lette
     (hw : Fits W (table + OrbitLookup.tableLength)) (houtFit : Fits W (out + m * m))
     (hcolors : CenterPlanRAM.InputColors raw q x.mem)
     (hchoices : ∀ j : Fin m, x.mem (ranks + j.val) = (sample j).val)
-    (hkeys : ∀ i < OrbitLookup.tableLength, x.mem (table + i) = OrbitLookup.table alphabet i) :
+    (hkeys : ∀ k : OrbitLookup.Key, x.mem (table + k.index) = values k) :
     ∃ y, ExecWithin W code x y (204 * (m * m) + 2) ∧
-      (∀ i < m * m, y.mem (out + i) = outputWord q alphabet sample i) ∧
+      (∀ i < m * m, y.mem (out + i) = mappedWord q values sample i) ∧
       ∀ a, a < out ∨ out + m * m ≤ a → y.mem a = x.mem a := by
   have hoFit : Fits W out := houtFit.of_le (Nat.le_add_right ..)
   have hkeyFit : Fits W (6 ^ 24) := by
@@ -197,7 +207,7 @@ theorem exec {m W raw ranks out table : ℕ} (q : State m) (alphabet : Fin lette
   have hsmall (n : ℕ) (hn : n ≤ 24) : Fits W n := hkeyFit.of_le (hn.trans (by decide))
   let P (j : ℕ) (y : Data 30) : Prop :=
     Registers y m raw ranks out table ∧
-    (∀ i < j, y.mem (out + i) = outputWord q alphabet sample i) ∧
+    (∀ i < j, y.mem (out + i) = mappedWord q values sample i) ∧
     ∀ a, a < out ∨ out + j ≤ a → y.mem a = x.mem a
   have hbody (y : Data 30) (hy : P (y.regs cursor) y) (hj : y.regs cursor < m * m) :
       ∃ z, ExecWithin W step y z 202 ∧ P (y.regs cursor + 1) z ∧
@@ -279,16 +289,16 @@ theorem exec {m W raw ranks out table : ℕ} (q : State m) (alphabet : Fin lette
         simpa +decide [v₁, packBank, lookupBank] using huk
       simpa only [v₂, hk'] using (ExecWithin.copy (w := W) (B := .standard) (x := v₁)
         (d := lookupBank OrbitLookup.orbitReg) (s := packBank OrbitInputRAM.key))
-    have htab' (i : ℕ) (hi : i < OrbitLookup.tableLength) :
-        (v₂.comap lookupBank).mem (table + i) = OrbitLookup.table alphabet i := by
-      change u.mem (table + i) = _
+    have htab' : (v₂.comap lookupBank).mem (table + k.index) = values k := by
+      have hi := k.index_lt
+      change u.mem (table + k.index) = _
       rw [hum, hmem _ (by omega)]
-      exact hkeys i hi
+      exact hkeys k
     have frame₂ (a : Fin 30) (ha : 10 ≤ a.val) (hh : a ≠ lookupBank OrbitLookup.orderReg)
         (hj' : a ≠ lookupBank OrbitLookup.orbitReg) : v₂.regs a = v.regs a := by
       simp only [v₂, v₁, Data.set_regs, Function.update_of_ne hh, Function.update_of_ne hj', hup a ha]
     obtain ⟨t, ht, ⟨htm, htv, htregs⟩, htframe⟩ := ExecWithin.rename_post lookup_injective
-      (OrbitLookup.exec_frame (v₂.comap lookupBank) alphabet k
+      (OrbitLookup.exec_value_frame (v₂.comap lookupBank) k
         (by simp +decide [v₂, v₁, Data.comap, lookupBank])
         (by change v₂.regs rankCol = (sample c).val; rw [frame₂ _ (by decide) (by decide) (by decide)]
             simp +decide [v, packBank, lookupBank])
@@ -318,15 +328,15 @@ theorem exec {m W raw ranks out table : ℕ} (q : State m) (alphabet : Fin lette
       have hlreg (i : Fin 9) : a ≠ lookupBank i := fun h => not_lookup (Or.inr ha) i h.symm
       simp only [v, Data.set_regs, Function.update_of_ne hrow, Function.update_of_ne hcol,
         Function.update_of_ne haddr, Function.update_of_ne (hpreg _), Function.update_of_ne (hlreg _)]
-    have hval : t.regs (lookupBank OrbitLookup.output) = outputWord q alphabet sample j := by
+    have hval : t.regs (lookupBank OrbitLookup.output) = mappedWord q values sample j := by
       have hfin : r.val * m + c.val = j := by
         simpa only [r, c, Nat.mul_comm] using Nat.div_add_mod j m
-      rw [← hfin, outputWord_at]
+      rw [← hfin, mappedWord_at]
       exact htv
     have htout := (hframe dest (by decide) (by decide) (by decide) (by decide)).trans hout
     have htj : t.regs cursor = j := hframe cursor (by decide) (by decide) (by decide) (by decide)
     have htone := (hframe one (by decide) (by decide) (by decide) (by decide)).trans hone
-    let z := (t.set addr (out + j)).write (out + j) (outputWord q alphabet sample j)
+    let z := (t.set addr (out + j)).write (out + j) (mappedWord q values sample j)
       |>.set cursor (j + 1)
     have hs : ExecWithin W save t z 3 := by
       have haFit : Fits W (out + j) := houtFit.of_le (by omega)
@@ -334,7 +344,7 @@ theorem exec {m W raw ranks out table : ℕ} (q : State m) (alphabet : Fin lette
       unfold save
       ram_eval [z, htout, htj, htone, hval, haFit, hjFit]
     have hrun : ExecWithin W step y z 202 := hv.seq (hu.seq ((he₁.seq (he₂.seq ht)).seq hs))
-    have hz : z.mem = Function.update y.mem (out + j) (outputWord q alphabet sample j) := by
+    have hz : z.mem = Function.update y.mem (out + j) (mappedWord q values sample j) := by
       change Function.update t.mem _ _ = _
       rw [htm, hum]
     have hfixed (a : Fin 30) (ha : 19 ≤ a.val) (hrow : a ≠ row) (hcol : a ≠ column)
@@ -398,6 +408,21 @@ theorem exec {m W raw ranks out table : ℕ} (q : State m) (alphabet : Fin lette
   have hstart : P (x.regs cursor) x := ⟨hr, by simp [hc], fun _ _ => rfl⟩
   obtain ⟨y, he, hy, _⟩ := ExecWithin.loop_count P (fun _ h => h.1.count) hbody (by omega) hstart
   exact ⟨y, by simpa [code, hc, Nat.mul_comm] using he, hy.2⟩
+
+theorem exec {m W raw ranks out table : ℕ} (q : State m) (alphabet : Fin letters → EvenWires)
+    (sample : Fin m → Fin letters) (x : Data 30)
+    (hr : Registers x m raw ranks out table) (hc : x.regs cursor = 0)
+    (hinput : raw + 24 * (m * m) ≤ out) (hrank : ranks + m ≤ out)
+    (htable : table + OrbitLookup.tableLength ≤ out ∨ out + m * m ≤ table)
+    (hw : Fits W (table + OrbitLookup.tableLength)) (houtFit : Fits W (out + m * m))
+    (hcolors : CenterPlanRAM.InputColors raw q x.mem)
+    (hchoices : ∀ j : Fin m, x.mem (ranks + j.val) = (sample j).val)
+    (hkeys : ∀ i < OrbitLookup.tableLength, x.mem (table + i) = OrbitLookup.table alphabet i) :
+    ∃ y, ExecWithin W code x y (204 * (m * m) + 2) ∧
+      (∀ i < m * m, y.mem (out + i) = outputWord q alphabet sample i) ∧
+      ∀ a, a < out ∨ out + m * m ≤ a → y.mem a = x.mem a :=
+  exec_values q (OrbitLookup.value alphabet) sample x hr hc hinput hrank htable hw houtFit hcolors hchoices
+    (fun k => (hkeys k.index k.index_lt).trans (OrbitLookup.table_index alphabet k))
 
 theorem exec_reachable {m W raw ranks out table : ℕ} (scramble : List (Move m))
     (alphabet : Fin letters → EvenWires) (sample : Fin m → Fin letters) (x : Data 30)
