@@ -2,6 +2,7 @@ module
 
 public import Rubik.GroupedColumnWalk
 public import Rubik.Slotnet61GridSelection
+public import CslibFrontier.Algorithms.WordRAM.RadixSort.Model
 import Mathlib.Tactic
 
 /-! Use grouped column records in each sub-strip. Sorting changes only the
@@ -16,6 +17,127 @@ open OneTurnStrip SlotnetColumnFrame
 abbrev Groups (m : ℕ) := List (Finset (Fin (m + 1)) × List (Fin (m + 1)))
 
 variable {m : ℕ}
+
+abbrev RowSetting (rows : List (Fin (m + 1))) :=
+  {s : Finset (Fin (m + 1)) // s ⊆ rows.toFinset}
+
+def maskKey (rows : List (Fin (m + 1))) (s : RowSetting rows) : ℕ :=
+  (BitVec.ofBoolListLE (rows.map fun r => decide (r ∈ s.val))).toNat
+
+theorem maskKey_lt (rows : List (Fin (m + 1))) (s : RowSetting rows) :
+    maskKey rows s < 2 ^ rows.length := by
+  simpa only [maskKey, List.length_map] using
+    (BitVec.ofBoolListLE (rows.map fun r => decide (r ∈ s.val))).isLt
+
+theorem maskKey_bit (rows : List (Fin (m + 1))) (s : RowSetting rows)
+    (i : ℕ) (hi : i < rows.length) :
+    (maskKey rows s).testBit i = decide (rows[i] ∈ s.val) := by
+  change (BitVec.ofBoolListLE (rows.map fun r => decide (r ∈ s.val))).getLsbD i = _
+  rw [BitVec.getLsbD_ofBoolListLE, List.getD_eq_getElem?_getD, List.getElem?_map,
+    List.getElem?_eq_getElem hi]
+  rfl
+
+theorem maskKey_injective (rows : List (Fin (m + 1))) : Function.Injective (maskKey rows) := by
+  intro a b he
+  apply Subtype.ext
+  ext r
+  by_cases h : r ∈ rows
+  · obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp h
+    have ht := congrArg (fun n : ℕ => n.testBit i) he
+    rw [maskKey_bit rows a i hi, maskKey_bit rows b i hi] at ht
+    exact ⟨fun ha => of_decide_eq_true (ht.symm.trans (decide_eq_true ha)),
+      fun hb => of_decide_eq_true (ht.trans (decide_eq_true hb))⟩
+  · have ha : r ∉ a.val := fun h' => h (List.mem_toFinset.mp (a.property h'))
+    have hb : r ∉ b.val := fun h' => h (List.mem_toFinset.mp (b.property h'))
+    simp only [ha, hb]
+
+def columnMask (rows : List (Fin (m + 1))) (choice : Fin (m + 1) → Fin (m + 1) → Bool)
+    (c : Fin (m + 1)) : RowSetting rows :=
+  ⟨OneTurnStage.columnSetting rows choice c, Finset.filter_subset _ _⟩
+
+def groupsFromSorted (rows : List (Fin (m + 1))) (choice : Fin (m + 1) → Fin (m + 1) → Bool)
+    (sorted : List (Fin (m + 1))) : Groups m :=
+  (runs (columnMask rows choice) sorted).map fun (mask, cs) => (mask.val, cs)
+
+theorem groupsFromSorted_spec (rows cols sorted : List (Fin (m + 1)))
+    (choice : Fin (m + 1) → Fin (m + 1) → Bool) (hp : sorted.Perm cols)
+    (hs : sorted.Pairwise fun a b => maskKey rows (columnMask rows choice a) ≤
+      maskKey rows (columnMask rows choice b)) :
+    ColumnGroups (OneTurnStage.columnSetting rows choice) cols (groupsFromSorted rows choice sorted) ∧
+      ∀ g ∈ groupsFromSorted rows choice sorted, g.2 ≠ [] := by
+  let key := columnMask rows choice
+  have h := runs_valid key (maskKey rows) (maskKey_injective rows) sorted hs
+  refine ⟨⟨?_, ?_, ?_⟩, ?_⟩
+  · rw [groupsFromSorted, List.map_map]
+    change List.Nodup (List.map (Subtype.val ∘ Prod.fst) (runs key sorted))
+    rw [← List.map_map]
+    exact h.distinct.map Subtype.val_injective
+  · simp only [groupsFromSorted, List.flatMap_map]
+    exact h.covers.trans hp
+  · intro g hg c hc
+    obtain ⟨bucket, hb, rfl⟩ := List.mem_map.mp hg
+    exact congrArg Subtype.val (h.same _ hb c hc)
+  · intro g hg
+    obtain ⟨bucket, hb, rfl⟩ := List.mem_map.mp hg
+    exact runs_nonempty key sorted bucket hb
+
+open Cslib.Algorithms.WordRAM in
+def radixGroups (rows cols : List (Fin (m + 1))) (choice : Fin (m + 1) → Fin (m + 1) → Bool) :
+    Groups m :=
+  let records := cols.map fun c => c.val + (m + 1) * maskKey rows (columnMask rows choice c)
+  let bits := rows.length + (m + 1).log2 + 1
+  let sorted := (RadixSort.passes bits records).map fun k => (⟨k % (m + 1), Nat.mod_lt _ (by omega)⟩ : Fin (m + 1))
+  groupsFromSorted rows choice sorted
+
+open Cslib.Algorithms.WordRAM in
+theorem radixGroups_spec (rows cols : List (Fin (m + 1)))
+    (choice : Fin (m + 1) → Fin (m + 1) → Bool) :
+    ColumnGroups (OneTurnStage.columnSetting rows choice) cols (radixGroups rows cols choice) ∧
+      ∀ g ∈ radixGroups rows cols choice, g.2 ≠ [] := by
+  let key (c : Fin (m + 1)) := maskKey rows (columnMask rows choice c)
+  let record (c : Fin (m + 1)) := c.val + (m + 1) * key c
+  let decode (k : ℕ) : Fin (m + 1) := ⟨k % (m + 1), Nat.mod_lt _ (by omega)⟩
+  let bits := rows.length + (m + 1).log2 + 1
+  have hword (c : Fin (m + 1)) : record c < 2 ^ bits := by
+    have hk := maskKey_lt rows (columnMask rows choice c)
+    have hm : m + 1 < 2 ^ ((m + 1).log2 + 1) :=
+      (Nat.log2_lt (by omega)).mp (Nat.lt_succ_self _)
+    calc
+      _ < (m + 1) * (key c + 1) := by
+        rw [Nat.mul_add, Nat.mul_one]
+        dsimp [record]
+        have := c.isLt
+        omega
+      _ ≤ 2 ^ ((m + 1).log2 + 1) * 2 ^ rows.length :=
+        Nat.mul_le_mul hm.le (Nat.succ_le_of_lt hk)
+      _ = _ := by rw [← pow_add]; congr 1; dsimp [bits]; omega
+  have hdecode (c : Fin (m + 1)) : decode (record c) = c := by
+    apply Fin.ext
+    change (c.val + (m + 1) * key c) % (m + 1) = _
+    rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt c.isLt]
+  have hdiv (c : Fin (m + 1)) : record c / (m + 1) = key c := by
+    change (c.val + (m + 1) * key c) / (m + 1) = _
+    rw [Nat.add_mul_div_left _ _ (by omega), Nat.div_eq_of_lt c.isLt, Nat.zero_add]
+  obtain ⟨hp, hs⟩ := RadixSort.passes_correct bits (cols.map record) (by
+    intro v hv
+    obtain ⟨c, _, rfl⟩ := List.mem_map.mp hv
+    exact hword c)
+  unfold radixGroups
+  change ColumnGroups (OneTurnStage.columnSetting rows choice) cols
+      (groupsFromSorted rows choice ((RadixSort.passes bits (cols.map record)).map decode)) ∧ _
+  apply groupsFromSorted_spec rows cols _ choice
+  · have hperm := hp.map decode
+    rwa [List.map_map, show decode ∘ record = id from funext hdecode, List.map_id] at hperm
+  · have hmask (v : ℕ) (hv : v ∈ RadixSort.passes bits (cols.map record)) :
+        key (decode v) = v / (m + 1) := by
+      obtain ⟨c, _, rfl⟩ := List.mem_map.mp (hp.mem_iff.mp hv)
+      rw [hdecode, hdiv]
+    have hs' : (RadixSort.passes bits (cols.map record)).Pairwise
+        (fun a b => key (decode a) ≤ key (decode b)) := hs.imp_of_mem (by
+      intro a b ha hb hab
+      rw [hmask a ha, hmask b hb]
+      exact Nat.div_le_div_right hab)
+    exact hs'.map decode (fun _ _ h => h)
 
 private theorem columnAt_perm (t : OneTurnStage) (a b : List (Fin (m + 1)))
     (ha : a.Nodup) (hp : a.Perm b) :
@@ -171,5 +293,17 @@ theorem groupedGrid_spec (hm : 2 ≤ m) {u : ℕ} (hu : 0 < u) (W : ℕ) (D : Fi
     apply List.sum_le_sum
     intro t ht
     exact (h _ hp t ht).2
+
+/-- Sort the packed masks and emit only their occupied settings on each sub-strip. -/
+noncomputable def radixGrid (u W : ℕ) (D : Finset (Fin m))
+    (choice : OneTurnStage → Fin (m + 1) → Fin (m + 1) → Bool) : List (Move m) :=
+  groupedGrid u W D (fun i _ cols block => radixGroups block cols (choice (stageAt i)))
+
+theorem radixGrid_spec (hm : 2 ≤ m) {u : ℕ} (hu : 0 < u) (W : ℕ) (D : Finset (Fin m))
+    (choice : OneTurnStage → Fin (m + 1) → Fin (m + 1) → Bool) :
+    eval permutation (radixGrid u W D choice) = eval permutation (compileGrid u W D choice) ∧
+    (radixGrid u W D choice).length ≤ (compileGrid u W D choice).length :=
+  groupedGrid_spec hm hu W D choice _ (fun pair _ i b _ =>
+    radixGroups_spec b pair.2 (choice (stageAt i)))
 
 end Rubik.Cube.Slotnet61

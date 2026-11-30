@@ -20,8 +20,8 @@ def groupedColumnWord (inverse : M → M) (rows : List R) (switch : R → List M
     setup ++ cols.map turn ++ undo inverse setup
 
 /-- The runs contain exactly the input columns, and their keys are distinct. -/
-structure ColumnGroups (setting : C → Finset R) (cols : List C)
-    (groups : List (Finset R × List C)) : Prop where
+structure ColumnGroups {K : Type*} (setting : C → K) (cols : List C)
+    (groups : List (K × List C)) : Prop where
   distinct : (groups.map Prod.fst).Nodup
   covers : (groups.flatMap Prod.snd).Perm cols
   same : ∀ group ∈ groups, ∀ col ∈ group.2, setting col = group.1
@@ -139,5 +139,108 @@ theorem groupedColumnWord_length_le_sparse (inverse : M → M) (rows : List R)
   rw [← List.map_map, ← hsum]
   exact Nat.add_le_add_left (Nat.mul_le_mul_left _
     ((hs.map size).sum_le_sum (fun a _ => Nat.zero_le a))) _
+
+section Runs
+
+variable {K : Type*} [DecidableEq K]
+
+/-- Gather adjacent equal keys in one right-to-left pass. Each step
+compares a single key and either extends or starts a group. -/
+def runs (key : C → K) : List C → List (K × List C)
+  | [] => []
+  | c :: cs =>
+    match runs key cs with
+    | [] => [(key c, [c])]
+    | (k, g) :: gs =>
+      if key c = k then (k, c :: g) :: gs else (key c, [c]) :: (k, g) :: gs
+
+private theorem runs_content (key : C → K) (xs : List C) :
+    ((runs key xs).flatMap Prod.snd = xs) ∧
+      ∀ g ∈ runs key xs, g.2 ≠ [] ∧ ∀ c ∈ g.2, key c = g.1 := by
+  induction xs with
+  | nil => simp [runs]
+  | cons c cs ih =>
+    obtain ⟨hflat, hs⟩ := ih
+    cases h : runs key cs with
+    | nil =>
+      simp only [h, List.flatMap_nil] at hflat
+      subst cs
+      simp [runs]
+    | cons g gs =>
+      obtain ⟨k, xs⟩ := g
+      simp only [h, List.flatMap_cons] at hflat
+      simp only [runs, h]
+      by_cases he : key c = k
+      · rw [ite_eq_left he]
+        refine ⟨by simp [hflat], ?_⟩
+        intro g hg
+        rcases List.mem_cons.mp hg with rfl | hg
+        · refine ⟨List.cons_ne_nil _ _, ?_⟩
+          intro d hd
+          rcases List.mem_cons.mp hd with rfl | hd
+          · exact he
+          · exact (hs (k, xs) (by rw [h]; exact List.mem_cons_self)).2 d hd
+        · exact hs g (by rw [h]; exact List.mem_cons_of_mem _ hg)
+      · rw [ite_eq_right he]
+        refine ⟨by simp [hflat], ?_⟩
+        intro g hg
+        rcases List.mem_cons.mp hg with rfl | hg
+        · simp
+        · exact hs g (h ▸ hg)
+
+theorem runs_covers (key : C → K) (xs : List C) :
+    (runs key xs).flatMap Prod.snd = xs := (runs_content key xs).1
+
+theorem runs_nonempty (key : C → K) (xs : List C) :
+    ∀ g ∈ runs key xs, g.2 ≠ [] := fun g hg => ((runs_content key xs).2 g hg).1
+
+theorem runs_same (key : C → K) (xs : List C) :
+    ∀ g ∈ runs key xs, ∀ c ∈ g.2, key c = g.1 := fun g hg => ((runs_content key xs).2 g hg).2
+
+theorem runs_sorted (key : C → K) (rank : K → ℕ) (hrank : Function.Injective rank)
+    (xs : List C) (hs : xs.Pairwise fun a b => rank (key a) ≤ rank (key b)) :
+    ((runs key xs).map Prod.fst).Pairwise fun a b => rank a < rank b := by
+  induction xs with
+  | nil => simp [runs]
+  | cons c cs ih =>
+    have ht := List.pairwise_cons.mp hs
+    specialize ih ht.2
+    cases h : runs key cs with
+    | nil => simp [runs, h]
+    | cons g gs =>
+      rcases g with ⟨k, g⟩
+      rw [h] at ih
+      have hk : rank (key c) ≤ rank k := by
+        have hne := runs_nonempty key cs (k, g) (by rw [h]; exact List.mem_cons_self)
+        cases hgs : g with
+        | nil => exact (hne hgs).elim
+        | cons d ds =>
+          have hd : d ∈ g := by simp [hgs]
+          have hkey := runs_same key cs (k, g) (by rw [h]; exact List.mem_cons_self) d hd
+          have hmem : d ∈ cs := by
+            rw [← runs_covers key cs, h]
+            exact List.mem_flatMap.mpr ⟨(k, g), List.mem_cons_self, hd⟩
+          simpa only [hkey] using ht.1 d hmem
+      simp only [runs, h]
+      by_cases he : key c = k
+      · rw [ite_eq_left he]
+        exact ih
+      · rw [ite_eq_right he, List.map_cons, List.pairwise_cons]
+        have hlt := lt_of_le_of_ne hk (fun e => he (hrank e))
+        refine ⟨?_, ih⟩
+        intro k' hk'
+        rcases List.mem_cons.mp hk' with rfl | hk'
+        · exact hlt
+        · exact hlt.trans ((List.pairwise_cons.mp ih).1 k' hk')
+
+theorem runs_valid (key : C → K) (rank : K → ℕ) (hrank : Function.Injective rank)
+    (xs : List C) (hs : xs.Pairwise fun a b => rank (key a) ≤ rank (key b)) :
+    ColumnGroups key xs (runs key xs) := by
+  refine ⟨?_, List.Perm.of_eq (runs_covers key xs), runs_same key xs⟩
+  exact (runs_sorted key rank hrank xs hs).imp (fun h he => by
+    subst_vars
+    exact absurd h (lt_irrefl _))
+
+end Runs
 
 end Rubik.OneTurnStrip
