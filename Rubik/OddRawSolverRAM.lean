@@ -475,6 +475,8 @@ def preprocessCode : Code .standard 137 :=
   .seq (PacketSelectRAM.code.rename packetBank)
     (.seq loadCommon (Cube.CenterReplayPass.code.rename preprocessReplayBank))
 
+theorem preprocessCode_width_independent : ¬preprocessCode.ReadsWidth := by decide
+
 def preprocessingTime (m bound : Nat) : Nat :=
   (PreprocessTable.commonWords bound).length * (12 * m + 17) + 24 * m + 30 +
     (1 + (497 * (m * m) + 2))

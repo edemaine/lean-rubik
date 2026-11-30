@@ -41,6 +41,8 @@ def preprocessCode : Code .standard 123 :=
 def code : Code .standard 123 :=
   .seq preprocessCode (CenterSolverRAM.code.rename routeBank)
 
+theorem preprocessCode_width_independent : ¬preprocessCode.ReadsWidth := by decide
+
 def selectLayout (m w n bound : ℕ) : PreprocessSelectRAM.Layout :=
   let keys := CenterSolverRAM.outputBase m w
   let count := (PreprocessTable.prefixes bound).length
