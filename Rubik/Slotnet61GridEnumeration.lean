@@ -179,4 +179,71 @@ theorem substrip_interval {m first height width : ℕ} (hs : first + height ≤ 
     change first + (k * width + i) + 1 = substripStart first width k + i + 1
     simp only [substripStart, Nat.add_assoc]
 
+def rowBlockIndex (d W width r : ℕ) : ℕ :=
+  (r - stripStart d W (r / W)) / width
+
+def rowBlockStart (d W width r : ℕ) : ℕ :=
+  substripStart (stripStart d W (r / W)) width (rowBlockIndex d W width r)
+
+def rowBlockHeight (d W width r : ℕ) : ℕ :=
+  substripHeight (stripHeight d W (r / W)) width (rowBlockIndex d W width r)
+
+theorem strip_contains_row {d W r : ℕ} (hd : r < d) (hW : 0 < W) :
+    stripStart d W (r / W) ≤ r ∧ r < stripEnd d W (r / W) := by
+  have h₁ := Nat.div_mul_le_self r W
+  have h₂ := (Nat.div_lt_iff_lt_mul hW).mp (Nat.lt_succ_self (r / W))
+  change r < (r / W + 1) * W at h₂
+  unfold stripStart stripEnd
+  omega
+
+theorem rowBlock_fit {m d W width r : ℕ} (hm : d ≤ m) (hd : r < d) (hW : 0 < W) :
+    rowBlockStart d W width r + rowBlockHeight d W width r ≤ m := by
+  have hh := strip_contains_row hd hW
+  have ht : r - stripStart d W (r / W) ≤ stripHeight d W (r / W) := by
+    unfold stripHeight
+    omega
+  exact substrip_fit (stripHeight_fit hm) (Nat.div_le_div_right (c := width) ht)
+
+theorem rowBlock_contains_row {d W width r : ℕ} (hd : r < d) (hW : 0 < W) (hw : 0 < width) :
+    rowBlockStart d W width r ≤ r ∧ r < rowBlockStart d W width r + rowBlockHeight d W width r := by
+  let k := r / W
+  let lo := stripStart d W k
+  let z := r - lo
+  let p := (z / width) * width
+  have ⟨hl, hu⟩ := strip_contains_row hd hW
+  have hp : p ≤ z := Nat.div_mul_le_self ..
+  have hr : z < p + width := by
+    have hh := (Nat.div_lt_iff_lt_mul hw).mp (Nat.lt_succ_self (z / width))
+    rwa [Nat.succ_mul] at hh
+  have hz : z < stripHeight d W k := by
+    unfold stripHeight
+    change lo ≤ r at hl
+    change r < stripEnd d W k at hu
+    dsimp [z, lo] at *
+    omega
+  change lo + p ≤ r ∧ r < lo + p + min width (stripHeight d W k - p)
+  change lo ≤ r at hl
+  dsimp only [z] at hp hr hz
+  omega
+
+theorem rowBlock_eq {m d W width : ℕ} (hm : d ≤ m) (hW : 0 < W)
+    (r : Fin m) (hr : r.val < d) :
+    let k := r.val / W
+    let rows := depthList (stripRowsWithin (activeDepths m d) W k)
+    let index := rowBlockIndex d W width r.val
+    ∃ hk : index < (RowChunks.chunks width rows).length,
+      (RowChunks.chunks width rows)[index] =
+        intervalRows (rowBlock_fit (width := width) hm hr hW) := by
+  dsimp only
+  rw [strip_interval hm hW]
+  have hh := strip_contains_row hr hW
+  have ht : r.val - stripStart d W (r.val / W) ≤ stripHeight d W (r.val / W) := by
+    unfold stripHeight
+    omega
+  have hlt : rowBlockIndex d W width r.val <
+      (RowChunks.chunks width (intervalRows (stripHeight_fit (W := W) (k := r.val / W) hm))).length := by
+    rw [RowChunks.chunks_length, intervalRows_length]
+    exact Nat.lt_succ_of_le (Nat.div_le_div_right (c := width) ht)
+  exact ⟨hlt, substrip_interval _ _ hlt⟩
+
 end Rubik.Cube.Slotnet61
