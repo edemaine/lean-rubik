@@ -213,15 +213,15 @@ private theorem repair_overhead_tendsto :
 
 /-- A real upper bound including the linear work and within-strip repairs. -/
 noncomputable def realGridBudget (linear x : ℝ) : ℝ :=
-  x * ((3743 / 64) * (x / (denseWidth x : ℝ)) +
+  x * ((2980629831 / 50983360) * (x / (denseWidth x : ℝ)) +
     61 * (808 + 64 * (2 : ℝ) ^ denseWidth x + 64 * x * (15 / 16 : ℝ) ^ widthUnit x)) +
     (x / (superWidth x : ℝ) + 1) * (61 * (4 * x + 404)) +
     linear * x + 144 * x * superWidth x
 
-/-- The three sparse choices reduce the leading move coefficient to 3743/256. -/
+/-- The normalized budget tends to one fourth of the sum of reciprocal relative stage widths. -/
 theorem realGridBudget_normalized_tendsto (linear : ℝ) :
     Tendsto (fun x => realGridBudget linear x * lg (2 * x) / (2 * x) ^ 2)
-      atTop (𝓝 (3743 / 256)) := by
+      atTop (𝓝 (2980629831 / 203933440)) := by
   have hw : Tendsto (fun x => lg x / (denseWidth x : ℝ)) atTop (𝓝 1) := by
     simpa using width_ratio_tendsto.inv₀ one_ne_zero
   have hW : Tendsto (fun x => lg x / (superWidth x : ℝ)) atTop (𝓝 0) := by
@@ -239,7 +239,7 @@ theorem realGridBudget_normalized_tendsto (linear : ℝ) :
       (tendsto_inv_atTop_zero.const_mul (404 : ℝ)).const_add (4 : ℝ)
   have hlogFactor : Tendsto (fun x => 1 + (lg x)⁻¹) atTop (𝓝 1) := by
     simpa using inv_log_tendsto.const_add (1 : ℝ)
-  have hmain := hw.const_mul (3743 / 256 : ℝ)
+  have hmain := hw.const_mul (2980629831 / 203933440 : ℝ)
   have hrow := (((log_div_tendsto.const_mul (808 : ℝ)).add
     (pow_overhead_tendsto.const_mul (64 : ℝ))).add
       (tail_overhead_tendsto.const_mul (64 : ℝ))).const_mul (61 / 4 : ℝ)

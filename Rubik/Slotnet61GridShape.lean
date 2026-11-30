@@ -15,7 +15,7 @@ namespace Rubik.Cube.Slotnet61.GridShape
 open Cslib.WordRAM
 
 def stageWidthFactor (stage : ℕ) : ℕ :=
-  if stage = 0 then 1408 else if stage = 1 then 11264 else if stage = 31 then 512 else 176
+  if stage = 0 then 1489 else if stage = 1 then 11264 else if stage = 31 then 535 else 176
 
 theorem stageWidthFactor_eq (i : Fin 61) (u : ℕ) :
     stageWidthFactor i.val * u = substripWidth i u := by
@@ -111,9 +111,9 @@ abbrev pad : Fin 22 := 18
 abbrev tmp : Fin 22 := 19
 
 def widthCode : Code .standard 22 :=
-  .branch (.eq stage zero) (ram[width ← #1408])
+  .branch (.eq stage zero) (ram[width ← #1489])
     (.branch (.eq stage one) (ram[width ← #11264])
-      (.branch (.eq stage thirtyone) (ram[width ← #512]) (ram[width ← #176])))
+      (.branch (.eq stage thirtyone) (ram[width ← #535]) (ram[width ← #176])))
 
 private theorem width_exec {w i : ℕ} (x : Data 22) (hi : x.regs stage = i)
     (hz : x.regs zero = 0) (ho : x.regs one = 1) (ht : x.regs thirtyone = 31)
@@ -123,7 +123,7 @@ private theorem width_exec {w i : ℕ} (x : Data 22) (hi : x.regs stage = i)
   have test₁ : (Cond.eq stage one).Holds x ↔ i = 1 := by simp [Cond.holds_eq, hi, ho]
   have test₃ : (Cond.eq stage thirtyone).Holds x ↔ i = 31 := by simp [Cond.holds_eq, hi, ht]
   by_cases h₀ : i = 0
-  · have hc : ExecWithin w (ram[width ← #1408] : Code .standard 22) x (x.set width 1408) 1 :=
+  · have hc : ExecWithin w (ram[width ← #1489] : Code .standard 22) x (x.set width 1489) 1 :=
       ExecWithin.const (hw.of_le (by decide))
     rw [stageWidthFactor, ite_eq_left h₀]
     exact (ExecWithin.branch_pos (test₀.mpr h₀) hc).mono (by decide)
@@ -134,7 +134,7 @@ private theorem width_exec {w i : ℕ} (x : Data 22) (hi : x.regs stage = i)
       exact (ExecWithin.branch_neg (mt test₀.mp h₀)
         (ExecWithin.branch_pos (test₁.mpr h₁) hc)).mono (by decide)
     · by_cases h₃ : i = 31
-      · have hc : ExecWithin w (ram[width ← #512] : Code .standard 22) x (x.set width 512) 1 :=
+      · have hc : ExecWithin w (ram[width ← #535] : Code .standard 22) x (x.set width 535) 1 :=
           ExecWithin.const (hw.of_le (by decide))
         rw [stageWidthFactor, ite_eq_right h₀, ite_eq_right h₁, ite_eq_left h₃]
         exact (ExecWithin.branch_neg (mt test₀.mp h₀) (ExecWithin.branch_neg (mt test₁.mp h₁)

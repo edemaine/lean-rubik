@@ -175,8 +175,8 @@ private theorem map_stageNumber : physicalStages.map stageNumber = List.finRange
     exact stageNumber_stageAt (⟨i, hi⟩ : Fin 61)
 
 private theorem column_rate_sum (m : ℝ) {u : ℕ} (hu : 0 < u) :
-    (∑ i : Fin 61, m / (substripWidth i u : ℝ)) = (3743 / 64) * (m / (176 * u)) := by
-  have hc : (∑ i : Fin 61, 176 / (substripWidth i 1 : ℝ)) = 3743 / 64 := by
+    (∑ i : Fin 61, m / (substripWidth i u : ℝ)) = (2980629831 / 50983360) * (m / (176 * u)) := by
+  have hc : (∑ i : Fin 61, 176 / (substripWidth i 1 : ℝ)) = 2980629831 / 50983360 := by
     have h := congrArg (fun q : ℚ => (q : ℝ)) stage_width_cost
     push_cast at h
     exact h
@@ -197,7 +197,7 @@ private theorem mean_strip_length {m : ℕ} {u : ℕ} (hu : 0 < u) (scramble : L
     (hc0 : 0 ∉ cols) (hdis : List.Disjoint rows cols) (hcols : cols.length ≤ m) :
     mean (fun a : Fin m → EvenWires =>
       ((compileStrip u rows cols (choicesFor (scramble ++ sampleRows a))).length : ℝ)) ≤
-      rows.length * ((3743 / 64) * ((m : ℝ) / (176 * u)) +
+      rows.length * ((2980629831 / 50983360) * ((m : ℝ) / (176 * u)) +
         61 * (808 + 64 * (2 : ℝ) ^ (176 * u) + 64 * m * (15 / 16 : ℝ) ^ u)) +
         61 * (4 * m + 404) := by
   let bound (i : Fin 61) : ℝ :=
@@ -244,7 +244,7 @@ private theorem list_sum_affine {A : Type*} (xs : List A) (n : A → ℕ) (a b :
 
 /-- The expected cost bound for the grid plus the preliminary row words. -/
 noncomputable def gridBudget (m u W : ℕ) : ℝ :=
-  m * ((3743 / 64) * ((m : ℝ) / (176 * u)) +
+  m * ((2980629831 / 50983360) * ((m : ℝ) / (176 * u)) +
     61 * (808 + 64 * (2 : ℝ) ^ (176 * u) + 64 * m * (15 / 16 : ℝ) ^ u)) +
     ((m : ℝ) / W + 1) * (61 * (4 * m + 404)) + m * sampleWordBound
 
@@ -253,7 +253,7 @@ theorem exists_grid_budget {m : ℕ} {u W : ℕ} (hu : 0 < u) (hW : 0 < W)
     ∃ a : Fin m → EvenWires,
       ((sampleRows a).length : ℝ) +
         (compileGrid u W D (choicesFor (scramble ++ sampleRows a))).length ≤ gridBudget m u W := by
-  let coefficient : ℝ := (3743 / 64) * ((m : ℝ) / (176 * u)) +
+  let coefficient : ℝ := (2980629831 / 50983360) * ((m : ℝ) / (176 * u)) +
     61 * (808 + 64 * (2 : ℝ) ^ (176 * u) + 64 * m * (15 / 16 : ℝ) ^ u)
   let fixed : ℝ := 61 * (4 * m + 404)
   let strips := partitionStrips D W
@@ -364,7 +364,7 @@ private theorem compileStrip_fixed_length {m : ℕ} {u : ℕ} (hu : 0 < u)
     (rows cols : List (Fin (m + 1))) (hr : rows.Nodup) (hc : cols.length ≤ m)
     (choice : OneTurnStage → Fin (m + 1) → Fin (m + 1) → Bool) :
     ((compileStrip u rows cols choice).length : ℝ) ≤
-      rows.length * ((3743 / 64) * ((m : ℝ) / (176 * u)) +
+      rows.length * ((2980629831 / 50983360) * ((m : ℝ) / (176 * u)) +
         61 * (808 + 64 * (2 : ℝ) ^ (176 * u))) +
       61 * (4 * m + 404) + 64 * stripOverweight u rows cols choice := by
   let bound (i : Fin 61) : ℝ :=
@@ -398,7 +398,7 @@ theorem grid_length_of_overweight {m u W : ℕ} (hu : 0 < u) (hW : 0 < W)
       (compileGrid u W D (choicesFor (scramble ++ sampleRows p))).length ≤ gridBudget m u W := by
   let f := choicesFor (scramble ++ sampleRows p)
   let strips := partitionStrips D W
-  let c : ℝ := (3743 / 64) * ((m : ℝ) / (176 * u)) + 61 * (808 + 64 * (2 : ℝ) ^ (176 * u))
+  let c : ℝ := (2980629831 / 50983360) * ((m : ℝ) / (176 * u)) + 61 * (808 + 64 * (2 : ℝ) ^ (176 * u))
   let d : ℝ := 61 * (4 * m + 404)
   have hs := sum_map_le_of_mem strips (fun b => ((compileStrip u b.1 b.2 f).length : ℝ))
     (fun b => b.1.length * c + d + 64 * stripOverweight u b.1 b.2 f) (fun b hb => by
@@ -453,7 +453,7 @@ theorem grid_length_of_stage_lengths {m u W : ℕ} (hu : 0 < u) (hW : 0 < W)
   let rs (k : ℕ) := depthList (stripRowsWithin D W k)
   let cs (k : ℕ) := depthList (D \ stripRowsWithin D W k)
   let f := choicesFor (scramble ++ sampleRows p)
-  let c : ℝ := (3743 / 64) * ((m : ℝ) / (176 * u)) + 61 * (808 + 64 * (2 : ℝ) ^ (176 * u))
+  let c : ℝ := (2980629831 / 50983360) * ((m : ℝ) / (176 * u)) + 61 * (808 + 64 * (2 : ℝ) ^ (176 * u))
   let d : ℝ := 61 * (4 * m + 404)
   let delta : ℝ := 61 * extra
   have hk (k : ℕ) (hm : k ∈ ks) : ((((List.finRange 61).map (size k)).sum : ℕ) : ℝ) ≤

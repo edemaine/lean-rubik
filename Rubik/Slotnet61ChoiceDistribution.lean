@@ -126,14 +126,25 @@ private theorem grouped_decay (x b : ℝ) (n g k : ℕ) (hx : 0 ≤ x)
   apply pow_le_pow_left₀ (by positivity)
   exact (div_le_div_of_nonneg_right (pow_le_pow_left₀ (by positivity) hn g) (by norm_num)).trans hgroup
 
+private theorem one_block_decay_of_counts (a b w k : ℕ) (hb : 0 < b)
+    (h : 16 * ((16 * b + a) ^ w * 16 ^ k) ≤ 15 * ((16 * b) ^ w * 17 ^ k)) :
+    (1 + ((a : ℝ) / b) / 16) ^ w / (17 / 16 : ℝ) ^ k ≤ 15 / 16 := by
+  have hB : 0 < (b : ℝ) := by exact_mod_cast hb
+  have he : (1 : ℝ) + ((a : ℝ) / b) / 16 = (16 * (b : ℝ) + a) / (16 * b) := by
+    field_simp
+  rw [he, div_pow, div_pow, div_div_div_eq]
+  apply (div_le_div_iff₀ (by positivity) (by norm_num)).mpr
+  have h' : (16 : ℝ) * ((16 * (b : ℝ) + a) ^ w * 16 ^ k) ≤ 15 * ((16 * (b : ℝ)) ^ w * 17 ^ k) := by
+    exact_mod_cast h
+  simpa only [mul_comm (15 : ℝ), mul_comm (16 : ℝ)] using h'
+
 private theorem one_block_decay (stage : Fin 61) :
     (1 + rareRate stage / 16) ^ substripWidth stage 1 /
       (17 / 16 : ℝ) ^ substripLimit stage 1 ≤ 15 / 16 := by
   unfold rareRate substripWidth substripLimit
   by_cases h₀ : stage = 0
   · simp only [ite_eq_left h₀, mul_one]
-    exact grouped_decay _ (319 / 320) 8 8 22 (by norm_num) (by norm_num)
-      (by norm_num) (by norm_num)
+    exact one_block_decay_of_counts 10511 735471 1489 23 (by decide) (by decide +kernel)
   simp only [ite_eq_right h₀]
   by_cases h₁ : stage = 1
   · simp only [ite_eq_left h₁, mul_one]
@@ -142,8 +153,7 @@ private theorem one_block_decay (stage : Fin 61) :
   simp only [ite_eq_right h₁]
   by_cases h₃₁ : stage = 31
   · simp only [ite_eq_left h₃₁, mul_one]
-    exact grouped_decay _ (319 / 320) 8 2 32 (by norm_num) (by norm_num)
-      (by norm_num) (by norm_num)
+    exact one_block_decay_of_counts 722 12870 535 32 (by decide) (by decide +kernel)
   simp only [ite_eq_right h₃₁, mul_one, zero_div, add_zero, one_pow]
   calc
     _ ≤ 1 / (17 / 16 : ℝ) ^ 2 :=

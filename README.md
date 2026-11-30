@@ -7,7 +7,7 @@ Lean 4 formalization of results from Mrzyglocki, Rokicki, Perroni-Scharf, and De
 - Every reachable cube of sufficiently large side length $n$ can be solved in at most $(30.5 + \varepsilon)n^2/\log_2 n$ slice turns for any $\varepsilon > 0$. [Formal abstract](Rubik/Abstract.lean)
 - The solution length is within a factor of 2.37 of optimal for all but a vanishing fraction of reachable states. [Even](Rubik/Approximation.lean#L111) · [Odd](Rubik/OddApproximation.lean#L119)
 - The formalized word-RAM solver achieves the same move bound in $O(N)$ time and $O(\sqrt{N}\log N)$ auxiliary words from an encoded coloring of size $N = \Theta(n^2)$. [Even](Rubik/RawRAMAsymptotics.lean#L36) · [Odd](Rubik/OddRawRAMAsymptotics.lean#L77)
-- The improved deterministic solver uses at most $(3743/256 + \varepsilon)n^2/\log_2 n$ slice turns for sufficiently large cubes. It runs in $O(n^2)$ word-RAM time from encoded colors and fixed lookup tables, including geometry descriptor generation. [Even](Rubik/Slotnet61GeometryQuadratic.lean#L16) · [Odd](Rubik/Slotnet61GeometryQuadratic.lean#L36)
+- The improved deterministic solver uses at most $(14.616 + \varepsilon)n^2/\log_2 n$ slice turns for sufficiently large cubes. It runs in $O(n^2)$ word-RAM time from encoded colors and fixed lookup tables, including geometry descriptor generation. [Even](Rubik/Slotnet61GeometryQuadratic.lean#L16) · [Odd](Rubik/Slotnet61GeometryQuadratic.lean#L36)
 
 ## Other bounds
 

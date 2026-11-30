@@ -135,11 +135,11 @@ theorem allocate_space {m d raw floor w : ℕ} (hd : d ≤ m)
     have hi : substripWidth i l.unit ≤ 11264 * l.unit := by
       unfold substripWidth
       split <;> rename_i h
-      · exact Nat.mul_le_mul_right _ (by decide : 1408 ≤ 11264)
+      · exact Nat.mul_le_mul_right _ (by decide : 1489 ≤ 11264)
       · split <;> rename_i h'
         · exact le_rfl
         · split
-          · exact Nat.mul_le_mul_right _ (by decide : 512 ≤ 11264)
+          · exact Nat.mul_le_mul_right _ (by decide : 535 ≤ 11264)
           · exact Nat.mul_le_mul_right _ (by decide : 176 ≤ 11264)
     change GridJobs.bits l.side l.unit i < b
     apply lt_of_le_of_lt _ hscore

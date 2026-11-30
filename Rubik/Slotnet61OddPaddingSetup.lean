@@ -139,7 +139,7 @@ theorem solve_eventually (ε : ℝ) (hε : 0 < ε) :
         let z := y.comap solverBank
         let word := OddRAM.decodePrefix m n bound z ++ sampleOddRows (OddRAM.samples m n bound sampleRanking z) ++
           suffix.map Odd.collapseMove
-        Odd.execute word q = Odd.solved ∧ (word.length : ℝ) ≤ (3743 / 256 + ε) *
+        Odd.execute word q = Odd.solved ∧ (word.length : ℝ) ≤ (1827 / 125 + ε) *
           (2 * ((m : ℝ) + 1) + 1) ^ 2 / lg (2 * ((m : ℝ) + 1) + 1) := by
   let e := Fintype.equivFin (Odd.Sticker 1)
   let n := Fintype.card (Odd.Sticker 1)
