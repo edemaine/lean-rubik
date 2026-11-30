@@ -116,7 +116,7 @@ theorem exec {W n out mul div exponent seed : ℕ} (x : Data 12)
       rw [hm]
       by_cases heq : i = j
       · subst i
-        simp [a, p, v, s, Function.update_of_ne (by omega : a ≠ a + 1)]
+        simp [a, p, v, s]
       · have hlt : i < j := by omega
         have hn₀ : out + 2 * i ≠ a := by dsimp [a]; omega
         have hn₁ : out + 2 * i ≠ a + 1 := by dsimp [a]; omega

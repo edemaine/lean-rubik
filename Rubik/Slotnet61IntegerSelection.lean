@@ -46,7 +46,7 @@ theorem adjacent_events (blocks : List (SelectionBlock m)) (u : ℕ)
   simp only [adjacent, Entry.touched, Function.comp_def, Event.support, Finset.mem_insert,
     Entry.event, rowEvent]
 
-private theorem entry_exponent (u : ℕ) (blocks : List (SelectionBlock m))
+theorem entry_exponent (u : ℕ) (blocks : List (SelectionBlock m))
     (hv : ∀ b ∈ blocks, b.Valid u) (e : Entry m) (he : e ∈ entries blocks) :
     e.rows.card + substripLimit e.stage u ≤ 11440 * u := by
   obtain ⟨b, hb, he⟩ := List.mem_flatMap.mp he

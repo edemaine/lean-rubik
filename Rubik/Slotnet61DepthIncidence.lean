@@ -222,4 +222,141 @@ theorem rowIncidences_le {m u W : ℕ} (hu : 0 < u) (D : Finset (Fin m)) (j : Fi
   simp only [he, List.sum_map_mul_left]
   exact (Nat.mul_le_mul_left _ (one_strip_contains D j)).trans_eq (Nat.mul_one _)
 
+private theorem grid_columns_nodup {m u W : ℕ} (D : Finset (Fin m))
+    {b : SelectionBlock m} (hb : b ∈ gridSelection u W D) : b.columns.Nodup := by
+  obtain ⟨p, hp, hh⟩ := List.mem_flatMap.mp hb
+  obtain ⟨k, _, rfl⟩ := List.mem_map.mp hp
+  obtain ⟨i, _, hi⟩ := List.mem_flatMap.mp hh
+  obtain ⟨c, _, rfl⟩ := List.mem_map.mp hi
+  apply List.Nodup.of_map (f := Fin.succ)
+  rw [map_succ_innerDepths _ (depthList_nonzero _)]
+  exact depthList_nodup _
+
+/-- A depth is a row in at most three blocks and a column at most once
+per other block. Its complete incidence list has linear length. -/
+theorem gridAdjacent_length_le {m u W : ℕ} (hu : 0 < u) (D : Finset (Fin m)) (j : Fin m) :
+    (adjacent (gridSelection u W D) j).length ≤ 6 * m := by
+  let bs := gridSelection u W D
+  have hlen : bs.length ≤ 3 * m := by
+    have hl : bs.length = (bs.map fun _ => (1 : ℕ)).sum := by simp
+    calc
+      _ ≤ (bs.map fun b => b.rows.card).sum := by
+        rw [hl]
+        exact List.sum_le_sum (fun b hb => Finset.card_pos.mpr (gridSelection_valid D hb).1.1)
+      _ ≤ _ := by
+        rw [gridSelection_rows hu D]
+        exact Nat.mul_le_mul_left _ ((Finset.card_le_univ D).trans_eq (Fintype.card_fin m))
+  have hb (b : SelectionBlock m) (hb : b ∈ bs) :
+      ((b.columns.map fun c => (⟨b.stage, b.rows, c⟩ : Entry m)).filter (·.touched j)).length ≤
+        1 + m * (if j ∈ b.rows then 1 else 0) := by
+    rw [← scanBlock_eq b.stage b.rows b.columns j (decide (j ∈ b.columns))
+      (grid_columns_nodup D hb) (by simp)]
+    by_cases hr : j ∈ b.rows
+    · simp only [scanBlock, hr, ite_true, Nat.mul_one, List.length_map]
+      exact ((gridSelection_valid D hb).2).trans (by omega)
+    · simp only [scanBlock, hr, ite_false, Nat.mul_zero, Nat.add_zero]
+      split <;> simp
+  rw [adjacent, entries, List.filter_flatMap, List.length_flatMap]
+  calc
+    _ ≤ (bs.map fun b => 1 + m * (if j ∈ b.rows then 1 else 0)).sum :=
+      List.sum_le_sum hb
+    _ = bs.length + m * (bs.map fun b => if j ∈ b.rows then 1 else 0).sum := by
+      rw [List.sum_map_add, List.sum_map_mul_left]
+      simp
+    _ ≤ 3 * m + m * 3 := Nat.add_le_add hlen (Nat.mul_le_mul_left _ (rowIncidences_le hu D j))
+    _ = _ := by ring
+
+private theorem stage_row_incidence {m u W : ℕ} (hu : 0 < u) (D : Finset (Fin m))
+    (s : Fin 61) (j : Fin m) :
+    ((gridSelection u W D).map fun b => if b.stage = s ∧ j ∈ b.rows then (1 : ℕ) else 0).sum ≤ 1 := by
+  simp only [gridSelection, partitionStrips, List.flatMap_def, List.map_flatten, List.sum_flatten,
+    List.map_map, Function.comp_def]
+  have he (k : ℕ) :
+      ((sparseStages.map fun i =>
+        ((chunkSelection i u (depthList (stripRowsWithin D W k)) (depthList (D \ stripRowsWithin D W k))).map
+          fun b => if b.stage = s ∧ j ∈ b.rows then (1 : ℕ) else 0).sum).sum) ≤
+        (depthList (stripRowsWithin D W k)).count j.succ := by
+    let R := depthList (stripRowsWithin D W k)
+    let C := depthList (D \ stripRowsWithin D W k)
+    let n := R.count j.succ
+    have hstage (i : Fin 61) :
+        ((chunkSelection i u R C).map fun b => if b.stage = s ∧ j ∈ b.rows then (1 : ℕ) else 0).sum =
+          if i = s then n else 0 := by
+      by_cases h : i = s
+      · have hh := count_in_chunks i hu R C (depthList_nonzero _) (depthList_nodup _) j
+        unfold chunkSelection at hh ⊢
+        simpa only [List.map_map, Function.comp_def, h, true_and, ite_true, n] using hh
+      · simp only [chunkSelection, List.map_map, Function.comp_def, h, false_and, ite_false]
+        simp
+    change ((sparseStages.map fun i => ((chunkSelection i u R C).map fun b =>
+      if b.stage = s ∧ j ∈ b.rows then (1 : ℕ) else 0).sum).sum) ≤ n
+    simp only [hstage]
+    have hs (xs : List (Fin 61)) : (xs.map fun i => if i = s then n else 0).sum =
+        ((xs.filter fun i => decide (i = s)).map fun _ => n).sum := by
+      induction xs with
+      | nil => rfl
+      | cons i xs ih => by_cases h : i = s <;> simp [h, ih]
+    rw [hs, equal_filter _ (by decide : sparseStages.Nodup)]
+    split <;> simp
+  exact (List.sum_le_sum (fun k _ => he k)).trans (one_strip_contains D j)
+
+/-- There is one event per stage, nonempty row block, and outside column. -/
+theorem gridEntries_nodup {m u W : ℕ} (hu : 0 < u) (D : Finset (Fin m)) :
+    (entries (gridSelection u W D)).Nodup := by
+  classical
+  apply List.nodup_iff_count_le_one.mpr
+  intro e
+  by_cases he : e ∈ entries (gridSelection u W D)
+  · obtain ⟨b, hb, hcols⟩ := List.mem_flatMap.mp he
+    obtain ⟨c, _, hc⟩ := List.mem_map.mp hcols
+    have hne : e.rows.Nonempty := by
+      rw [← hc]
+      exact (gridSelection_valid D hb).1.1
+    obtain ⟨j, hj⟩ := hne
+    let bs := gridSelection u W D
+    let cols (b : SelectionBlock m) := b.columns.map fun c => (⟨b.stage, b.rows, c⟩ : Entry m)
+    have hper (b : SelectionBlock m) (hb : b ∈ bs) :
+        (cols b).count e ≤ if b.stage = e.stage ∧ j ∈ b.rows then 1 else 0 := by
+      by_cases hc : e ∈ cols b
+      · have hn : (cols b).Nodup := (grid_columns_nodup D hb).map
+          (fun _ _ h => congrArg Entry.column h)
+        obtain ⟨c, _, hce⟩ := List.mem_map.mp hc
+        have hs : b.stage = e.stage := congrArg Entry.stage hce
+        have hr : b.rows = e.rows := congrArg Entry.rows hce
+        rw [List.count_eq_one_of_mem hn hc, ite_eq_left ⟨hs, hr.symm ▸ hj⟩]
+      · rw [List.count_eq_zero_of_not_mem hc]
+        exact Nat.zero_le _
+    have hsum (ys : List (SelectionBlock m)) :
+        (ys.flatMap cols).count e = (ys.map fun b => (cols b).count e).sum := by
+      induction ys with
+      | nil => rfl
+      | cons b ys ih => simp only [List.flatMap_cons, List.count_append, List.map_cons, List.sum_cons, ih]
+    change (bs.flatMap cols).count e ≤ 1
+    rw [hsum]
+    exact (List.sum_le_sum hper).trans (stage_row_incidence hu D e.stage j)
+  · rw [List.count_eq_zero_of_not_mem he]
+    decide
+
+theorem gridBlock_eq_of_stage_row {m u W : ℕ} (hu : 0 < u) (D : Finset (Fin m)) (j : Fin m)
+    {b c : SelectionBlock m} (hb : b ∈ gridSelection u W D) (hc : c ∈ gridSelection u W D)
+    (he : b.stage = c.stage) (hjb : j ∈ b.rows) (hjc : j ∈ c.rows) :
+    b = c := by
+  let P (x : SelectionBlock m) := x.stage = c.stage ∧ j ∈ x.rows
+  let xs := (gridSelection u W D).filter fun x => decide (P x)
+  have hlen (bs : List (SelectionBlock m)) :
+      (bs.filter fun x => decide (P x)).length = (bs.map fun x => if P x then 1 else 0).sum := by
+    induction bs with
+    | nil => rfl
+    | cons b bs ih => by_cases h : P b <;> simp [h, ih, Nat.add_comm]
+  have hk : xs.length ≤ 1 := (hlen _).trans_le (stage_row_incidence hu D c.stage j)
+  have hbb : b ∈ xs := List.mem_filter.mpr ⟨hb, decide_eq_true ⟨he, hjb⟩⟩
+  have hcc : c ∈ xs := List.mem_filter.mpr ⟨hc, decide_eq_true ⟨rfl, hjc⟩⟩
+  cases hs : xs with
+  | nil => simp [hs] at hbb
+  | cons a ys =>
+    rw [hs, List.length_cons] at hk
+    have hy : ys = [] := List.length_eq_zero_iff.mp (by omega)
+    simp only [hs, hy, List.mem_singleton] at hbb hcc
+    exact hbb.trans hcc.symm
+
 end Rubik.Cube.Slotnet61.IntegerScores

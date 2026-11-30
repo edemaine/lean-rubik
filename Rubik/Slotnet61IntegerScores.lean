@@ -200,7 +200,7 @@ private theorem cache_sum_le {A : Type*} [Fintype A] (p : Option A) (cache : A �
     simp only [sum_const, nsmul_eq_mul, card_univ, ha, Nat.cast_id]
   | some c => exact Nat.mul_le_mul_left _ (hc c)
 
-private theorem weight_pow_le (budget width cutoff : ℕ) (hb : width + cutoff ≤ budget) :
+theorem weight_pow_le (budget width cutoff : ℕ) (hb : width + cutoff ≤ budget) :
     weight budget width cutoff * (letters * (2 * den) ^ width) ≤
       width * letters * (2 * den) ^ budget := by
   have hd : den ≤ 2 * den := by omega
