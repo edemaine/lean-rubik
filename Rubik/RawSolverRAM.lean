@@ -188,6 +188,7 @@ structure Preprocessed (m w n bound : ℕ) (scramble : List (Move m)) (x z : Dat
     execute (scramble ++ packetWord m w n bound z) solved s = solved s
   routeRegisters : ∀ r : Fin 82, (z.comap routeBank).regs r = (x.comap routeBank).regs r
   routeMemory : ∀ a, headerBase m ≤ a → a < CenterSolverRAM.outputBase m w → z.mem a = x.mem a
+  upperMemory : ∀ a, outputBase m w n bound ≤ a → z.mem a = x.mem a
 
 set_option maxHeartbeats 2000000 in
 set_option maxRecDepth 4000 in
@@ -314,7 +315,20 @@ theorem exec_preprocess {m w n bound : ℕ} (e : Sticker 1 ≃ Fin n)
     · change l.dest + a.val < l'.table + 48 * (l.count * l'.radix * l'.radix)
       have hh : l.dest + a.val < l'.table := Nat.add_lt_add_left a.isLt _
       exact hh.trans_le (Nat.le_add_right ..)
-  refine ⟨z, ?_, ⟨hpackets ▸ hprepack, ?_, ?_, hrouteRegs, hrouteMem⟩⟩
+  have hfar (a : ℕ) (ha : outputBase m w n bound ≤ a) : z.mem a = x.mem a := by
+    have hd : l.dest + l.depthCount ≤ l'.scratch + 24 := by
+      change l.dest + m ≤ l.dest + m + _ + 24
+      omega
+    have hh : CenterReplayPass.colorEnd l' ≤ l.dest + l.depthCount := by
+      have he : CenterReplayPass.colorEnd l' = headerBase m := by
+        simp [l', replayLayout, CenterReplayPass.colorEnd, headerBase]
+      rw [he]
+      change headerBase m ≤ l.dest + m
+      apply (hvisible.1.trans hvisible.2).trans
+      change p.table ≤ p.table + 6 ^ 24 + m + l.count * l.tableSize + m
+      omega
+    exact (hzFrame a (.inr (hh.trans (hd.trans ha))) (.inr ha)).trans (huFrame a (.inr (hd.trans ha)))
+  refine ⟨z, ?_, ⟨hpackets ▸ hprepack, ?_, ?_, hrouteRegs, hrouteMem, hfar⟩⟩
   · apply (hu.seq (hv.seq hz)).mono
     change l.count * (12 * m + 17) + 12 * m + 14 + (1 + (497 * (m * m) + 2)) ≤ preprocessingTime m bound
     unfold preprocessingTime

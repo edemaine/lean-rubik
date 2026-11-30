@@ -481,7 +481,7 @@ def preprocessingTime (m bound : Nat) : Nat :=
 
 set_option maxHeartbeats 2500000 in
 set_option maxRecDepth 6000 in
-theorem exec_preprocess {m w n bound : Nat} (e : Sticker 1 ≃ Fin n)
+theorem exec_preprocess_framed {m w n bound : Nat} (e : Sticker 1 ≃ Fin n)
     (hb : exceptionalConstant ≤ bound) (scramble : List (Move m)) (x : Data 137)
     (hr : InputRegisters m w n bound x)
     (hm : InputMemory w bound e (execute scramble solved) x.mem) :
@@ -489,8 +489,9 @@ theorem exec_preprocess {m w n bound : Nat} (e : Sticker 1 ≃ Fin n)
       let prep := packetWord m w n bound z
       prep.length ≤ bound * (m + 1) ∧
       Cube.CenterPlanRAM.InputColors 0 (restrict (execute (scramble ++ prep) solved)) z.mem ∧
-      ∀ d : Fin (m + 1), ∀ s : Sticker m, d ≠ 0 → LocalSticker d s →
-        execute (scramble ++ prep) solved s = solved s := by
+      (∀ d : Fin (m + 1), ∀ s : Sticker m, d ≠ 0 → LocalSticker d s →
+        execute (scramble ++ prep) solved s = solved s) ∧
+      ∀ a, outputBase m w n bound ≤ a → z.mem a = x.mem a := by
   obtain ⟨u, runPackets, selection⟩ := exec_select e hb scramble x hr hm
   let s := selectLayout m w n bound
   let t := translateLayout m w n bound
@@ -503,9 +504,9 @@ theorem exec_preprocess {m w n bound : Nat} (e : Sticker 1 ≃ Fin n)
   let v := replayState bound u
   obtain ⟨runLoad, replayReady, replayStart, replayValid, validIds,
     packetReplay, replayTable, raw, _, _⟩ := prepare_replay e scramble x u hr hm selection
-  obtain ⟨⟨win, commonLength, commonScope, checked, _, _, _⟩, _⟩ := selection
+  obtain ⟨⟨win, commonLength, commonScope, checked, _, _, packetFrame⟩, _⟩ := selection
   have projectedShared := PreprocessReplay.evenCommonID_spec win
-  obtain ⟨_, _, tableEnd, translatedEnd, replayEnd⟩ := translation_bounds m w n bound shared
+  obtain ⟨_, keysEnd, tableEnd, translatedEnd, replayEnd⟩ := translation_bounds m w n bound shared
   have translatedBeforeReplay : t.dest ≤ l.table := (Nat.le_add_right _ t.count).trans translatedEnd.le
   have hinj : Function.Injective preprocessReplayBank :=
     solveBank_injective.comp (Fin.castLE_injective (by decide))
@@ -541,10 +542,32 @@ theorem exec_preprocess {m w n bound : Nat} (e : Sticker 1 ≃ Fin n)
     unfold execute
     rw [eval_append]
     rfl
+  have hfar (a : ℕ) (ha : outputBase m w n bound ≤ a) : z.mem a = x.mem a := by
+    have hscratch : l.scratch + 24 ≤ a := ha
+    have htable : l.table ≤ a := replayEnd.trans ((Nat.le_add_right ..).trans hscratch)
+    have htranslated : t.dest + t.count ≤ a := translatedEnd.le.trans htable
+    have hdest : t.dest ≤ a := (Nat.le_add_right _ t.count).trans htranslated
+    have hkeys : t.keys + t.count ≤ a := keysEnd.le.trans (tableEnd.trans hdest)
+    have hcolor : Cube.CenterReplayPass.colorEnd l ≤ a := replayValid.ids.trans
+      (replayValid.table.trans' (Nat.le_add_right ..) |>.trans htable)
+    exact (replayFrame a (.inr hcolor) (.inr hscratch)).trans (packetFrame a (.inr hkeys) (.inr htranslated))
   refine ⟨z, runPackets.seq (runLoad.seq runReplay), ?_⟩
   dsimp only
   rw [hp, hstate]
   exact ⟨assemblePackets_length_le common packets commonLength (fun j => (checked j).1), colors,
-    assemblePackets_prepares (execute scramble solved) common packets commonScope (fun j => (checked j).2)⟩
+    assemblePackets_prepares (execute scramble solved) common packets commonScope (fun j => (checked j).2), hfar⟩
+
+theorem exec_preprocess {m w n bound : Nat} (e : Sticker 1 ≃ Fin n)
+    (hb : exceptionalConstant ≤ bound) (scramble : List (Move m)) (x : Data 137)
+    (hr : InputRegisters m w n bound x)
+    (hm : InputMemory w bound e (execute scramble solved) x.mem) :
+    ∃ z, ExecWithin (wordWidth m w n bound) preprocessCode x z (preprocessingTime m bound) ∧
+      let prep := packetWord m w n bound z
+      prep.length ≤ bound * (m + 1) ∧
+      Cube.CenterPlanRAM.InputColors 0 (restrict (execute (scramble ++ prep) solved)) z.mem ∧
+      ∀ d : Fin (m + 1), ∀ s : Sticker m, d ≠ 0 → LocalSticker d s →
+        execute (scramble ++ prep) solved s = solved s := by
+  obtain ⟨z, hz, hlen, hcolor, hprep, _⟩ := exec_preprocess_framed e hb scramble x hr hm
+  exact ⟨z, hz, hlen, hcolor, hprep⟩
 
 end Rubik.Cube.Odd.RawSolverRAM
