@@ -101,6 +101,9 @@ public import Rubik.Slotnet61SampleRows
 public import Rubik.Slotnet61OddBound
 public import Rubik.Slotnet61LocalRouting
 public import Rubik.Slotnet61TrialRAM
+public import Rubik.Slotnet61GroupedOutput
+public import Rubik.Slotnet61SortTime
+public import Rubik.Slotnet61WidthRAM
 public import Rubik.OneTurnStageSparse
 public import Rubik.SparseColumnWalk
 public import Rubik.SparseRowConcentration

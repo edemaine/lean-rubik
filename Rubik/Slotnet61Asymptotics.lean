@@ -13,23 +13,111 @@ namespace Rubik.Cube.Slotnet61
 open Filter
 open scoped Topology
 
-noncomputable def widthUnit (x : ℝ) : ℕ := stripWidth x / 176
+/-- Compute the width using two integer binary logarithms. Round the first
+down and the second up to preserve the bound on the number of settings. -/
+def integerWidthUnit (n : ℕ) : ℕ :=
+  let l := Nat.log2 n
+  (l - 2 * (Nat.log2 (l + 1) + 1)) / 176
+
+noncomputable def widthUnit (x : ℝ) : ℕ := integerWidthUnit ⌊x⌋₊
+
+@[simp] theorem widthUnit_natCast (n : ℕ) : widthUnit (n : ℝ) = integerWidthUnit n := by
+  simp [widthUnit]
+
+theorem integerWidthUnit_le (n : ℕ) : 176 * integerWidthUnit n ≤ n.log2 := by
+  unfold integerWidthUnit
+  rw [Nat.mul_comm]
+  exact (Nat.div_mul_le_self _ _).trans (Nat.sub_le _ _)
 
 noncomputable def denseWidth (x : ℝ) : ℕ := 176 * widthUnit x
 
 noncomputable def superWidth (x : ℝ) : ℕ := denseWidth x ^ 2
 
-private theorem denseWidth_le (x : ℝ) : denseWidth x ≤ stripWidth x := by
-  unfold denseWidth widthUnit
-  rw [Nat.mul_comm]
-  exact Nat.div_mul_le_self _ _
+private theorem log2_floor_bounds {x : ℝ} (hx : 1 ≤ x) :
+    (Nat.log2 ⌊x⌋₊ : ℝ) ≤ lg x ∧ lg x < (Nat.log2 ⌊x⌋₊ : ℝ) + 1 := by
+  let n := ⌊x⌋₊
+  let l := n.log2
+  have hn : n ≠ 0 := Nat.ne_of_gt (Nat.floor_pos.mpr hx)
+  have hfloor : (2 : ℝ) ^ l ≤ (n : ℝ) := by
+    exact_mod_cast (Nat.le_log2 hn).mp (le_rfl : l ≤ n.log2)
+  have hlo : (2 : ℝ) ^ l ≤ x := hfloor.trans (Nat.floor_le (by linarith))
+  have hhi : x < (2 : ℝ) ^ (l + 1) := (Nat.lt_floor_add_one x).trans_le (by
+    exact_mod_cast ((Nat.log2_lt hn).mp (Nat.lt_succ_self l)))
+  have hp : 0 < x := by linarith
+  change (l : ℝ) ≤ Real.logb 2 x ∧ Real.logb 2 x < (l : ℝ) + 1
+  have h₁ := Real.logb_le_logb_of_le (b := 2) (by norm_num) (by positivity) hlo
+  have h₂ := Real.logb_lt_logb (b := 2) (by norm_num) hp hhi
+  norm_num [Real.logb_pow, Real.logb_self_eq_one] at h₁ h₂
+  exact ⟨h₁, h₂⟩
 
-private theorem denseWidth_rounding (x : ℝ) :
-    (stripWidth x : ℝ) - 176 ≤ denseWidth x := by
-  have h := Nat.div_add_mod (stripWidth x) 176
-  have hr := Nat.mod_lt (stripWidth x) (by decide : 0 < 176)
+private theorem width_rounding_aux {x : ℝ} (hx : 2 ≤ x) :
+    let l := Nat.log2 ⌊x⌋₊
+    let s := Nat.log2 (l + 1) + 1
+    let w := l - 2 * s
+    w ≤ stripWidth x ∧ stripWidth x ≤ w + 5 := by
+  intro l s w
+  have hx' : 1 ≤ x := by linarith
+  obtain ⟨hl, hL⟩ := log2_floor_bounds hx'
+  change (l : ℝ) ≤ lg x at hl
+  change lg x < (l : ℝ) + 1 at hL
+  have hlg : 1 ≤ lg x := by
+    have h := Real.logb_le_logb_of_le (b := 2) (by norm_num) (by norm_num : (0 : ℝ) < 2) hx
+    simpa [lg, Real.logb_self_eq_one] using h
+  have hpos : (1 : ℝ) ≤ ((l + 1 : ℕ) : ℝ) := by
+    exact_mod_cast Nat.succ_le_succ (Nat.zero_le l)
+  obtain ⟨hSlo, hShi⟩ := log2_floor_bounds hpos
+  rw [Nat.floor_natCast] at hSlo hShi
+  push_cast at hSlo hShi
+  have hs₁ : lg (lg x) ≤ (s : ℝ) := by
+    have hmono := Real.logb_le_logb_of_le (b := 2) (by norm_num)
+      (by linarith : 0 < lg x) hL.le
+    change ((Nat.log2 (l + 1) + 1 : ℕ) : ℝ) ≥ _
+    push_cast
+    exact hmono.trans hShi.le
+  have hs₂ : (s : ℝ) ≤ lg (lg x) + 2 := by
+    have hmul : (l : ℝ) + 1 ≤ 2 * lg x := by linarith
+    have hmono := Real.logb_le_logb_of_le (b := 2) (by norm_num)
+      (by positivity : (0 : ℝ) < l + 1) hmul
+    rw [Real.logb_mul (by norm_num) (by linarith : lg x ≠ 0)] at hmono
+    norm_num [Real.logb_self_eq_one] at hmono
+    change lg ((l : ℝ) + 1) ≤ 1 + lg (lg x) at hmono
+    change ((Nat.log2 (l + 1) + 1 : ℕ) : ℝ) ≤ _
+    push_cast
+    linarith
+  change w ≤ ⌊lg x - 2 * lg (lg x)⌋₊ ∧ ⌊lg x - 2 * lg (lg x)⌋₊ ≤ w + 5
+  have hw : (l : ℝ) - 2 * (s : ℝ) ≤ (w : ℝ) := by
+    have hn : l ≤ w + 2 * s := by dsimp [w]; omega
+    exact sub_le_iff_le_add.mpr (by exact_mod_cast hn)
+  constructor
+  · by_cases h : 2 * s ≤ l
+    · apply Nat.le_floor
+      have hcast : (w : ℝ) = (l : ℝ) - 2 * (s : ℝ) := by
+        change ((l - 2 * s : ℕ) : ℝ) = _
+        rw [Nat.cast_sub h, Nat.cast_mul]
+        norm_num
+      rw [hcast]
+      linarith
+    · have hzero : w = 0 := by dsimp [w]; omega
+      simp [hzero]
+  · apply Nat.floor_le_of_le
+    push_cast
+    linarith
+
+private theorem denseWidth_le {x : ℝ} (hx : 2 ≤ x) : denseWidth x ≤ stripWidth x := by
+  unfold denseWidth widthUnit integerWidthUnit
+  rw [Nat.mul_comm]
+  exact (Nat.div_mul_le_self _ _).trans (width_rounding_aux hx).1
+
+private theorem denseWidth_rounding {x : ℝ} (hx : 2 ≤ x) :
+    (stripWidth x : ℝ) - 181 ≤ denseWidth x := by
+  let l := Nat.log2 ⌊x⌋₊
+  let w := l - 2 * (Nat.log2 (l + 1) + 1)
+  have hdiv := Nat.div_add_mod w 176
+  have hmod := Nat.mod_lt w (by decide : 0 < 176)
+  have hround : stripWidth x ≤ w + 5 := (width_rounding_aux hx).2
   apply sub_le_iff_le_add.mpr
-  exact_mod_cast (show stripWidth x ≤ denseWidth x + 176 by unfold denseWidth widthUnit; omega)
+  change (stripWidth x : ℝ) ≤ ((176 * (w / 176) : ℕ) : ℝ) + 181
+  exact_mod_cast (show stripWidth x ≤ 176 * (w / 176) + 181 by omega)
 
 private theorem log_tendsto : Tendsto lg atTop atTop :=
   Real.tendsto_logb_atTop (by norm_num)
@@ -42,14 +130,33 @@ private theorem inv_log_tendsto : Tendsto (fun x => (lg x)⁻¹) atTop (𝓝 0) 
 
 private theorem width_ratio_tendsto :
     Tendsto (fun x => (denseWidth x : ℝ) / lg x) atTop (𝓝 1) := by
-  have hsub : Tendsto (fun x => (stripWidth x : ℝ) / lg x - 176 * (lg x)⁻¹) atTop (𝓝 1) := by
-    simpa using stripWidth_div_lg_tendsto.sub (inv_log_tendsto.const_mul (176 : ℝ))
+  have hsub : Tendsto (fun x => (stripWidth x : ℝ) / lg x - 181 * (lg x)⁻¹) atTop (𝓝 1) := by
+    simpa using stripWidth_div_lg_tendsto.sub (inv_log_tendsto.const_mul (181 : ℝ))
   apply tendsto_of_tendsto_of_tendsto_of_le_of_le' hsub stripWidth_div_lg_tendsto
-  · filter_upwards [log_tendsto.eventually_gt_atTop (0 : ℝ)] with x hx
+  · filter_upwards [log_tendsto.eventually_gt_atTop (0 : ℝ), eventually_ge_atTop (2 : ℝ)] with x hx hx₂
     rw [← div_eq_mul_inv, ← sub_div]
-    exact div_le_div_of_nonneg_right (denseWidth_rounding x) hx.le
-  · filter_upwards [log_tendsto.eventually_gt_atTop (0 : ℝ)] with x hx
-    exact div_le_div_of_nonneg_right (by exact_mod_cast denseWidth_le x) hx.le
+    exact div_le_div_of_nonneg_right (denseWidth_rounding hx₂) hx.le
+  · filter_upwards [log_tendsto.eventually_gt_atTop (0 : ℝ), eventually_ge_atTop (2 : ℝ)] with x hx hx₂
+    exact div_le_div_of_nonneg_right (by exact_mod_cast denseWidth_le hx₂) hx.le
+
+theorem integerWidthUnit_admissible :
+    ∀ᶠ n : ℕ in atTop, 0 < integerWidthUnit n ∧ 176 * integerWidthUnit n ≤ n ∧
+      n.log2 + 1 ≤ 2 * (176 * integerWidthUnit n) := by
+  have hcast : Tendsto (fun n : ℕ => (n : ℝ)) atTop atTop := tendsto_natCast_atTop_atTop
+  have hratio := width_ratio_tendsto.comp hcast
+  have hhalf : (1 / 2 : ℝ) < 1 := by norm_num
+  filter_upwards [(tendsto_order.mp hratio).1 _ hhalf, eventually_ge_atTop (2 : ℕ)] with n hr hn
+  have hn' : (2 : ℝ) ≤ n := by exact_mod_cast hn
+  have hl : 0 < lg (n : ℝ) := Real.logb_pos (by norm_num) (by linarith)
+  have hr' : (1 / 2 : ℝ) * lg (n : ℝ) < denseWidth (n : ℝ) := (lt_div_iff₀ hl).mp hr
+  have hlog := (log2_floor_bounds (x := (n : ℝ)) (by linarith)).1
+  rw [Nat.floor_natCast] at hlog
+  have hlt : (n.log2 : ℝ) < 2 * (176 * (integerWidthUnit n : ℝ)) := by
+    simp only [denseWidth, Nat.cast_mul, Nat.cast_ofNat, widthUnit_natCast] at hr'
+    linarith
+  have hbound : n.log2 < 2 * (176 * integerWidthUnit n) := by exact_mod_cast hlt
+  have hnLog : n.log2 ≤ n := by rw [Nat.log2_eq_log_two]; exact Nat.log_le_self _ _
+  exact ⟨by omega, (integerWidthUnit_le n).trans hnLog, hbound⟩
 
 theorem widthUnit_tendsto : Tendsto widthUnit atTop atTop := by
   have h : Tendsto (fun x => (denseWidth x : ℝ)) atTop atTop := by
@@ -68,11 +175,11 @@ private theorem pow_overhead_tendsto :
   · filter_upwards [eventually_gt_atTop (0 : ℝ), log_tendsto.eventually_gt_atTop (0 : ℝ)] with x hx hl
     positivity
   · filter_upwards [pow_stripWidth_le, eventually_gt_atTop (0 : ℝ),
-      log_tendsto.eventually_gt_atTop (0 : ℝ)] with x hp hx hl
+      log_tendsto.eventually_gt_atTop (0 : ℝ), eventually_ge_atTop (2 : ℝ)] with x hp hx hl hx₂
     calc
       _ ≤ (x / (lg x) ^ 2) * (lg x / x) := by
         gcongr
-        exact (pow_le_pow_right₀ (by norm_num : (1 : ℝ) ≤ 2) (denseWidth_le x)).trans hp
+        exact (pow_le_pow_right₀ (by norm_num : (1 : ℝ) ≤ 2) (denseWidth_le hx₂)).trans hp
       _ = _ := by field_simp
 
 private theorem tail_overhead_tendsto :
@@ -97,8 +204,8 @@ private theorem repair_overhead_tendsto :
   · filter_upwards [eventually_gt_atTop (0 : ℝ), log_tendsto.eventually_gt_atTop (0 : ℝ)] with x hx hl
     positivity
   · filter_upwards [stripWidth_le_lg, eventually_gt_atTop (0 : ℝ),
-      log_tendsto.eventually_gt_atTop (0 : ℝ)] with x hw hx hl
-    have hwidth : (denseWidth x : ℝ) ≤ stripWidth x := by exact_mod_cast denseWidth_le x
+      log_tendsto.eventually_gt_atTop (0 : ℝ), eventually_ge_atTop (2 : ℝ)] with x hw hx hl hx₂
+    have hwidth : (denseWidth x : ℝ) ≤ stripWidth x := by exact_mod_cast denseWidth_le hx₂
     have hle := hwidth.trans hw
     rw [show (superWidth x : ℝ) = (denseWidth x : ℝ) ^ 2 by simp [superWidth],
       show lg x ^ 3 / x = (lg x) ^ 2 * (lg x / x) by ring]
