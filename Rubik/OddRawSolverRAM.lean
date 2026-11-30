@@ -251,15 +251,31 @@ private theorem exec_select {m w n bound : Nat} (e : Sticker 1 ≃ Fin n)
       Selection w n bound (execute scramble solved) x u :=
   ExecWithin.rename_post packetBank_injective (exec_select_local e hb scramble x hr hm)
 
+private def replayState (bound : Nat) (u : Data 137) : Data 137 :=
+  u.set (solveBank (ReplayAndSolveRAM.replayBank Cube.CenterReplayPass.prefixID))
+    (PreprocessReplay.evenCommonID bound (winner u))
+
 set_option maxHeartbeats 2500000 in
 set_option maxRecDepth 6000 in
-private theorem exec_selected {m w n bound : Nat} (e : Sticker 1 ≃ Fin n)
-    (hw : 0 < w) (hwm : w ≤ m) (hlog₁ : Nat.log 2 (m + 1) + 1 ≤ 4 * w)
-    (hlog₂ : w ≤ Nat.log2 (m + 1)) (scramble : List (Move m)) (x u : Data 137)
-    (hr : InputRegisters m w n bound x) (hm : InputMemory w bound e (execute scramble solved) x.mem)
+private theorem prepare_replay {m w n bound : Nat} (e : Sticker 1 ≃ Fin n)
+    (scramble : List (Move m)) (x u : Data 137) (hr : InputRegisters m w n bound x)
+    (hm : InputMemory w bound e (execute scramble solved) x.mem)
     (selection : Selection w n bound (execute scramble solved) x u) :
-    ∃ y, ExecWithin (wordWidth m w n bound) finishCode u y (1 + (497 * (m * m) + 2 + 276819 * m ^ 2)) ∧
-      Output w n bound (execute scramble solved) y := by
+    let v := replayState bound u
+    let l := replayLayout m w n bound (PreprocessReplay.evenCommonID bound (winner u))
+    let prefixReg := ReplayAndSolveRAM.replayBank Cube.CenterReplayPass.prefixID
+    let replay := (v.comap solveBank).comap ReplayAndSolveRAM.replayBank
+    ExecWithin (wordWidth m w n bound) loadCommon u v 1 ∧
+      Cube.CenterReplayPass.Registers l replay ∧
+      replay.regs Cube.CenterReplayPass.cursor = 0 ∧
+      Cube.CenterReplayPass.Valid (wordWidth m w n bound) l ∧
+      (∀ j < m, v.mem (l.ids + j) < l.radix) ∧
+      (∀ j : Fin m, Cube.PreprocessTable.correction bound (v.mem (l.ids + j.val)) =
+        (localMoves m w n bound u j).flatMap projectMove) ∧
+      Cube.CenterReplayPass.Table l bound v.mem ∧
+      Cube.CenterPlanRAM.InputColors l.colors (restrict (execute scramble solved)) v.mem ∧
+      (∀ a < Cube.CenterSolverRAM.outputBase m w, v.mem a = x.mem a) ∧
+      (∀ r : Fin 105, r ≠ prefixReg → (v.comap solveBank).regs r = (x.comap solveBank).regs r) := by
   let s := selectLayout m w n bound
   let t := translateLayout m w n bound
   let W := wordWidth m w n bound
@@ -342,6 +358,37 @@ private theorem exec_selected {m w n bound : Nat} (e : Sticker 1 ≃ Fin n)
     · have := k.isLt
       dsimp [centerBase, Cube.CenterSolverRAM.outputBase, denseLayout, Cube.CenterSolverRAM.headerBase]
       omega
+  exact ⟨runLoad, replayReady, (replayRegs _ (by decide)).trans hr.replayStart,
+    replayValid, validIds, packetReplay, replayTable, raw, centerFrame, solveRegs⟩
+
+set_option maxHeartbeats 2500000 in
+set_option maxRecDepth 6000 in
+private theorem exec_selected {m w n bound : Nat} (e : Sticker 1 ≃ Fin n)
+    (hw : 0 < w) (hwm : w ≤ m) (hlog₁ : Nat.log 2 (m + 1) + 1 ≤ 4 * w)
+    (hlog₂ : w ≤ Nat.log2 (m + 1)) (scramble : List (Move m)) (x u : Data 137)
+    (hr : InputRegisters m w n bound x) (hm : InputMemory w bound e (execute scramble solved) x.mem)
+    (selection : Selection w n bound (execute scramble solved) x u) :
+    ∃ y, ExecWithin (wordWidth m w n bound) finishCode u y (1 + (497 * (m * m) + 2 + 276819 * m ^ 2)) ∧
+      Output w n bound (execute scramble solved) y := by
+  let s := selectLayout m w n bound
+  let t := translateLayout m w n bound
+  let W := wordWidth m w n bound
+  let centerBase := Cube.CenterSolverRAM.outputBase m w
+  let i := winner u
+  let common := commonMoves bound u
+  let packets := localMoves m w n bound u
+  let shared := PreprocessReplay.evenCommonID bound i
+  let l := replayLayout m w n bound shared
+  let prefixReg := ReplayAndSolveRAM.replayBank Cube.CenterReplayPass.prefixID
+  let v := replayState bound u
+  obtain ⟨runLoad, replayReady, replayStart, replayValid, validIds,
+    packetReplay, replayTable, raw, centerFrame, solveRegs⟩ := prepare_replay e scramble x u hr hm selection
+  obtain ⟨⟨win, commonLength, commonScope, checked, _, _, _⟩, _⟩ := selection
+  have projectedShared := PreprocessReplay.evenCommonID_spec win
+  obtain ⟨keysNear, keysEnd, tableEnd, translatedEnd, replayEnd⟩ := translation_bounds m w n bound shared
+  have keysBeforeDest : t.keys ≤ t.dest :=
+    (Nat.le_add_right _ t.count).trans (keysEnd.le.trans tableEnd)
+  have translatedBeforeReplay : t.dest ≤ l.table := (Nat.le_add_right _ t.count).trans translatedEnd.le
   have centerRegs (r : Fin 82) : ((v.comap solveBank).comap ReplayAndSolveRAM.centerBank).regs r =
       ((x.comap solveBank).comap ReplayAndSolveRAM.centerBank).regs r := by
     apply solveRegs
@@ -376,11 +423,11 @@ private theorem exec_selected {m w n bound : Nat} (e : Sticker 1 ≃ Fin n)
   obtain ⟨y, runSuffix, ⟨solvedAll, stored, last, suffixFrame⟩, suffixRegs⟩ :=
     ExecWithin.rename_post solveBank_injective (ReplayAndSolveRAM.exec l replayValid hw hwm
       hlog₁ hlog₂ (centerWidth_le m w n bound) scramble (v.comap solveBank) replayReady
-      ((replayRegs _ (by decide)).trans hr.replayStart) replayTable validIds rfl scratch raw
+      replayStart replayTable validIds rfl scratch raw
       centerReady common packets commonScope (fun j => (checked j).2) projectedShared.2 packetReplay)
   have finalWinner : y.regs (packetBank PacketSelectRAM.winner) = i := by
     rw [suffixRegs _ (fun a => (packet_ne_solve _ a).symm)]
-    simp only [v, Data.set_regs, Function.update_of_ne (packet_ne_solve _ _), i]
+    simp only [v, replayState, Data.set_regs, Function.update_of_ne (packet_ne_solve _ _), i]
   have finalPacket (j : Fin m) : y.mem (s.dest + j.val) = u.mem (s.dest + j.val) := by
     have hAddr : s.dest + j.val < t.table := Nat.add_lt_add_left j.isLt _
     have hlt : s.dest + j.val < l.scratch := by
@@ -418,5 +465,86 @@ theorem exec {m w n bound : Nat} (e : Sticker 1 ≃ Fin n)
   obtain ⟨u, runPackets, selection⟩ := exec_select e hb scramble x hr hm
   obtain ⟨y, runRest, output⟩ := exec_selected e hw hwm hlog₁ hlog₂ scramble x u hr hm selection
   exact ⟨y, runPackets.seq runRest, output⟩
+
+/-- The odd preprocessing prefix returns the selected packets and the
+ordinary orbit colors after applying them. -/
+def preprocessReplayBank : Fin 23 → Fin 137 :=
+  solveBank ∘ ReplayAndSolveRAM.replayBank
+
+def preprocessCode : Code .standard 137 :=
+  .seq (PacketSelectRAM.code.rename packetBank)
+    (.seq loadCommon (Cube.CenterReplayPass.code.rename preprocessReplayBank))
+
+def preprocessingTime (m bound : Nat) : Nat :=
+  (PreprocessTable.commonWords bound).length * (12 * m + 17) + 24 * m + 30 +
+    (1 + (497 * (m * m) + 2))
+
+set_option maxHeartbeats 2500000 in
+set_option maxRecDepth 6000 in
+theorem exec_preprocess {m w n bound : Nat} (e : Sticker 1 ≃ Fin n)
+    (hb : exceptionalConstant ≤ bound) (scramble : List (Move m)) (x : Data 137)
+    (hr : InputRegisters m w n bound x)
+    (hm : InputMemory w bound e (execute scramble solved) x.mem) :
+    ∃ z, ExecWithin (wordWidth m w n bound) preprocessCode x z (preprocessingTime m bound) ∧
+      let prep := packetWord m w n bound z
+      prep.length ≤ bound * (m + 1) ∧
+      Cube.CenterPlanRAM.InputColors 0 (restrict (execute (scramble ++ prep) solved)) z.mem ∧
+      ∀ d : Fin (m + 1), ∀ s : Sticker m, d ≠ 0 → LocalSticker d s →
+        execute (scramble ++ prep) solved s = solved s := by
+  obtain ⟨u, runPackets, selection⟩ := exec_select e hb scramble x hr hm
+  let s := selectLayout m w n bound
+  let t := translateLayout m w n bound
+  let centerBase := Cube.CenterSolverRAM.outputBase m w
+  let i := winner u
+  let common := commonMoves bound u
+  let packets := localMoves m w n bound u
+  let shared := PreprocessReplay.evenCommonID bound i
+  let l := replayLayout m w n bound shared
+  let v := replayState bound u
+  obtain ⟨runLoad, replayReady, replayStart, replayValid, validIds,
+    packetReplay, replayTable, raw, _, _⟩ := prepare_replay e scramble x u hr hm selection
+  obtain ⟨⟨win, commonLength, commonScope, checked, _, _, _⟩, _⟩ := selection
+  have projectedShared := PreprocessReplay.evenCommonID_spec win
+  obtain ⟨_, _, tableEnd, translatedEnd, replayEnd⟩ := translation_bounds m w n bound shared
+  have translatedBeforeReplay : t.dest ≤ l.table := (Nat.le_add_right _ t.count).trans translatedEnd.le
+  have hinj : Function.Injective preprocessReplayBank :=
+    solveBank_injective.comp (Fin.castLE_injective (by decide))
+  obtain ⟨z, runReplay, ⟨colors, replayFrame⟩, replayRegisters⟩ := ExecWithin.rename_post hinj
+    (PreprocessReplay.exec_colors l replayValid (execute scramble solved) (v.comap preprocessReplayBank)
+      replayReady replayStart replayTable validIds raw
+      common packets projectedShared.2 packetReplay (fun j => (checked j).2.1))
+  have hwinner : winner z = i := by
+    change z.regs (packetBank PacketSelectRAM.winner) = _
+    rw [replayRegisters _ (fun a => (packet_ne_solve _ _).symm)]
+    simp only [v, replayState, Data.set_regs, Function.update_of_ne (packet_ne_solve _ _), i]
+  have hpacket (j : Fin m) : z.mem (s.dest + j.val) = u.mem (s.dest + j.val) := by
+    apply replayFrame _ (Or.inr ?_) (Or.inl ?_)
+    · have hh : Cube.CenterReplayPass.colorEnd l ≤ centerBase := by
+        dsimp [l, replayLayout, Cube.CenterReplayPass.colorEnd, centerBase,
+          Cube.CenterSolverRAM.outputBase, denseLayout, Cube.CenterSolverRAM.headerBase]
+        omega
+      exact hh.trans (by
+        change s.keys ≤ s.dest + j.val
+        unfold s selectLayout
+        exact (Nat.le_add_right ..).trans ((Nat.le_add_right ..).trans
+          ((Nat.le_add_right ..).trans (Nat.le_add_right ..))))
+    · have hAddr : s.dest + j.val < t.table := Nat.add_lt_add_left j.isLt _
+      exact hAddr.trans_le (tableEnd.trans (translatedBeforeReplay.trans replayEnd))
+  have hp : packetWord m w n bound z = assemblePackets common packets := by
+    unfold packetWord commonMoves common
+    rw [hwinner]
+    apply congrArg (assemblePackets (PreprocessTable.commonPacket bound i))
+    funext j
+    exact congrArg (PreprocessTable.localPacket bound) (hpacket j)
+  have hstate : execute (scramble ++ assemblePackets common packets) solved =
+      execute (assemblePackets common packets) (execute scramble solved) := by
+    unfold execute
+    rw [eval_append]
+    rfl
+  refine ⟨z, runPackets.seq (runLoad.seq runReplay), ?_⟩
+  dsimp only
+  rw [hp, hstate]
+  exact ⟨assemblePackets_length_le common packets commonLength (fun j => (checked j).1), colors,
+    assemblePackets_prepares (execute scramble solved) common packets commonScope (fun j => (checked j).2)⟩
 
 end Rubik.Cube.Odd.RawSolverRAM

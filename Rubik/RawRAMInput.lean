@@ -222,4 +222,12 @@ theorem exec_prepared_input {m w n bound : ℕ} (e : Sticker 1 ≃ Fin n)
       (y.comap routeBank).regs CenterStageRAM.output = outputBase m w n bound + rest.length :=
   exec e hw hwm hlog₁ hlog₂ hb scramble _ (prepared_registers e _) (prepared_memory e _)
 
+/-- Run the preprocessing prefix from the reachable input coloring. -/
+theorem exec_preprocess_input {m w n bound : ℕ} (e : Sticker 1 ≃ Fin n)
+    (hb : exceptionalConstant ≤ bound) (scramble : List (Move m)) :
+    let x := prepare w bound e (execute scramble solved)
+    ∃ z, ExecWithin (wordWidth m w n bound) preprocessCode x z (preprocessingTime m bound) ∧
+      Preprocessed m w n bound scramble x z :=
+  exec_preprocess e hb scramble _ (prepared_registers e _) (prepared_memory e _)
+
 end Rubik.Cube.RawSolverRAM

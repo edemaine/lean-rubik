@@ -219,4 +219,16 @@ theorem exec_prepared_input {m w n bound : Nat} (e : Sticker 1 ≃ Fin n)
         outputBase m w n bound + rest.length :=
   exec e hw hwm hlog₁ hlog₂ hb scramble _ (prepared_registers e _) (prepared_memory e _)
 
+/-- Run the odd preprocessing prefix and retain its corrected ordinary orbit colors. -/
+theorem exec_preprocess_input {m w n bound : Nat} (e : Sticker 1 ≃ Fin n)
+    (hb : exceptionalConstant ≤ bound) (scramble : List (Move m)) :
+    let x := prepare w bound e (execute scramble solved)
+    ∃ z, ExecWithin (wordWidth m w n bound) preprocessCode x z (preprocessingTime m bound) ∧
+      let prep := packetWord m w n bound z
+      prep.length ≤ bound * (m + 1) ∧
+      Cube.CenterPlanRAM.InputColors 0 (restrict (execute (scramble ++ prep) solved)) z.mem ∧
+      ∀ d : Fin (m + 1), ∀ s : Sticker m, d ≠ 0 → LocalSticker d s →
+        execute (scramble ++ prep) solved s = solved s :=
+  exec_preprocess e hb scramble _ (prepared_registers e _) (prepared_memory e _)
+
 end Rubik.Cube.Odd.RawSolverRAM

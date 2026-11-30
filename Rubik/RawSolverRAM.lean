@@ -34,10 +34,12 @@ private theorem routeBank_injective : Function.Injective routeBank := by
 def passPrefix : Code .standard 123 :=
   .op (.copy (replayBank CenterReplayPass.prefixID) (selectBank PreprocessSelectRAM.winner))
 
-def code : Code .standard 123 :=
+def preprocessCode : Code .standard 123 :=
   .seq (PreprocessSelectRAM.code.rename selectBank)
-    (.seq passPrefix (.seq (CenterReplayPass.code.rename replayBank)
-      (CenterSolverRAM.code.rename routeBank)))
+    (.seq passPrefix (CenterReplayPass.code.rename replayBank))
+
+def code : Code .standard 123 :=
+  .seq preprocessCode (CenterSolverRAM.code.rename routeBank)
 
 def selectLayout (m w n bound : ℕ) : PreprocessSelectRAM.Layout :=
   let keys := CenterSolverRAM.outputBase m w
@@ -177,23 +179,25 @@ private theorem below_keys {m w n bound a : ℕ} (ha : a < CenterSolverRAM.outpu
   dsimp [replayLayout, selectLayout]
   omega
 
+/-- The preprocessing prefix leaves the corrected orbit colors in the input region
+and retains the bounded packets that produced them. -/
+structure Preprocessed (m w n bound : ℕ) (scramble : List (Move m)) (x z : Data 123) : Prop where
+  prefixLength : (packetWord m w n bound z).length ≤ bound * (m + 1)
+  colors : CenterPlanRAM.InputColors 0 (execute (scramble ++ packetWord m w n bound z) solved) z.mem
+  exceptional : ∀ (j : Fin m) (s : Sticker m), OneDepth j.succ s →
+    execute (scramble ++ packetWord m w n bound z) solved s = solved s
+  routeRegisters : ∀ r : Fin 82, (z.comap routeBank).regs r = (x.comap routeBank).regs r
+  routeMemory : ∀ a, headerBase m ≤ a → a < CenterSolverRAM.outputBase m w → z.mem a = x.mem a
+
 set_option maxHeartbeats 2000000 in
 set_option maxRecDepth 4000 in
-/-- One uniform program solves an even cube from its raw color encoding.
-The output retains the selected local packet identifiers and appends the
-encoded physical moves of the 61-stage center plan. -/
-theorem exec {m w n bound : ℕ} (e : Sticker 1 ≃ Fin n)
-    (hw : 0 < w) (hwm : w ≤ m) (hlog₁ : Nat.log 2 (m + 1) + 1 ≤ 4 * w)
-    (hlog₂ : w ≤ Nat.log2 (m + 1)) (hb : exceptionalConstant ≤ bound)
-    (scramble : List (Move m)) (x : Data 123) (hr : InputRegisters m w n bound x)
+/-- Run the preprocessing packets and replay their effects without invoking a center solver. -/
+theorem exec_preprocess {m w n bound : ℕ} (e : Sticker 1 ≃ Fin n)
+    (hb : exceptionalConstant ≤ bound) (scramble : List (Move m)) (x : Data 123)
+    (hr : InputRegisters m w n bound x)
     (hm : InputMemory w bound e (execute scramble solved) x.mem) :
-    ∃ y, ExecWithin (wordWidth m w n bound) code x y (time m bound) ∧
-      let pre := packetWord m w n bound y
-      let rest := permnet61SortedPlan w (execute pre (execute scramble solved))
-      Solves (pre ++ rest) (execute scramble solved) ∧
-      pre.length ≤ bound * (m + 1) ∧
-      Block.HoldsList (outputBase m w n bound) (rest.map ColumnTurnsRAM.encodeMove) y.mem ∧
-      (y.comap routeBank).regs CenterStageRAM.output = outputBase m w n bound + rest.length := by
+    ∃ z, ExecWithin (wordWidth m w n bound) preprocessCode x z (preprocessingTime m bound) ∧
+      Preprocessed m w n bound scramble x z := by
   let l := selectLayout m w n bound
   let W := wordWidth m w n bound
   let p := denseLayout m w
@@ -285,6 +289,73 @@ theorem exec {m w n bound : ℕ} (e : Sticker 1 ≃ Fin n)
     have hb' := below_keys (n := n) (bound := bound) hb
     have hh : CenterReplayPass.colorEnd l' ≤ a := by simpa [l', replayLayout, CenterReplayPass.colorEnd, headerBase] using ha
     exact (hzFrame a (Or.inr hh) (Or.inl hb'.2)).trans (huFrame a (Or.inl hb'.1))
+  have hpackets : packetWord m w n bound z = pre := by
+    have hwinner : z.regs (selectBank PreprocessSelectRAM.winner) = i := by
+      rw [hzRegs _ (fun a => (select_before_replay _ a).symm)]
+      change (Function.update u.regs (replayBank CenterReplayPass.prefixID) i)
+        (selectBank PreprocessSelectRAM.winner) = i
+      rw [Function.update_of_ne (select_before_replay _ _)]
+    unfold packetWord pre
+    rw [hwinner]
+    change localPreprocess (depthWord 0 (PreprocessTable.outerPacket bound i)) _ =
+      localPreprocess (depthWord 0 (PreprocessTable.outerPacket bound i)) _
+    congr 1
+    funext a
+    dsimp only
+    apply congrArg (fun id => depthWord a.succ (PreprocessTable.correction bound id))
+    apply hzFrame _ (Or.inr ?_) (Or.inl ?_)
+    · have hh : headerBase m ≤ l.dest := hvisible.1.trans (hvisible.2.trans (by
+        change p.table ≤ p.table + 6 ^ 24 + m + l.count * l.tableSize
+        omega))
+      have he : CenterReplayPass.colorEnd l' = headerBase m := by
+        simp [l', replayLayout, CenterReplayPass.colorEnd, headerBase]
+      rw [he]
+      exact hh.trans (Nat.le_add_right ..)
+    · change l.dest + a.val < l'.table + 48 * (l.count * l'.radix * l'.radix)
+      have hh : l.dest + a.val < l'.table := Nat.add_lt_add_left a.isLt _
+      exact hh.trans_le (Nat.le_add_right ..)
+  refine ⟨z, ?_, ⟨hpackets ▸ hprepack, ?_, ?_, hrouteRegs, hrouteMem⟩⟩
+  · apply (hu.seq (hv.seq hz)).mono
+    change l.count * (12 * m + 17) + 12 * m + 14 + (1 + (497 * (m * m) + 2)) ≤ preprocessingTime m bound
+    unfold preprocessingTime
+    change l.count * (12 * m + 17) + 12 * m + 14 + (1 + (497 * (m * m) + 2)) ≤
+      l.count * (12 * m + 17) + 12 * m + 17 + 497 * (m * m)
+    omega
+  · rw [hpackets, hcat]
+    exact hzColors
+  · rw [hpackets, hcat]
+    exact hprep.2.2.2
+
+set_option maxHeartbeats 2000000 in
+set_option maxRecDepth 4000 in
+/-- One uniform program solves an even cube from its raw color encoding.
+The output retains the selected local packet identifiers and appends the
+encoded physical moves of the 61-stage center plan. -/
+theorem exec {m w n bound : ℕ} (e : Sticker 1 ≃ Fin n)
+    (hw : 0 < w) (hwm : w ≤ m) (hlog₁ : Nat.log 2 (m + 1) + 1 ≤ 4 * w)
+    (hlog₂ : w ≤ Nat.log2 (m + 1)) (hb : exceptionalConstant ≤ bound)
+    (scramble : List (Move m)) (x : Data 123) (hr : InputRegisters m w n bound x)
+    (hm : InputMemory w bound e (execute scramble solved) x.mem) :
+    ∃ y, ExecWithin (wordWidth m w n bound) code x y (time m bound) ∧
+      let pre := packetWord m w n bound y
+      let rest := permnet61SortedPlan w (execute pre (execute scramble solved))
+      Solves (pre ++ rest) (execute scramble solved) ∧
+      pre.length ≤ bound * (m + 1) ∧
+      Block.HoldsList (outputBase m w n bound) (rest.map ColumnTurnsRAM.encodeMove) y.mem ∧
+      (y.comap routeBank).regs CenterStageRAM.output = outputBase m w n bound + rest.length := by
+  let l := selectLayout m w n bound
+  let W := wordWidth m w n bound
+  let p := denseLayout m w
+  let q := execute scramble solved
+  obtain ⟨z, hz, hprepared⟩ := exec_preprocess e hb scramble x hr hm
+  let pre := packetWord m w n bound z
+  have hcat : execute (scramble ++ pre) solved = execute pre q := by
+    unfold execute
+    rw [eval_append]
+    rfl
+  have hvisible := visible_range m w
+  have hrouteRegs := hprepared.routeRegisters
+  have hrouteMem := hprepared.routeMemory
   have hhead : Block.HoldsList ((z.comap routeBank).regs CenterStageRAM.cursor)
       (headers p 0 ((z.comap routeBank).regs CenterStageRAM.cursor) 61) (z.comap routeBank).mem := by
     rw [hrouteRegs, hr.routeStart]
@@ -307,9 +378,7 @@ theorem exec {m w n bound : ℕ} (e : Sticker 1 ≃ Fin n)
   have hstageEntry : (z.comap routeBank).regs CenterStageRAM.cursor + 61 * CenterSolverRAM.Params.headerSpan p ≤
       p.masks := by rw [hrouteRegs, hr.routeStart]; rfl
   have hstageColors : CenterPlanRAM.InputColors p.colors (execute (scramble ++ pre) solved)
-      (z.comap routeBank).mem := by
-    rw [hcat]
-    exact hzColors
+      (z.comap routeBank).mem := hprepared.colors
   have hstageTable (a : ℕ) (ha : a < 6 ^ 24) :
       (z.comap routeBank).mem (p.table + a) = orbitRoutingTable a := by
     rw [show (z.comap routeBank).mem = z.mem from rfl,
@@ -320,53 +389,37 @@ theorem exec {m w n bound : ℕ} (e : Sticker 1 ≃ Fin n)
     exact Nat.le_add_right .. |>.trans (Nat.le_add_right ..)
   have hstageFit : Fits W ((z.comap routeBank).regs CenterStageRAM.output +
       61 * perStageCapacity p) := houtReg.symm ▸ route_fit m w n bound
-  have hstagePrep : ∀ (j : Fin m) (s : Sticker m), OneDepth j.succ s →
-      execute (scramble ++ pre) solved s = solved s := by
-    rw [hcat]
-    exact hprep.2.2.2
+  have hstagePrep := hprepared.exceptional
   obtain ⟨y, hy, ⟨hsolve, hyOut, hyLen, _, hyFrame⟩, hyRegs⟩ := ExecWithin.rename_post routeBank_injective
     (CenterSolverRAM.exec hword hlog₁ hlog₂ (scramble ++ pre) (z.comap routeBank)
       ((hrouteRegs _).trans hr.routeOne) hhead hstageEntry hstageColors hstageTable houtDis
       hstageFit hstagePrep)
   dsimp only [Data.comap] at hyFrame
-  have hfinalWinner : y.regs (selectBank PreprocessSelectRAM.winner) = i := by
-    rw [hyRegs _ (fun a => (select_before_route _ a).symm),
-      hzRegs _ (fun a => (select_before_replay _ a).symm)]
-    change (Function.update u.regs (replayBank CenterReplayPass.prefixID) i)
-      (selectBank PreprocessSelectRAM.winner) = i
-    rw [Function.update_of_ne (select_before_replay _ _)]
-  have hfinalPacket (a : Fin m) : y.mem (l.dest + a.val) = u.mem (l.dest + a.val) := by
+  have hfinalWinner : y.regs (selectBank PreprocessSelectRAM.winner) =
+      z.regs (selectBank PreprocessSelectRAM.winner) :=
+    hyRegs _ (fun a => (select_before_route _ a).symm)
+  have hfinalPacket (a : Fin m) : y.mem (l.dest + a.val) = z.mem (l.dest + a.val) := by
     have hIdLower : p.table ≤ l.dest := by
       change p.table ≤ p.table + 6 ^ 24 + m + l.count * l.tableSize
       omega
-    have hIdUpper : l.dest + a.val < l'.table := by
-      change l.dest + a.val < l.dest + m
-      exact Nat.add_lt_add_left a.isLt _
-    have hIdScratch : l.dest + a.val < l'.scratch := hIdUpper.trans_le (Nat.le_add_right ..)
+    have hIdUpper : l.dest + a.val < (replayLayout m w n bound 0).scratch :=
+      (Nat.add_lt_add_left a.isLt l.dest).trans_le (Nat.le_add_right ..)
     have hbelow : l.dest + a.val < (z.comap routeBank).regs CenterStageRAM.output := by
       rw [houtReg]
-      exact hIdScratch.trans_le (Nat.le_add_right ..)
-    exact (hyFrame (l.dest + a.val)
-      ⟨Or.inr (hword.workspace_end.trans (hIdLower.trans (Nat.le_add_right ..))), Or.inl hbelow⟩).trans
-      (hzFrame _ (Or.inr (by
-        simpa [l', replayLayout, CenterReplayPass.colorEnd, headerBase] using
-          (hvisible.1.trans (hvisible.2.trans (hIdLower.trans (Nat.le_add_right ..)))))) (Or.inl hIdScratch))
+      exact hIdUpper.trans_le (Nat.le_add_right ..)
+    exact hyFrame (l.dest + a.val)
+      ⟨Or.inr (hword.workspace_end.trans (hIdLower.trans (Nat.le_add_right ..))), Or.inl hbelow⟩
   have hfinalPre : packetWord m w n bound y = pre := by
     unfold packetWord pre
     rw [hfinalWinner]
-    change localPreprocess (depthWord 0 (PreprocessTable.outerPacket bound i)) _ =
-      localPreprocess (depthWord 0 (PreprocessTable.outerPacket bound i)) _
+    let key := z.regs (selectBank PreprocessSelectRAM.winner)
+    change localPreprocess (depthWord 0 (PreprocessTable.outerPacket bound key)) _ =
+      localPreprocess (depthWord 0 (PreprocessTable.outerPacket bound key)) _
     congr 1
     funext a
     dsimp only
     exact congrArg (fun id => depthWord a.succ (PreprocessTable.correction bound id)) (hfinalPacket a)
-  refine ⟨y, ?_, ?_⟩
-  · apply (hu.seq (hv.seq (hz.seq hy))).mono
-    change l.count * (12 * m + 17) + 12 * m + 14 + (1 + (497 * (m * m) + 2 + 276819 * m ^ 2)) ≤ time m bound
-    unfold time preprocessingTime
-    change l.count * (12 * m + 17) + 12 * m + 14 + (1 + (497 * (m * m) + 2 + 276819 * m ^ 2)) ≤
-      l.count * (12 * m + 17) + 12 * m + 17 + 497 * (m * m) + 276819 * m ^ 2
-    omega
+  refine ⟨y, hz.seq hy, ?_⟩
   · dsimp only
     rw [hfinalPre]
     change Solves (permnet61SortedPlan w (execute (scramble ++ pre) solved)) (execute (scramble ++ pre) solved) at hsolve
@@ -376,7 +429,7 @@ theorem exec {m w n bound : ℕ} (e : Sticker 1 ≃ Fin n)
       (permnet61SortedPlan w (execute (scramble ++ pre) solved)).length at hyLen
     rw [hcat] at hsolve hyOut hyLen
     rw [houtReg] at hyOut hyLen
-    refine ⟨?_, hprepack, hyOut, hyLen⟩
+    refine ⟨?_, hprepared.prefixLength, hyOut, hyLen⟩
     unfold Solves execute at *
     rw [eval_append]
     exact hsolve
