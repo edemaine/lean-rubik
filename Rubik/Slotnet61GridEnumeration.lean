@@ -246,4 +246,59 @@ theorem rowBlock_eq {m d W width : ℕ} (hm : d ≤ m) (hW : 0 < W)
     exact Nat.lt_succ_of_le (Nat.div_le_div_right (c := width) ht)
   exact ⟨hlt, substrip_interval _ _ hlt⟩
 
+structure SubstripInterval (m : ℕ) where
+  first : ℕ
+  height : ℕ
+  fit : first + height ≤ m
+
+def SubstripInterval.rows {m : ℕ} (b : SubstripInterval m) : List (Fin (m + 1)) :=
+  intervalRows b.fit
+
+/-- Arithmetic block descriptors in the order of the schedule, including
+the last descriptor of height zero when a strip divides evenly. -/
+def stripBlocks {m d : ℕ} (hm : d ≤ m) (W width k : ℕ) : List (SubstripInterval m) :=
+  List.ofFn fun j : Fin (stripHeight d W k / width + 1) =>
+    ⟨substripStart (stripStart d W k) width j.val,
+      substripHeight (stripHeight d W k) width j.val,
+      substrip_fit (stripHeight_fit hm) (Nat.le_of_lt_succ j.isLt)⟩
+
+theorem stripBlocks_length {m d : ℕ} (hm : d ≤ m) (W width k : ℕ) :
+    (stripBlocks hm W width k).length = stripHeight d W k / width + 1 := List.length_ofFn
+
+theorem stripBlocks_rows {m d : ℕ} (hm : d ≤ m) {W : ℕ} (hW : 0 < W) (width k : ℕ) :
+    (stripBlocks hm W width k).map SubstripInterval.rows =
+      RowChunks.chunks width (depthList (stripRowsWithin (activeDepths m d) W k)) := by
+  rw [strip_interval hm hW]
+  apply List.ext_getElem
+  · simp only [List.length_map, stripBlocks_length, RowChunks.chunks_length, intervalRows_length]
+  · intro j hj hk
+    rw [List.getElem_map, substrip_interval]
+    simp only [stripBlocks, List.getElem_ofFn, SubstripInterval.rows]
+
+theorem SubstripInterval.mem_rows {m : ℕ} (b : SubstripInterval m) (j : Fin m) :
+    j.succ ∈ b.rows ↔ b.first ≤ j.val ∧ j.val < b.first + b.height := by
+  rw [SubstripInterval.rows, intervalRows_eq, mem_depthList, Finset.mem_map]
+  simp only [Finset.mem_univ, true_and]
+  constructor
+  · rintro ⟨i, hi⟩
+    have h : b.first + i.val = j.val := congrArg Fin.val hi
+    have := i.isLt
+    omega
+  · rintro ⟨hl, hr⟩
+    exact ⟨⟨j.val - b.first, by omega⟩, Fin.ext (by change b.first + (j.val - b.first) = j.val; omega)⟩
+
+theorem stripBlocks_total {m d : ℕ} (hm : d ≤ m) {W : ℕ} (hW : 0 < W) (width : ℕ) :
+    ((List.range (m / W + 1)).map fun k => (stripBlocks hm W width k).length).sum ≤ 2 * m + 1 := by
+  have hs : ((List.range (m / W + 1)).map fun k => stripHeight d W k).sum ≤ m := by
+    have hp := partition_row_count (activeDepths m d) (W := W)
+    simp only [partitionStrips, List.map_map, Function.comp_def, strip_interval hm hW, intervalRows_length] at hp
+    exact hp.le.trans ((Finset.card_le_univ _).trans_eq (Fintype.card_fin m))
+  calc
+    _ ≤ ((List.range (m / W + 1)).map fun k => stripHeight d W k + 1).sum :=
+      List.sum_le_sum (fun k _ => by rw [stripBlocks_length]; exact Nat.succ_le_succ (Nat.div_le_self ..))
+    _ = ((List.range (m / W + 1)).map fun k => stripHeight d W k).sum + (m / W + 1) := by
+      rw [List.sum_map_add]
+      simp
+    _ ≤ _ := by have h := Nat.div_le_self m W; omega
+
 end Rubik.Cube.Slotnet61

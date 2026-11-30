@@ -113,6 +113,7 @@ public import Rubik.Slotnet61CacheInit
 public import Rubik.Slotnet61Incidences
 public import Rubik.Slotnet61GridEnumeration
 public import Rubik.Slotnet61RowBlockRAM
+public import Rubik.Slotnet61GridCursorRAM
 public import Rubik.Slotnet61BlockRecords
 public import Rubik.Slotnet61DepthIncidence
 public import Rubik.Slotnet61GroupedOutput

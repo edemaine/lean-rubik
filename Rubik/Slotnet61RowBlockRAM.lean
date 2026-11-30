@@ -25,10 +25,10 @@ abbrev offset : Fin 10 := 7
 abbrev first : Fin 10 := 8
 abbrev height : Fin 10 := 9
 
-def minimum (a b : Fin 10) : Code .standard 10 :=
+def minimum {r : ℕ} (a b : Fin r) : Code .standard r :=
   .branch (.lt a b) (.op (.copy a a)) (.op (.copy a b))
 
-private theorem minimum_exec {W : ℕ} (x : Data 10) (a b : Fin 10) :
+theorem minimum_exec {W r : ℕ} (x : Data r) (a b : Fin r) :
     ExecWithin W (minimum a b) x (x.set a (min (x.regs a) (x.regs b))) 3 := by
   unfold minimum
   by_cases h : x.regs a < x.regs b
