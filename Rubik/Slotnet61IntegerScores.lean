@@ -82,11 +82,13 @@ theorem product_replace (stage : Fin 61) (scramble : List (Move m))
   intro r hr
   rw [Function.update_of_ne (mem_erase.mp hr).1]
 
-def letters : ℕ := Nat.factorial 24 / 2
+def letters : ℕ := 310224200866619719680000
+
+theorem letters_factorial : letters = Nat.factorial 24 / 2 := by
+  norm_num [letters, Nat.factorial]
 
 theorem letters_eq : letters = Fintype.card EvenWires := by
-  rw [card_alternatingGroup, Fintype.card_fin]
-  rfl
+  simpa only [card_alternatingGroup, Fintype.card_fin] using letters_factorial
 
 def denominator (budget : ℕ) : ℕ := letters * den ^ budget
 

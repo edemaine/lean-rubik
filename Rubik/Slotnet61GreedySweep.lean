@@ -73,6 +73,19 @@ structure Layout.Memory (l : Layout m) (blocks : List (SelectionBlock m)) (mem :
   cache : CacheProducts mem l.cache scramble blocks assign
   static : ∀ j : Fin m, done ≤ j.val → l.StaticWords blocks mem u scramble rank j
 
+theorem Layout.initialMemory (l : Layout m) (blocks : List (SelectionBlock m)) (mem : ℕ → ℕ)
+    (u : ℕ) (scramble : List (Move m)) (rank : EvenWires ≃ Fin letters)
+    (hheader : ∀ j : Fin m, mem (l.header + 3 * j.val) = l.terms j ∧
+      mem (l.header + 3 * j.val + 1) = l.selectors j ∧
+      mem (l.header + 3 * j.val + 2) = termCount blocks j)
+    (hfixed : ∀ i : Fin letters, mem (l.fixedRanks + i.val) = i.val)
+    (hrank : ∀ j : Fin m, mem (l.ranks + j.val) = letters)
+    (hcache : CacheProducts mem l.cache scramble blocks (fun _ => none))
+    (hstat : ∀ j : Fin m, l.StaticWords blocks mem u scramble rank j) :
+    l.Memory blocks mem u scramble rank 0 (fun _ => none) := by
+  refine ⟨hheader, hfixed, hrank, hcache, ?_⟩
+  exact fun j _ => hstat j
+
 private theorem Layout.staticTrial {l : Layout m} {bs : List (SelectionBlock m)} {mem : ℕ → ℕ}
     {u : ℕ} {scramble : List (Move m)} {rank : EvenWires ≃ Fin letters} {done : ℕ}
     {assign : Fin m → Option EvenWires} (h : l.Memory bs mem u scramble rank done assign)
@@ -181,7 +194,7 @@ private theorem weight_fits (e : Entry m) (u : ℕ) (scramble : List (Move m))
     exact Nat.le_mul_of_pos_right _ hpow
   have hd : 2 * den ≤ 2 ^ 44 := by norm_num [den]
   have hm : m + 1 < 2 ^ L := (Nat.log2_lt (by omega)).mp (Nat.lt_succ_self _)
-  have ha : letters ≤ 2 ^ 84 := by norm_num [letters, Nat.factorial]
+  have ha : letters ≤ 2 ^ 84 := by norm_num [letters]
   have hcard : e.rows.card ≤ 2 ^ L :=
     (Finset.card_le_univ e.rows).trans (by simpa only [Fintype.card_fin] using (show m ≤ 2 ^ L by omega))
   apply (hw.trans (hwq.trans (Nat.mul_le_mul (Nat.mul_le_mul hcard ha) (Nat.pow_le_pow_left hd _)))).trans_lt

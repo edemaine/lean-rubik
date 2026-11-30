@@ -178,7 +178,7 @@ def scoreWordWidth (m u : ℕ) : ℕ :=
 theorem incidentScore_fits {u W : ℕ} (hu : 0 < u) (D : Finset (Fin m))
     (scramble : List (Move m)) (j : Fin m) (p : Fin m → Option EvenWires) :
     Cslib.WordRAM.Fits (scoreWordWidth m u) (incidentScore u scramble (gridSelection u W D) j p) := by
-  have ha : 6 * letters < 2 ^ 84 := by norm_num [letters, Nat.factorial]
+  have ha : 6 * letters < 2 ^ 84 := by norm_num [letters]
   let l := Nat.log2 (m + 1) + 1
   have hm : m ≤ 2 ^ l :=
     le_of_lt ((Nat.lt_succ_self m).trans ((Nat.log2_lt (by omega)).mp (Nat.lt_succ_self _)))
