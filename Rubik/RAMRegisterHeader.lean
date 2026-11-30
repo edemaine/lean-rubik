@@ -80,6 +80,7 @@ theorem exec_stream {w n base : ℕ} (cursor stop one : Fin r) (registers : List
     (hbody : ∀ i : Fin n, ∀ z a, P i.val z → a.mem = z.mem →
       a.regs cursor = base + (i.val + 1) * registers.length →
       a.regs stop = base + n * registers.length → a.regs one = 1 →
+      (∀ j, j ≠ cursor → j ∉ registers → a.regs j = z.regs j) →
       (∀ p ∈ fields i, a.regs p.1 = p.2) →
       ∃ y, ExecWithin w body a y (cost i.val) ∧ P (i.val + 1) y ∧
         y.regs cursor = a.regs cursor ∧ y.regs stop = a.regs stop ∧ y.regs one = a.regs one)
@@ -119,7 +120,8 @@ theorem exec_stream {w n base : ℕ} (cursor stop one : Fin r) (registers : List
       have ha1 : a.regs one = 1 := (haFrame one hne.symm (by
         rw [hreg i]
         exact fun h => (hsafe one h).2 rfl)).trans hz1
-      obtain ⟨q, hq, hqP, hqc, hqn, hq1⟩ := hbody i z a hzP ham hac' han ha1 hvals
+      obtain ⟨q, hq, hqP, hqc, hqn, hq1⟩ := hbody i z a hzP ham hac' han ha1
+        (fun j hj hn => haFrame j hj (by rwa [hreg i])) hvals
       have hqc' := hqc.trans hac'
       have hpay := hcost j hj'
       refine ⟨q, _, ha.seq hq, ⟨j + 1, hj', hqP, hqc', hqn.trans han, hq1.trans ha1⟩, ?_⟩

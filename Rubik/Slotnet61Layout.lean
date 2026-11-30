@@ -94,6 +94,9 @@ private theorem physical_word_limits :
     physicalStages.all (fun t => decide (t.baseline.length ≤ 64 ∧ t.switch.length ≤ 16)) = true := by
   decide +kernel
 
+theorem stageWord_limits (i : Fin 61) : (stageAt i).baseline.length ≤ 64 ∧ (stageAt i).switch.length ≤ 16 :=
+  of_decide_eq_true (List.all_eq_true.mp physical_word_limits _ (stageAt_mem i))
+
 def overweightCost {m : ℕ} (i : Fin 61) (unit : ℕ) (cols : List (Fin (m + 1)))
     (choice : Fin (m + 1) → Fin (m + 1) → Bool) (blocks : List (List (Fin (m + 1)))) : ℕ :=
   (blocks.map fun rows =>
@@ -111,8 +114,7 @@ theorem compileStage_length_le {m : ℕ} (i : Fin 61) {u : ℕ} (hu : 0 < u)
   let K := substripLimit i u
   let patterns := fun block => OneTurnStage.sparsePatterns block cols K choice
   let Z : ℕ := 2 ^ (176 * u)
-  have hlim : (stageAt i).baseline.length ≤ 64 ∧ (stageAt i).switch.length ≤ 16 :=
-    of_decide_eq_true (List.all_eq_true.mp physical_word_limits _ (stageAt_mem i))
+  have hlim := stageWord_limits i
   have hblock (b : List (Fin (m + 1))) (hb : b ∈ blocks) (index : ℕ) :
       ((SlotnetColumnFrame.framedStage (stageAt i) index).sparseStripWord b cols (patterns b) choice).length ≤
         cols.length + 404 * (b.length + 1) +

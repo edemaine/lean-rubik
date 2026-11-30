@@ -426,7 +426,7 @@ theorem exec {u W w raw table origin desc : ℕ} (hu : 0 < u) (D : Finset (Fin m
     cursor limit one registers (RawTrialRecord.code.rename bank) descriptor P (fun _ => 199) remaining x
     (by decide) (by decide) (by decide) (fun k => fields_registers u raw table origin rank (ks.get k))
     (by decide) (hf.of_le (hdescEnd.trans hsel)) htime hdesc'
-    (fun k z a hz hm _ _ _ hv => hbody k z a hz hm hv) (by decide) (by decide)
+    (fun k z a hz hm _ _ _ _ hv => hbody k z a hz hm hv) (by decide) (by decide)
     ⟨fun _ hi => (List.not_mem_nil hi).elim, fun _ _ => rfl⟩ hc hn h1
   have hbound : remaining 0 + 2 ≤ initTime m := by
     have hl := indices_length_le (W := W) hu D

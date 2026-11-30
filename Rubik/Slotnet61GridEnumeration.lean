@@ -301,4 +301,22 @@ theorem stripBlocks_total {m d : ℕ} (hm : d ≤ m) {W : ℕ} (hW : 0 < W) (wid
       simp
     _ ≤ _ := by have h := Nat.div_le_self m W; omega
 
+theorem stripBlocks_height_sum {m d : ℕ} (hm : d ≤ m) {W : ℕ} (hW : 0 < W)
+    {b : ℕ} (hb : 0 < b) (k : ℕ) :
+    ((stripBlocks hm W b k).map SubstripInterval.height).sum = stripHeight d W k := by
+  have hrows := congrArg (fun xs : List (List (Fin (m + 1))) => xs.flatten.length)
+    (stripBlocks_rows hm hW b k)
+  rw [RowChunks.chunks_flatten _ hb, List.length_flatten, List.map_map] at hrows
+  simpa only [Function.comp_def, SubstripInterval.rows, intervalRows_length, strip_interval hm hW] using hrows
+
+theorem stripBlocks_member {m d : ℕ} (hm : d ≤ m) {W : ℕ} (hW : 0 < W)
+    (width k : ℕ) (b : SubstripInterval m) (hb : b ∈ stripBlocks hm W width k)
+    (r : Fin m) (hr : r.succ ∈ b.rows) : r.val < d ∧ r.val / W = k := by
+  have hmem : b.rows ∈ RowChunks.chunks width (depthList (stripRowsWithin (activeDepths m d) W k)) := by
+    rw [← stripBlocks_rows hm hW width k]
+    exact List.mem_map_of_mem hb
+  have hn := (RowChunks.mem_chunks _ _ _ hmem).1.subset hr
+  have hs := (mem_depthList _ r).mp hn
+  simpa [stripRowsWithin, RectangleStage.stripRows, activeDepths, and_comm] using hs
+
 end Rubik.Cube.Slotnet61

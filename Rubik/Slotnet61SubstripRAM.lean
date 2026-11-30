@@ -2,6 +2,7 @@ module
 
 public import Rubik.Slotnet61BlockRecords
 public import Rubik.Slotnet61BlockEmission
+public import Rubik.Slotnet61EmitTime
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import Mathlib.Tactic
@@ -46,6 +47,33 @@ def stripLayout (h first m src sentinel count : ℕ) : StripTurnsRAM.Layout :=
 def room (m h : ℕ) (t : OneTurnStage) : ℕ :=
   2 * t.baseline.length * (h + 1) + (runTemplate t).length * ((h + 2) * m)
 
+def cost (m h keyBits : ℕ) : ℕ :=
+  timeBound m keyBits + (530 * h + 978) * m + 5252 * (h + 1) + 12
+
+theorem native_cost_le (i : Fin 61) (frame : ℕ) (l : StripTurnsRAM.Layout) (keys : List ℕ)
+    (keyBits : ℕ) (hcols : keys.length ≤ l.cols) :
+    StripRecordsRAM.prepareTime l.height l.cols + timeBound l.cols keyBits + 15 * l.cols + 4 +
+        blockTime l (SlotnetColumnFrame.framedStage (stageAt i) frame) keys ≤
+      cost l.cols l.height keyBits := by
+  let t := SlotnetColumnFrame.framedStage (stageAt i) frame
+  have hB : t.baseline.length ≤ 202 := by
+    have h₀ := (stageWord_limits i).1
+    have h₁ := SlotnetColumnFrame.framedStage_baseline_length (stageAt i) frame
+    change t.baseline.length ≤ _ at h₁
+    omega
+  have hbase : 2 * t.baseline.length * (13 * l.height + 12) ≤ 5252 * (l.height + 1) := by
+    calc
+      _ ≤ (2 * 202) * (13 * l.height + 12) := Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 2 hB)
+      _ ≤ _ := by omega
+  have hrun := (RunEmission.stage_budget_le i frame l keys).trans
+    (Nat.add_le_add_right (Nat.mul_le_mul_left _ hcols) 2)
+  change StripTurnsRAM.budget l (runTemplate t) (runs l.cols keys) ≤ _ at hrun
+  calc
+    _ ≤ StripRecordsRAM.prepareTime l.height l.cols + timeBound l.cols keyBits + 15 * l.cols + 4 +
+          (5252 * (l.height + 1) + ((951 + 520 * l.height) * l.cols + 2) + 4) :=
+      Nat.add_le_add_left (Nat.add_le_add_right (Nat.add_le_add hbase hrun) 4) _
+    _ = _ := by unfold cost StripRecordsRAM.prepareTime; ring
+
 theorem exec {w m h first target d W k start tmp src stage keyBits mask sentinel : ℕ}
     (x : Data 95) (rows : Fin h ↪ Fin m) (t : OneTurnStage)
     (hm : 0 < m) (hrows : ∀ i, (rows i).val = first + i.val)
@@ -70,7 +98,8 @@ theorem exec {w m h first target d W k start tmp src stage keyBits mask sentinel
       keys.Perm ((BlockRecords.outside m d W k).map (stripRecord f)) ∧ keys.Pairwise (· < ·) ∧
       Block.HoldsList target ((blockMoves rows t keys).map ColumnTurnsRAM.encodeMove) y.mem ∧
       (y.comap movesBank).regs rowDest = target + (blockMoves rows t keys).length ∧
-      ∀ a, a < tmp ∨ (target + (blockMoves rows t keys).length ≤ a) → y.mem a = x.mem a := by
+      ∀ a, (a < tmp ∨ src + m ≤ a) →
+        (a < target ∨ target + (blockMoves rows t keys).length ≤ a) → y.mem a = x.mem a := by
   obtain ⟨a, ha, ⟨keys, hk, hperm, hsorted, hEnd, hFrame⟩, haReg⟩ :=
     ExecWithin.rename_post record_injective
       (BlockRecords.exec (x.comap recordBank) hm hSort hFilter hsep hsep' hAddr (hSpace.of_le (by omega))
@@ -144,12 +173,8 @@ theorem exec {w m h first target d W k start tmp src stage keyBits mask sentinel
       (by change src + keys.length ≤ target; omega) hbSpace)
   have htime := ha.seq (hb.seq hy)
   refine ⟨y, keys, htime.mono (by change _ ≤ StripRecordsRAM.prepareTime h m + timeBound m keyBits + 15 * m + 4 + blockTime l t keys; omega), hperm, hsorted, hyWords, hyDest, ?_⟩
-  intro v hv
-  let len := (blockMoves rows t keys).length
-  have hbMem : y.mem v = a.mem v := hyFrame v (by
-    change v < target ∨ target + len ≤ v
-    omega)
-  exact hbMem.trans (hFrame v (by omega))
+  intro v hwv hov
+  exact (hyFrame v hov).trans (hFrame v hwv)
 
 theorem block_action {m h d W k first base : ℕ} (hm : 2 ≤ m) (rows : Fin h ↪ Fin m)
     (scramble : List (Move m)) (alphabet : Fin IntegerScores.letters → EvenWires)
@@ -182,5 +207,19 @@ theorem block_action {m h d W k first base : ℕ} (hm : 2 ≤ m) (rows : Fin h �
   · exact (physical_reference_idle _ (stageAt_mem i)).2
   · exact BlockRecords.fromRouteMasks rows scramble alphabet sample i mem hrows hstrip hcolors keys hp
   · exact hs
+
+def sortedKeys {m h : ℕ} (d W k start stage : ℕ) (mem : ℕ → ℕ) : List ℕ :=
+  ((BlockRecords.outside m d W k).map
+    (stripRecord (StripRecordsRAM.hit (rows := h) (cols := m) mem start stage))).mergeSort (· ≤ ·)
+
+theorem keys_eq {m h d W k start stage : ℕ} {mem : ℕ → ℕ} (keys : List ℕ)
+    (hp : keys.Perm ((BlockRecords.outside m d W k).map
+      (stripRecord (StripRecordsRAM.hit (rows := h) (cols := m) mem start stage))))
+    (hs : keys.Pairwise (· < ·)) :
+    keys = sortedKeys (m := m) (h := h) d W k start stage mem := by
+  let xs := (BlockRecords.outside m d W k).map
+    (stripRecord (StripRecordsRAM.hit (rows := h) (cols := m) mem start stage))
+  have hperm := hp.trans (List.mergeSort_perm xs (· ≤ ·)).symm
+  exact hperm.eq_of_pairwise' (hs.imp Nat.le_of_lt) (List.pairwise_mergeSort' _ xs)
 
 end Rubik.Cube.Slotnet61.SubstripRAM

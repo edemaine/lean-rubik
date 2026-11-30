@@ -98,6 +98,7 @@ public import Rubik.Slotnet61RareChoices
 public import Rubik.Slotnet61ChoiceWords
 public import Rubik.Slotnet61ColorSampling
 public import Rubik.Slotnet61SampleRows
+public import Rubik.Slotnet61RepairTemplate
 public import Rubik.Slotnet61OddBound
 public import Rubik.Slotnet61LocalRouting
 public import Rubik.Slotnet61OrbitLookup
@@ -120,6 +121,7 @@ public import Rubik.Slotnet61DepthIncidence
 public import Rubik.Slotnet61GroupedOutput
 public import Rubik.Slotnet61SortTime
 public import Rubik.Slotnet61EmitTime
+public import Rubik.Slotnet61GridJobs
 public import Rubik.Slotnet61BlockEmission
 public import Rubik.Slotnet61SubstripRAM
 public import Rubik.Slotnet61RAMBudgets
