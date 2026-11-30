@@ -55,22 +55,17 @@ private theorem suffixKey_succ (q : Fin 24 → Color) (j : ℕ) (hj : j < 24) :
     simp only [orbitDigits, List.getElem_ofFn]
   rw [suffixKey, hdrop, Nat.ofDigits_cons, suffixKey, Nat.add_comm, Nat.mul_comm]
 
-/-- Read the colors in reverse digit order, and look up the certified route.
-The address arithmetic, all color loads, and the table lookup take 172 instructions. -/
-theorem exec {W base tableBase : ℕ} (x : Data 10) (q : Fin 24 → Color)
-    (hq : Reorders orbitTarget q)
+/-- Pack one orbit into a base-six key while retaining the table register. -/
+theorem exec_pack {W base : ℕ} (x : Data 10) (q : Fin 24 → Color)
     (hc : x.regs cursor = 0) (hl : x.regs limit = 24) (ha : x.regs lastAddr = base + 23)
     (h1 : x.regs one = 1) (h6 : x.regs six = 6) (hk : x.regs key = 0)
-    (ht : x.regs table = tableBase)
     (hcolors : ∀ i : Fin 24, x.mem (base + i.val) = (q i).val)
-    (htable : ∀ k < 6 ^ 24, x.mem (tableBase + k) = orbitRoutingTable k)
-    (hfit : Fits W (tableBase + 6 ^ 24)) (haddr : Fits W (base + 23)) :
-    ∃ y : Data 10, ExecWithin W code x y 172 ∧ y.mem = x.mem ∧
-      y.regs mask = orbitMaskWord q ∧
-      runMask (colorNetwork physical61Swaps) (physical61Mask q) q = orbitTarget := by
+    (hfit : Fits W (6 ^ 24)) (haddr : Fits W (base + 23)) :
+    ∃ y : Data 10, ExecWithin W pack x y 170 ∧ y.mem = x.mem ∧
+      y.regs key = orbitKey q ∧ y.regs table = x.regs table := by
   let P (j : ℕ) (y : Data 10) : Prop :=
     y.regs limit = 24 ∧ y.regs lastAddr = base + 23 ∧ y.regs one = 1 ∧
-    y.regs six = 6 ∧ y.regs table = tableBase ∧ y.mem = x.mem ∧ y.regs key = suffixKey q j
+    y.regs six = 6 ∧ y.regs table = x.regs table ∧ y.mem = x.mem ∧ y.regs key = suffixKey q j
   have hbody (y : Data 10) (hy : P (y.regs cursor) y) (hj : y.regs cursor < 24) :
       ∃ z, ExecWithin W step y z 5 ∧ P (y.regs cursor + 1) z ∧
         z.regs cursor = y.regs cursor + 1 := by
@@ -102,12 +97,30 @@ theorem exec {W base tableBase : ℕ} (x : Data 10) (q : Fin 24 → Color)
     · simp +decide [z, result, j]
     · simp +decide [z, j]
   have hx : P (x.regs cursor) x := by
-    refine ⟨hl, ha, h1, h6, ht, rfl, ?_⟩
+    refine ⟨hl, ha, h1, h6, rfl, rfl, ?_⟩
     simp [hk, hc, suffixKey, List.drop_eq_nil_of_le (by simp [orbitDigits] : (orbitDigits q).length ≤ 24)]
   obtain ⟨z, hz, ⟨_, _, _, _, hzt, hzm, hzk⟩, _⟩ :=
     ExecWithin.loop_count P (fun _ h => h.1) hbody (by omega) hx
   have hpack : ExecWithin W pack x z 170 := by simpa [pack, hc] using hz
   have hzk' : z.regs key = orbitKey q := by simpa [suffixKey, orbitKey] using hzk
+  exact ⟨z, hpack, hzm, hzk', hzt⟩
+
+/-- Read the colors in reverse digit order, and look up the certified route.
+The address arithmetic, all color loads, and the table lookup take 172 instructions. -/
+theorem exec {W base tableBase : ℕ} (x : Data 10) (q : Fin 24 → Color)
+    (hq : Reorders orbitTarget q)
+    (hc : x.regs cursor = 0) (hl : x.regs limit = 24) (ha : x.regs lastAddr = base + 23)
+    (h1 : x.regs one = 1) (h6 : x.regs six = 6) (hk : x.regs key = 0)
+    (ht : x.regs table = tableBase)
+    (hcolors : ∀ i : Fin 24, x.mem (base + i.val) = (q i).val)
+    (htable : ∀ k < 6 ^ 24, x.mem (tableBase + k) = orbitRoutingTable k)
+    (hfit : Fits W (tableBase + 6 ^ 24)) (haddr : Fits W (base + 23)) :
+    ∃ y : Data 10, ExecWithin W code x y 172 ∧ y.mem = x.mem ∧
+      y.regs mask = orbitMaskWord q ∧
+      runMask (colorNetwork physical61Swaps) (physical61Mask q) q = orbitTarget := by
+  obtain ⟨z, hpack, hzm, hzk', hzt⟩ := exec_pack x q hc hl ha h1 h6 hk hcolors
+    (hfit.of_le (Nat.le_add_left ..)) haddr
+  rw [ht] at hzt
   have hta : Fits W (z.regs table + z.regs key) := hfit.of_le (by
     rw [hzt, hzk']
     exact Nat.add_le_add_left (orbitKey_lt q).le _)
