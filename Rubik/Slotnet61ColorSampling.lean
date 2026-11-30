@@ -1,0 +1,126 @@
+module
+
+public import Rubik.Slotnet61Routing
+public import Rubik.SlotnetRowRandomization
+public import Mathlib.Data.Fintype.Card
+import Mathlib.Algebra.Group.Units.Equiv
+import Mathlib.Tactic
+
+/-! Even wire permutations suffice to sample a balanced coloring uniformly.
+The duplicate colors let us change the parity of a reordering. -/
+
+@[expose] public section
+
+namespace Rubik.Cube.Slotnet61
+
+open Equiv Network
+
+abbrev BalancedColoring := {q : Fin 24 → Color // Reorders orbitTarget q}
+
+noncomputable instance : Fintype BalancedColoring := Fintype.ofFinite _
+
+abbrev EvenWires := alternatingGroup (Fin 24)
+
+/-- Precomposition by an even wire permutation preserves balance. -/
+def recolor (q : BalancedColoring) (p : EvenWires) : BalancedColoring :=
+  ⟨q.val ∘ p.val, q.property.trans ⟨p.val, rfl⟩⟩
+
+private theorem target_even_reorders (q : BalancedColoring) :
+    ∃ p : EvenWires, q.val = orbitTarget ∘ p.val := by
+  obtain ⟨p, hp⟩ := q.property
+  by_cases hsign : p.sign = 1
+  · exact ⟨⟨p, Equiv.Perm.mem_alternatingGroup.mpr hsign⟩, hp⟩
+  have hneg : p.sign = -1 := by
+    rcases Int.isUnit_eq_one_or (Units.isUnit p.sign) with h | h
+    · exact (hsign (Units.ext h)).elim
+    · exact Units.ext h
+  let s := Equiv.swap (0 : Fin 24) 1
+  have hs : s.sign = -1 := Equiv.Perm.sign_swap (by decide)
+  have hperm : s * p ∈ alternatingGroup (Fin 24) := by
+    rw [Equiv.Perm.mem_alternatingGroup, map_mul, hs, hneg, neg_mul_neg, one_mul]
+  refine ⟨⟨s * p, hperm⟩, ?_⟩
+  have hsame : ∀ i : Fin 24, orbitTarget (s i) = orbitTarget i := by decide
+  funext i
+  rw [hp]
+  exact (hsame (p i)).symm
+
+theorem exists_even_recolor (q r : BalancedColoring) :
+    ∃ p : EvenWires, recolor q p = r := by
+  obtain ⟨a, ha⟩ := target_even_reorders q
+  obtain ⟨b, hb⟩ := target_even_reorders r
+  refine ⟨a⁻¹ * b, Subtype.ext ?_⟩
+  funext i
+  change q.val (a.val.symm (b.val i)) = r.val i
+  rw [ha, hb]
+  simp only [Function.comp_apply, Equiv.apply_symm_apply]
+
+theorem recolor_mul (q : BalancedColoring) (p r : EvenWires) :
+    recolor q (p * r) = recolor (recolor q p) r := rfl
+
+private theorem fiber_card_eq (q r s : BalancedColoring) :
+    Nat.card {p : EvenWires // recolor q p = r} =
+      Nat.card {p : EvenWires // recolor q p = s} := by
+  obtain ⟨h, hh⟩ := exists_even_recolor r s
+  apply Nat.card_congr
+  refine Equiv.subtypeEquiv (Equiv.mulRight h) ?_
+  intro p
+  change recolor q p = r ↔ recolor q (p * h) = s
+  rw [recolor_mul, ← hh]
+  constructor
+  · intro he
+    rw [he]
+  · intro he
+    have hundo (c : BalancedColoring) : recolor (recolor c h) h⁻¹ = c := by
+      rw [← recolor_mul, mul_inv_cancel]
+      rfl
+    simpa only [hundo] using congrArg (fun c => recolor c h⁻¹) he
+
+/-- Sampling all even permutations gives equal multiplicity to every
+balanced coloring, regardless of the starting coloring. -/
+theorem recolor_filter_card (q : BalancedColoring) (test : BalancedColoring → Bool) :
+    (Finset.univ.filter fun p : EvenWires => test (recolor q p)).card *
+      Fintype.card BalancedColoring =
+    (Finset.univ.filter (fun q : BalancedColoring => test q)).card * Fintype.card EvenWires := by
+  classical
+  let k := Nat.card {p : EvenWires // recolor q p = q}
+  have hfiber (r : BalancedColoring) :
+      (Finset.univ.filter fun p : EvenWires => recolor q p = r).card = k := by
+    have h := fiber_card_eq q r q
+    let _ : Fintype {p : EvenWires // recolor q p = r} := Fintype.ofFinite _
+    rw [Nat.card_eq_fintype_card, Fintype.card_subtype] at h
+    exact h
+  let target := Finset.univ.filter (fun q : BalancedColoring => test q)
+  have htarget : (Finset.univ.filter fun p : EvenWires => test (recolor q p)).card =
+      target.card * k := by
+    have h := Finset.sum_card_fiberwise_eq_card_filter
+      (Finset.univ : Finset EvenWires) target (recolor q)
+    simpa [target, hfiber] using h.symm
+  have htotal : Fintype.card EvenWires = Fintype.card BalancedColoring * k := by
+    have h := Finset.sum_card_fiberwise_eq_card_filter
+      (Finset.univ : Finset EvenWires) (Finset.univ : Finset BalancedColoring) (recolor q)
+    simpa [hfiber] using h.symm
+  rw [htarget, htotal]
+  change (target.card * k) * Fintype.card BalancedColoring =
+    target.card * (Fintype.card BalancedColoring * k)
+  ac_rfl
+
+noncomputable section
+
+/-- A fixed word for each even wire permutation. The family is finite. -/
+def sampleWord (p : EvenWires) : List (Move 2) :=
+  Classical.choose
+    (SlotnetRowRandomization.exists_exceptional_fixing_row_word p.val p.property)
+
+theorem sampleWord_realizes (p : EvenWires) :
+    SlotnetRowRandomization.Realizes SlotnetRowRandomization.exceptional p.val (sampleWord p) :=
+  Classical.choose_spec
+    (SlotnetRowRandomization.exists_exceptional_fixing_row_word p.val p.property)
+
+def sampleWordBound : ℕ := (Finset.univ : Finset EvenWires).sup fun p => (sampleWord p).length
+
+theorem sampleWord_length_le (p : EvenWires) : (sampleWord p).length ≤ sampleWordBound :=
+  Finset.le_sup (f := fun r : EvenWires => (sampleWord r).length) (Finset.mem_univ p)
+
+end
+
+end Rubik.Cube.Slotnet61
