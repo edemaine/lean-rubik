@@ -20,6 +20,16 @@ the original stage are used only through its checked reference action. -/
 def framedStage (t : OneTurnStage) (n : ℕ) : OneTurnStage :=
   {t with baseline := undo inverse (adjustment t n) ++ t.baseline}
 
+theorem framedStage_baseline_length (t : OneTurnStage) (n : ℕ) :
+    (framedStage t n).baseline.length ≤ t.baseline.length + 138 := by
+  have hword (side : Bool) (angle : Angle) : (frameWord side angle).length ≤ 46 := by
+    cases side <;> cases angle <;> decide +kernel
+  have hmod : n % 4 ≤ 3 := Nat.le_of_lt_succ (Nat.mod_lt _ (by decide))
+  simp only [framedStage, List.length_append, undo_length, adjustment, framePower,
+    List.length_flatten, List.map_replicate, List.sum_replicate, nsmul_eq_mul, Nat.cast_id]
+  have h := Nat.mul_le_mul hmod (hword t.column.2.1.2 t.column.2.2)
+  omega
+
 private theorem adjustment_rows (t : OneTurnStage) (n : ℕ) :
     ∀ a ∈ adjustment t n, a.2.1.1 ≠ 2 := by
   intro a ha

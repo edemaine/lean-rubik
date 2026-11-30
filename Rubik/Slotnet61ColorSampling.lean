@@ -75,34 +75,39 @@ private theorem fiber_card_eq (q r s : BalancedColoring) :
       rfl
     simpa only [hundo] using congrArg (fun c => recolor c h⁻¹) he
 
+theorem filter_card_of_equal_fibers {A B : Type*} [Fintype A] [Fintype B]
+    (f : A → B) (reference : B) (test : B → Bool)
+    (he : ∀ b, Nat.card {a : A // f a = b} = Nat.card {a : A // f a = reference}) :
+    (Finset.univ.filter fun a : A => test (f a)).card * Fintype.card B =
+      (Finset.univ.filter fun b : B => test b).card * Fintype.card A := by
+  classical
+  let k := Nat.card {a : A // f a = reference}
+  have hfiber (b : B) : (Finset.univ.filter fun a : A => f a = b).card = k := by
+    have h := he b
+    let _ : Fintype {a : A // f a = b} := Fintype.ofFinite _
+    rw [Nat.card_eq_fintype_card, Fintype.card_subtype] at h
+    exact h
+  let target := Finset.univ.filter (fun b : B => test b)
+  have htarget : (Finset.univ.filter fun a : A => test (f a)).card =
+      target.card * k := by
+    have h := Finset.sum_card_fiberwise_eq_card_filter
+      (Finset.univ : Finset A) target f
+    simpa [target, hfiber] using h.symm
+  have htotal : Fintype.card A = Fintype.card B * k := by
+    have h := Finset.sum_card_fiberwise_eq_card_filter
+      (Finset.univ : Finset A) (Finset.univ : Finset B) f
+    simpa [hfiber] using h.symm
+  rw [htarget, htotal]
+  change (target.card * k) * Fintype.card B = target.card * (Fintype.card B * k)
+  ac_rfl
+
 /-- Sampling all even permutations gives equal multiplicity to every
 balanced coloring, regardless of the starting coloring. -/
 theorem recolor_filter_card (q : BalancedColoring) (test : BalancedColoring → Bool) :
     (Finset.univ.filter fun p : EvenWires => test (recolor q p)).card *
       Fintype.card BalancedColoring =
-    (Finset.univ.filter (fun q : BalancedColoring => test q)).card * Fintype.card EvenWires := by
-  classical
-  let k := Nat.card {p : EvenWires // recolor q p = q}
-  have hfiber (r : BalancedColoring) :
-      (Finset.univ.filter fun p : EvenWires => recolor q p = r).card = k := by
-    have h := fiber_card_eq q r q
-    let _ : Fintype {p : EvenWires // recolor q p = r} := Fintype.ofFinite _
-    rw [Nat.card_eq_fintype_card, Fintype.card_subtype] at h
-    exact h
-  let target := Finset.univ.filter (fun q : BalancedColoring => test q)
-  have htarget : (Finset.univ.filter fun p : EvenWires => test (recolor q p)).card =
-      target.card * k := by
-    have h := Finset.sum_card_fiberwise_eq_card_filter
-      (Finset.univ : Finset EvenWires) target (recolor q)
-    simpa [target, hfiber] using h.symm
-  have htotal : Fintype.card EvenWires = Fintype.card BalancedColoring * k := by
-    have h := Finset.sum_card_fiberwise_eq_card_filter
-      (Finset.univ : Finset EvenWires) (Finset.univ : Finset BalancedColoring) (recolor q)
-    simpa [hfiber] using h.symm
-  rw [htarget, htotal]
-  change (target.card * k) * Fintype.card BalancedColoring =
-    target.card * (Fintype.card BalancedColoring * k)
-  ac_rfl
+    (Finset.univ.filter (fun q : BalancedColoring => test q)).card * Fintype.card EvenWires :=
+  filter_card_of_equal_fibers (recolor q) q test (fun r => fiber_card_eq q r q)
 
 noncomputable section
 

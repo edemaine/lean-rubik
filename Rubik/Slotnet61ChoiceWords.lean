@@ -80,6 +80,27 @@ theorem split16ChoiceWord_routes (x : EightMask 16) :
   simp only [eval_chosenSwaps_cons]
   exact h.2
 
+theorem split24ChoiceWord_length (x : EightMask 24) :
+    (split24ChoiceWord x).length = split24.length := by
+  let a := split24FirstOn.testBit x.val.toNat
+  let b := split24SecondOn.testBit x.val.toNat
+  let init := eval bitSwap (split24[1]! b) (eval bitSwap (split24[0]! a) x.val)
+  have h := Classical.choose_spec (exists_choice_word bitSwap (split24.drop 2) init 255#24
+    (split24_route_after_rare_choices x.val x.property))
+  change (a :: b :: _).length = split24.length
+  rw [List.length_cons, List.length_cons, h.1]
+  rfl
+
+theorem split16ChoiceWord_length (x : EightMask 16) :
+    (split16ChoiceWord x).length = split16.length := by
+  let a := split16FirstOn.testBit x.val.toNat
+  let init := eval bitSwap (split16[0]! a) x.val
+  have h := Classical.choose_spec (exists_choice_word bitSwap (split16.drop 1) init 255#16
+    (split16_route_after_rare_choice x.val x.property))
+  change (a :: _).length = split16.length
+  rw [List.length_cons, h.1]
+  rfl
+
 end
 
 end Rubik.Cube.Slotnet61

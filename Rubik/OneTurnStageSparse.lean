@@ -2,6 +2,7 @@ module
 
 public import Rubik.OneTurnStageProjection
 public import Rubik.SparseColumnWalk
+public import Rubik.SparseRowPatterns
 import Mathlib.Tactic
 
 /-! Restrict the row walk of a one-turn stage to selected row settings.
@@ -16,12 +17,65 @@ def columnSetting {m : ℕ} (rows : List (Fin (m + 1)))
     (choice : Fin (m + 1) → Fin (m + 1) → Bool) (col : Fin (m + 1)) : Finset (Fin (m + 1)) :=
   rows.toFinset.filter (fun r => choice col r)
 
+def heavyColumns {m : ℕ} (rows cols : List (Fin (m + 1))) (limit : ℕ)
+    (choice : Fin (m + 1) → Fin (m + 1) → Bool) : List (Fin (m + 1)) :=
+  cols.filter fun col => decide (limit < (columnSetting rows choice col).card)
+
+/-- Visit low-weight settings together and include the actual setting
+of every column above the weight limit. -/
+noncomputable def sparsePatterns {m : ℕ} (rows cols : List (Fin (m + 1))) (limit : ℕ)
+    (choice : Fin (m + 1) → Fin (m + 1) → Bool) : List (Finset (Fin (m + 1))) :=
+  (SparseRowPatterns.patternsOn rows.toFinset limit).toList ++
+    (heavyColumns rows cols limit choice).map (columnSetting rows choice)
+
+theorem sparsePatterns_complete {m : ℕ} (rows cols : List (Fin (m + 1))) (limit : ℕ)
+    (choice : Fin (m + 1) → Fin (m + 1) → Bool) (col : Fin (m + 1)) (hc : col ∈ cols) :
+    columnSetting rows choice col ∈ sparsePatterns rows cols limit choice := by
+  unfold sparsePatterns
+  by_cases h : limit < (columnSetting rows choice col).card
+  · apply List.mem_append_right
+    apply List.mem_map.mpr
+    exact ⟨col, List.mem_filter.mpr ⟨hc, decide_eq_true h⟩, rfl⟩
+  · apply List.mem_append_left
+    rw [Finset.mem_toList]
+    apply Finset.mem_filter.mpr
+    exact ⟨Finset.mem_powerset.mpr (fun _ hi => (Finset.mem_filter.mp hi).1), Nat.le_of_not_gt h⟩
+
+theorem sparsePatterns_length {m : ℕ} (rows cols : List (Fin (m + 1))) (hr : rows.Nodup)
+    (limit : ℕ) (choice : Fin (m + 1) → Fin (m + 1) → Bool) :
+    (sparsePatterns rows cols limit choice).length =
+      (SparseRowPatterns.patterns rows.length limit).card + (heavyColumns rows cols limit choice).length := by
+  simp only [sparsePatterns, List.length_append, Finset.length_toList, List.length_map,
+    SparseRowPatterns.patternsOn_card, SparseRowPatterns.patterns_card, List.toFinset_card_of_nodup hr]
+
 def sparseStripWord {m : ℕ} (t : OneTurnStage) (rows cols : List (Fin (m + 1)))
     (patterns : List (Finset (Fin (m + 1)))) (choice : Fin (m + 1) → Fin (m + 1) → Bool) :
     List (Move m) :=
   let setup := batchWord rows [] t.baseline
   setup ++ OneTurnStrip.sparseColumnWord inverse rows (fun r => batchWord [r] [] t.switch)
     t.columnAt (columnSetting rows choice) patterns cols ++ undo inverse setup
+
+private theorem batch_rows_length_le {m : ℕ} (rows : List (Fin (m + 1)))
+    (ref : List (Move 2)) (K : ℕ) (h : ref.length ≤ K) :
+    (batchWord rows [] ref).length ≤ K * (rows.length + 1) := by
+  rw [batchWord_length]
+  simp only [List.length_nil, Nat.mul_zero, Nat.add_zero, Nat.mul_succ]
+  have hcount (p : Move 2 → Bool) : ref.countP p ≤ K := List.countP_le_length.trans h
+  exact add_le_add (hcount _) (Nat.mul_le_mul_right _ (hcount _)) |>.trans_eq (Nat.add_comm _ _)
+
+theorem sparseStripWord_length_le {m : ℕ} (t : OneTurnStage)
+    (rows cols : List (Fin (m + 1))) (patterns : List (Finset (Fin (m + 1))))
+    (choice : Fin (m + 1) → Fin (m + 1) → Bool)
+    (B K : ℕ) (hB : t.baseline.length ≤ B) (hK : t.switch.length ≤ K) :
+    (t.sparseStripWord rows cols patterns choice).length ≤
+      cols.length + 2 * (B * (rows.length + 1)) +
+        patterns.length * (2 * (rows.length * (K * 2))) := by
+  have hbase := batch_rows_length_le rows t.baseline B hB
+  have hwalk := OneTurnStrip.sparseColumnWord_length_le inverse rows
+    (fun r => batchWord [r] [] t.switch) t.columnAt (columnSetting rows choice)
+    patterns cols (K * 2) (fun r _ => batch_rows_length_le [r] t.switch K hK)
+  simp only [sparseStripWord, List.length_append, undo_length]
+  omega
 
 private theorem patternSetup_eq_switches {m : ℕ} (rows : List (Fin (m + 1)))
     (switch : Fin (m + 1) → List (Move m)) (choice : Fin (m + 1) → Fin (m + 1) → Bool)

@@ -131,7 +131,7 @@ private theorem constantRoutes {n : Nat} (c : Color) (q : Fin n → Color)
   obtain ⟨_, rfl⟩ := h
   rfl
 
-private theorem finish_routes (g : Fin 3) (a b : Color) (hab : a ≠ b)
+theorem finish_routes (g : Fin 3) (a b : Color) (hab : a ≠ b)
     (q : Fin 8 → Color) (hq : Reorders (pairTarget a b) q) :
     Routes (colorStages (finish g)) q (pairTarget a b) := by
   let flag := fun c : Color => decide (c = a)

@@ -15,16 +15,18 @@ namespace Rubik.SparseRowPatterns
 
 open Finset
 
+def patternsOn {R : Type*} (rows : Finset R) (k : ℕ) : Finset (Finset R) :=
+  rows.powerset.filter fun s => s.card ≤ k
+
 /-- Row settings of weight at most `k`. -/
 def patterns (w k : ℕ) : Finset (Finset (Fin w)) :=
-  ((univ : Finset (Fin w)).powerset).filter fun s => s.card ≤ k
+  patternsOn univ k
 
-theorem patterns_card (w k : ℕ) :
-    (patterns w k).card = ∑ i ∈ range (k + 1), w.choose i := by
-  let rows : Finset (Fin w) := univ
+theorem patternsOn_card {R : Type*} (rows : Finset R) (k : ℕ) :
+    (patternsOn rows k).card = ∑ i ∈ range (k + 1), rows.card.choose i := by
   let indexed := (range (k + 1)).disjiUnion (fun i => rows.powersetCard i)
     (rows.pairwise_disjoint_powersetCard.set_pairwise _)
-  have heq : patterns w k = indexed := by
+  have heq : patternsOn rows k = indexed := by
     ext s
     constructor
     · intro hs
@@ -39,7 +41,11 @@ theorem patterns_card (w k : ℕ) :
   calc
     indexed.card = ∑ i ∈ range (k + 1), (rows.powersetCard i).card :=
       card_disjiUnion _ _ _
-    _ = _ := by simp [rows, card_powersetCard]
+    _ = _ := by simp [card_powersetCard]
+
+theorem patterns_card (w k : ℕ) :
+    (patterns w k).card = ∑ i ∈ range (k + 1), w.choose i := by
+  simp [patterns, patternsOn_card]
 
 theorem weighted_card_le (w k h : ℕ) (hk : k ≤ w) (hh : 1 ≤ h) :
     (patterns w k).card * h ^ (w - k) ≤ (h + 1) ^ w := by
