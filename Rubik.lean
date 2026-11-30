@@ -128,6 +128,7 @@ public import Rubik.Slotnet61BlockEmission
 public import Rubik.Slotnet61SubstripRAM
 public import Rubik.Slotnet61RAMBudgets
 public import Rubik.Slotnet61WidthRAM
+public import Rubik.Slotnet61RawQuadratic
 public import Rubik.OneTurnStageSparse
 public import Rubik.SparseColumnWalk
 public import Rubik.SparseRowConcentration
