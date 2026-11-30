@@ -70,7 +70,7 @@ theorem cacheIndex_lt (rank : EvenWires ≃ Fin letters) (e : Entry m) (c : Even
     cacheIndex rank e c < 61 * m * m * letters :=
   extend_lt (extend_lt (extend_lt e.stage.isLt (firstRow e).isLt) e.column.isLt) (rank c).isLt
 
-private theorem split_index {a b c d base : ℕ} (hb : b < base) (hd : d < base)
+theorem split_index {a b c d base : ℕ} (hb : b < base) (hd : d < base)
     (h : a * base + b = c * base + d) : a = c ∧ b = d := by
   have hbase : 0 < base := by omega
   have hlast := congrArg (· % base) h

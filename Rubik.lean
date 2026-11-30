@@ -108,6 +108,7 @@ public import Rubik.Slotnet61TrialRecords
 public import Rubik.Slotnet61RawTrialRecord
 public import Rubik.Slotnet61DepthSelection
 public import Rubik.Slotnet61SelectorLayout
+public import Rubik.Slotnet61SelectorInit
 public import Rubik.Slotnet61WeightTable
 public import Rubik.Slotnet61CacheInit
 public import Rubik.Slotnet61Incidences

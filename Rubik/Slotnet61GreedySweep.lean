@@ -137,7 +137,7 @@ private theorem Layout.selectorPtr_interval (l : Layout m) (bs : List (Selection
   have h := term_index_lt i.isLt k.isLt
   omega
 
-private theorem Layout.choiceFor_lt {l : Layout m} {bs : List (SelectionBlock m)} {width : ℕ}
+theorem Layout.choiceFor_lt {l : Layout m} {bs : List (SelectionBlock m)} {width : ℕ}
     (h : l.Valid bs width) (j : Fin m) (e : Entry m) (i : Fin letters) :
     l.choiceFor j e i < l.selectors j := by
   have hf := h.fixedBelowSelectors j
