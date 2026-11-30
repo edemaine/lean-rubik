@@ -145,4 +145,81 @@ theorem gridDepthVisits_le {m u W : ℕ} (hu : 0 < u) (D : Finset (Fin m)) :
   change m * bs.length + m * (bs.map fun b => b.rows.card).sum ≤ _
   exact (Nat.add_le_add (Nat.mul_le_mul_left _ (hb.trans hr)) (Nat.mul_le_mul_left _ hr)).trans_eq (by ring)
 
+private theorem count_in_chunks {m u : ℕ} (i : Fin 61) (hu : 0 < u)
+    (rows cols : List (Fin (m + 1))) (h0 : 0 ∉ rows) (hn : rows.Nodup) (j : Fin m) :
+    ((chunkSelection i u rows cols).map fun b => if j ∈ b.rows then (1 : ℕ) else 0).sum =
+      rows.count j.succ := by
+  let cs := RowChunks.chunks (substripWidth i u) rows
+  have hcount (b : List (Fin (m + 1))) (hb : b ∈ cs) :
+      (if j ∈ (innerDepths b).toFinset then (1 : ℕ) else 0) = b.count j.succ := by
+    obtain ⟨hsub, _⟩ := RowChunks.mem_chunks _ _ _ hb
+    have hz : 0 ∉ b := fun hz => h0 (hsub.subset hz)
+    have he : j ∈ (innerDepths b).toFinset ↔ j.succ ∈ b :=
+      List.mem_toFinset.trans (mem_innerDepths hz)
+    by_cases h : j.succ ∈ b
+    · rw [ite_eq_left (he.mpr h), List.count_eq_one_of_mem (hsub.nodup hn) h]
+    · rw [ite_eq_right (fun h' => h (he.mp h')), List.count_eq_zero_of_not_mem h]
+  have he (bs : List (List (Fin (m + 1)))) (hbs : ∀ b ∈ bs, b ∈ cs) :
+      (((bs.filter (!·.isEmpty)).map fun b =>
+        if j ∈ (innerDepths b).toFinset then (1 : ℕ) else 0).sum) = bs.flatten.count j.succ := by
+    induction bs with
+    | nil => simp
+    | cons b bs ih =>
+      specialize ih (fun x hx => hbs x (List.mem_cons_of_mem _ hx))
+      have hb := hcount b (hbs _ List.mem_cons_self)
+      cases b with
+      | nil => simpa using ih
+      | cons hd tl =>
+        simp only [List.filter_cons, List.isEmpty_cons, Bool.not_false, ite_true,
+          List.map_cons, List.sum_cons, List.flatten_cons, List.count_append, ih, hb]
+  have hcs := RowChunks.chunks_flatten (substripWidth i u) (substripWidth_pos i hu) rows
+  simp only [chunkSelection, List.map_map, Function.comp_def]
+  exact (he cs (fun _ h => h)).trans (congrArg (List.count j.succ) hcs)
+
+private theorem one_strip_contains {m W : ℕ} (D : Finset (Fin m)) (j : Fin m) :
+    ((List.range (m / W + 1)).map fun k =>
+      (depthList (stripRowsWithin D W k)).count j.succ).sum ≤ 1 := by
+  have hc (k : ℕ) :
+      (depthList (stripRowsWithin D W k)).count j.succ ≤
+        if k = j.val / W then 1 else 0 := by
+    by_cases h : k = j.val / W
+    · rw [ite_eq_left h]
+      by_cases hmem : j.succ ∈ depthList (stripRowsWithin D W k)
+      · exact (List.count_eq_one_of_mem (depthList_nodup _) hmem).le
+      · simp [List.count_eq_zero_of_not_mem hmem]
+    · have hn : j.succ ∉ depthList (stripRowsWithin D W k) := by
+        rw [mem_depthList]
+        intro he
+        apply h
+        exact ((Finset.mem_filter.mp (Finset.mem_inter.mp he).1).2).symm
+      rw [ite_eq_right h, List.count_eq_zero_of_not_mem hn]
+  have he (xs : List ℕ) :
+      (xs.map fun k => if k = j.val / W then 1 else 0).sum =
+        (xs.filter fun k => decide (k = j.val / W)).length := by
+    induction xs with
+    | nil => rfl
+    | cons a as ih =>
+      by_cases h : a = j.val / W <;> simp [h, ih, Nat.add_comm]
+  refine (List.sum_le_sum (fun k _ => hc k)).trans ?_
+  rw [he, equal_filter _ List.nodup_range]
+  split <;> simp
+
+theorem rowIncidences_le {m u W : ℕ} (hu : 0 < u) (D : Finset (Fin m)) (j : Fin m) :
+    ((gridSelection u W D).map fun b => if j ∈ b.rows then (1 : ℕ) else 0).sum ≤ 3 := by
+  simp only [gridSelection, partitionStrips, List.flatMap_def, List.map_flatten,
+    List.sum_flatten, List.map_map, Function.comp_def]
+  have he (k : ℕ) : ((sparseStages.map fun i =>
+      ((chunkSelection i u (depthList (stripRowsWithin D W k))
+        (depthList (D \ stripRowsWithin D W k))).map fun b =>
+          if j ∈ b.rows then (1 : ℕ) else 0).sum).sum) =
+        3 * (depthList (stripRowsWithin D W k)).count j.succ := by
+    let R := depthList (stripRowsWithin D W k)
+    have hh (i : Fin 61) := count_in_chunks i hu R (depthList (D \ stripRowsWithin D W k))
+      (depthList_nonzero _) (depthList_nodup _) j
+    simp only [← show R = depthList (stripRowsWithin D W k) from rfl, hh, sparseStages,
+      List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Nat.add_zero]
+    omega
+  simp only [he, List.sum_map_mul_left]
+  exact (Nat.mul_le_mul_left _ (one_strip_contains D j)).trans_eq (Nat.mul_one _)
+
 end Rubik.Cube.Slotnet61.IntegerScores
