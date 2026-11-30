@@ -87,4 +87,50 @@ theorem eval_sparseColumnWord [Group G] [DecidableEq C] (move : M → G) (invers
       · simp [matching, remaining, hcol]
     · simp [matching, remaining, hset]
 
+private theorem eval_patternSetup_idle [Group G] (move : M → G) (rows : List R)
+    (switch : R → List M) (pattern : Finset R)
+    (hidle : ∀ row ∈ rows, eval move (switch row) = 1) :
+    eval move (patternSetup rows switch pattern) = 1 := by
+  induction rows with
+  | nil => rfl
+  | cons r rows ih =>
+    have hr := hidle r List.mem_cons_self
+    have ht := ih (fun r' hr' => hidle r' (List.mem_cons_of_mem _ hr'))
+    change eval move ((if r ∈ pattern then switch r else []) ++ patternSetup rows switch pattern) = 1
+    rw [eval_append, ht, one_mul]
+    by_cases hm : r ∈ pattern <;> simp [hm, hr]
+
+/-- When projected row switches are idle, a complete sparse walk executes
+the column turns in some order. -/
+theorem eval_sparse_idleRows [Group G] (move : M → G) (inverse : M → M)
+    (hinv : ∀ m, move (inverse m) = (move m)⁻¹)
+    (rows : List R) (switch : R → List M) (turn : C → M) (setting : C → Finset R)
+    (patterns : List (Finset R)) (cols : List C)
+    (hcomplete : ∀ c ∈ cols, setting c ∈ patterns)
+    (hidle : ∀ row ∈ rows, eval move (switch row) = 1) :
+    ∃ order : List C, order.Perm cols ∧
+      eval move (sparseColumnWord inverse rows switch turn setting patterns cols) =
+        eval move (order.map turn) := by
+  induction patterns generalizing cols with
+  | nil =>
+    cases cols with
+    | nil => exact ⟨[], .refl _, rfl⟩
+    | cons c cols => simpa using hcomplete c List.mem_cons_self
+  | cons pattern rest ih =>
+    let matching := cols.filter fun c => setting c == pattern
+    let remaining := cols.filter fun c => !(setting c == pattern)
+    have htail (c : C) (hc : c ∈ remaining) : setting c ∈ rest := by
+      obtain ⟨hc, hno⟩ := List.mem_filter.mp hc
+      rcases List.mem_cons.mp (hcomplete c hc) with he | he
+      · simp [he] at hno
+      · exact he
+    obtain ⟨order, horder, hwalk⟩ := ih remaining htail
+    refine ⟨matching ++ order, (List.Perm.append_left _ horder).trans ?_, ?_⟩
+    · exact List.filter_append_perm (fun c => setting c == pattern) _
+    · simp only [sparseColumnWord, List.map_append, eval_append, eval_undo _ _ hinv]
+      change eval move (sparseColumnWord inverse rows switch turn setting rest remaining) *
+        ((eval move (patternSetup rows switch pattern))⁻¹ *
+          (eval move (matching.map turn) * eval move (patternSetup rows switch pattern))) = _
+      rw [hwalk, eval_patternSetup_idle _ _ _ _ hidle, inv_one, one_mul, mul_one]
+
 end Rubik.OneTurnStrip

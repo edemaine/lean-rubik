@@ -95,6 +95,8 @@ public import Rubik.SlotnetRowRandomization
 public import Rubik.Slotnet61RareChoices
 public import Rubik.Slotnet61ChoiceWords
 public import Rubik.Slotnet61ColorSampling
+public import Rubik.Slotnet61SampleRows
+public import Rubik.OneTurnStageSparse
 public import Rubik.SparseColumnWalk
 public import Rubik.SparseRowConcentration
 public import Rubik.SparseRowPatterns
