@@ -105,6 +105,7 @@ public import Rubik.Slotnet61RoutePass
 public import Rubik.Slotnet61TrialRAM
 public import Rubik.Slotnet61TrialPreparation
 public import Rubik.Slotnet61TrialRecords
+public import Rubik.Slotnet61RawTrialRecord
 public import Rubik.Slotnet61DepthSelection
 public import Rubik.Slotnet61SelectorLayout
 public import Rubik.Slotnet61WeightTable

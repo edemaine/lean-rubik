@@ -33,24 +33,30 @@ theorem Entry.trial_fields {m : ℕ} (e : Entry m) (u : ℕ) (scramble : List (M
     simp only [Entry.queryMask, Entry.trial, ite_eq_left hc, ite_eq_right hc,
       factor, Option.elim_some, hv, and_self]
 
+structure TrialRecordRegisters {m : ℕ} (e : Entry m) (u base sel ptr choice : ℕ)
+    (j : Fin m) (c : Fin letters) (x : Data 18) : Prop where
+  dest : x.regs ColumnTrialRecordRAM.dataBase = base
+  selectors : x.regs ColumnTrialRecordRAM.selectBase = sel
+  cachePtr : x.regs ColumnTrialRecordRAM.cache = ptr
+  choicePtr : x.regs ColumnTrialRecordRAM.choice = choice
+  columnRank : x.regs ColumnTrialRecordRAM.rank = c.val
+  rowMode : x.regs ColumnTrialRecordRAM.isRow = (decide (e.column ≠ j)).toNat
+  weight : x.regs ColumnTrialRecordRAM.weight =
+    weight (11440 * u) e.rows.card (substripLimit e.stage u)
+  stage : x.regs ColumnTrialRecordRAM.stage = e.stage.val
+  unset : x.regs ColumnTrialRecordRAM.unset = unset e.stage
+  on : x.regs ColumnTrialRecordRAM.on = on
+  off : x.regs ColumnTrialRecordRAM.off = off
+  one : x.regs ColumnTrialRecordRAM.one = 1
+  two : x.regs ColumnTrialRecordRAM.two = 2
+
 /-- Write one record in the format consumed by the verified depth step. -/
 theorem exec_trial_record {m u W base sel ptr choice : ℕ} (e : Entry m)
     (scramble : List (Move m)) (j : Fin m) (p : Fin m → Option EvenWires)
     (rank : EvenWires ≃ Fin letters) (a c : Fin letters) (x : Data 18)
     (hi : e.stage = 0 ∨ e.stage = 1 ∨ e.stage = 31)
-    (hb : x.regs ColumnTrialRecordRAM.dataBase = base)
-    (hs : x.regs ColumnTrialRecordRAM.selectBase = sel)
-    (hptr : x.regs ColumnTrialRecordRAM.cache = ptr)
-    (hchoice : x.regs ColumnTrialRecordRAM.choice = choice)
-    (hcol : x.regs ColumnTrialRecordRAM.rank = c.val)
-    (hmode : x.regs ColumnTrialRecordRAM.isRow = (decide (e.column ≠ j)).toNat)
-    (hweight : x.regs ColumnTrialRecordRAM.weight =
-      weight (11440 * u) e.rows.card (substripLimit e.stage u))
-    (hquery : x.regs ColumnTrialRecordRAM.mask = e.queryMask scramble j rank a c)
-    (hstage : x.regs ColumnTrialRecordRAM.stage = e.stage.val)
-    (huntouched : x.regs ColumnTrialRecordRAM.unset = unset e.stage)
-    (hon : x.regs ColumnTrialRecordRAM.on = on) (hoff : x.regs ColumnTrialRecordRAM.off = off)
-    (h₁ : x.regs ColumnTrialRecordRAM.one = 1) (h₂ : x.regs ColumnTrialRecordRAM.two = 2)
+    (hr : TrialRecordRegisters e u base sel ptr choice j c x)
+    (hquery : e.column ≠ j → x.regs ColumnTrialRecordRAM.mask = e.queryMask scramble j rank a c)
     (hspace : Fits W (base + 4)) (hmask : Fits W (x.regs ColumnTrialRecordRAM.mask))
     (hsep : sel + 2 ≤ base) (hptr' : ptr < sel) (hchoice' : choice < sel) :
     ∃ y, ExecWithin W ColumnTrialRecordRAM.code x y 19 ∧
@@ -61,15 +67,23 @@ theorem exec_trial_record {m u W base sel ptr choice : ℕ} (e : Entry m)
       y.mem sel = choice ∧ y.mem (sel + 1) = c.val ∧ y.mem ptr = x.mem ptr ∧
       y.mem choice = x.mem choice ∧
       ∀ k, (k < base ∨ base + 4 ≤ k) → (k < sel ∨ sel + 2 ≤ k) → y.mem k = x.mem k := by
+  obtain ⟨hb, hs, hptr, hchoice, hcol, hmode, hweight, hstage, huntouched, hon, hoff, h₁, h₂⟩ := hr
   obtain ⟨y, he, hcache, hdiv, hnew, hw, hselect, hcrank, hframe⟩ :=
     ColumnTrialRecordRAM.exec x h₁ h₂ hmask (by rwa [hb, hs]) (by rwa [hb])
   have htest : x.regs ColumnTrialRecordRAM.isRow = 1 ↔ e.column ≠ j := by
     rw [hmode]
     by_cases h : e.column = j <;> simp [h]
   obtain ⟨hdiv', hnew'⟩ := e.trial_fields u scramble j p rank a c hi
-  simp only [hb, hs, hptr, hchoice, hcol, hweight, htest, huntouched, hquery, hstage, hon, hoff]
+  simp only [hb, hs, hptr, hchoice, hcol, hweight, htest, huntouched, hstage, hon, hoff]
     at hcache hdiv hnew hw hselect hcrank hframe
-  exact ⟨y, he, hcache, hdiv.trans hdiv', hnew.trans hnew', hw, hselect, hcrank,
+  have heq : (if e.column ≠ j then
+      (if (x.regs ColumnTrialRecordRAM.mask).testBit e.stage.val then on else off) else 1) =
+      (e.trial u scramble j p (rank.symm a) (rank.symm c)).factor := by
+    by_cases h : e.column = j
+    · simp only [Entry.trial, ite_eq_right (not_not_intro h), ite_eq_left h]
+    · rw [hquery h]
+      exact hnew'
+  exact ⟨y, he, hcache, hdiv.trans hdiv', hnew.trans heq, hw, hselect, hcrank,
     hframe _ (Or.inl (by omega)) (Or.inl hptr'), hframe _ (Or.inl (by omega)) (Or.inl hchoice'), hframe⟩
 
 end Rubik.Cube.Slotnet61.IntegerScores
