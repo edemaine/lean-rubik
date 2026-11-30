@@ -104,6 +104,7 @@ public import Rubik.Slotnet61OrbitLookup
 public import Rubik.Slotnet61RoutePass
 public import Rubik.Slotnet61TrialRAM
 public import Rubik.Slotnet61TrialPreparation
+public import Rubik.Slotnet61DepthSelection
 public import Rubik.Slotnet61Incidences
 public import Rubik.Slotnet61GridEnumeration
 public import Rubik.Slotnet61BlockRecords

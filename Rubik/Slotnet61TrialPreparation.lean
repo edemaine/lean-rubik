@@ -62,7 +62,8 @@ def StaticTrial (mem : ℕ → ℕ) (src sel u : ℕ) (scramble : List (Move m))
     (j : Fin m) (p : Fin m → Option EvenWires) (a : EvenWires)
     (rank : EvenWires ≃ Fin letters) (xs : List (Entry m × EvenWires)) : Prop :=
   ∀ i : Fin xs.length,
-    let (e, c) := xs[i]
+    let e := (xs.get i).1
+    let c := (xs.get i).2
     let t := e.trial u scramble j p a c
     let addr := src + 4 * i.val
     let select := sel + 2 * i.val
@@ -84,7 +85,8 @@ theorem exec_trial_weights {W src sel u : ℕ} (x : Data 17) (scramble : List (M
     (haddr : ∀ i < xs.length, Fits W (x.mem (sel + 2 * i)))
     (hcache : ∀ i < xs.length, x.mem (src + 4 * i) < src ∨ src + 4 * xs.length ≤ x.mem (src + 4 * i))
     (hweight : ∀ i : Fin xs.length,
-      let (e, c) := xs[i]
+      let e := (xs.get i).1
+      let c := (xs.get i).2
       Fits W (e.trial u scramble j p a c).weight) :
     ∃ y, ExecWithin W ColumnTrialWeightsRAM.code x y (20 * xs.length + 2) ∧
       PreparedTrial y.mem src u scramble j p a xs ∧

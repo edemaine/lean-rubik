@@ -159,7 +159,8 @@ def PreparedTrial (mem : ℕ → ℕ) (src u : ℕ) (scramble : List (Move m))
     (j : Fin m) (p : Fin m → Option EvenWires) (a : EvenWires)
     (xs : List (Entry m × EvenWires)) : Prop :=
   ∀ i : Fin xs.length,
-    let (e, c) := xs[i]
+    let e := (xs.get i).1
+    let c := (xs.get i).2
     let t := e.trial u scramble j p a c
     let addr := src + 4 * i.val
     mem (mem addr) = product e.stage scramble e.rows e.column p c ∧
@@ -329,17 +330,19 @@ theorem exec_grid_choice {u W src wordWidth : ℕ} (hu : 0 < u) (D : Finset (Fin
       let rank := y.regs ColumnSelectionRAM.best
       let a := alphabet[rank]?.getD 1
       rank < q ∧ a = choose u scramble blocks j p alphabet ∧
-      ∀ i : Fin n,
-        let (e, c) := xs[i]
+      (∀ i : Fin n,
+        let e := (xs.get i).1
+        let c := (xs.get i).2
         y.mem (x.mem (atTrial rank + 4 * i.val)) =
-          product e.stage scramble e.rows e.column (Function.update p j (some a)) c := by
+          product e.stage scramble e.rows e.column (Function.update p j (some a)) c) ∧
+      ∀ addr, (∀ i < n, addr ≠ x.mem (atTrial rank + 4 * i)) → y.mem addr = x.mem addr := by
   intro blocks xs n q atTrial reg hr hindex hsrc hcost hspace hqFits hprep hptr hdis hframe
   let measure := fun a => incidentScore u scramble blocks j (Function.update p j (some a))
   have hscore (i : ℕ) (hi : i < q) : ColumnScoreMinRAM.first x.mem src n i = measure alphabet[i] := by
     unfold ColumnScoreMinRAM.first
     rw [prefixScore_eq_trialSum _ _ _ _ _ _ _ _ (hprep ⟨i, hi⟩)]
     exact sum_trialList u scramble blocks (fun b hb => (gridSelection_valid D hb).1) j p _ hp
-  obtain ⟨y, hrun, hj, hmin, hwrite, _⟩ := ColumnSelectionRAM.exec x hr hq hindex hsrc hcost hspace hqFits
+  obtain ⟨y, hrun, hj, hmin, hwrite, hkeep⟩ := ColumnSelectionRAM.exec x hr hq hindex hsrc hcost hspace hqFits
     (fun i hi => trial_fits hu D hw.le scramble j p alphabet[i] hp x.mem (hptr i hi) (hprep ⟨i, hi⟩))
     (fun i hi => by rw [hscore i hi]; exact incidentScore_fits hu D scramble j _)
     hdis hframe
@@ -352,7 +355,7 @@ theorem exec_grid_choice {u W src wordWidth : ℕ} (hu : 0 < u) (D : Finset (Fin
       (ColumnScoreMinRAM.first x.mem src n rank = ColumnScoreMinRAM.first x.mem src n i → rank ≤ i) at h
     rw [hscore rank hj, hscore i hi] at h
     exact h
-  refine ⟨y, hrun, hj, ?_, ?_⟩
+  refine ⟨y, hrun, hj, ?_, ?_, hkeep⟩
   · change alphabet[rank]?.getD 1 = _
     rw [List.getElem?_eq_getElem hj]
     change alphabet[rank] = (alphabet.argmin measure).getD 1
