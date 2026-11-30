@@ -23,19 +23,9 @@ theorem gridTime_le {m d raw floor : ℕ} (hd : d ≤ m) (hu : 0 < integerWidthU
       1525000 * (m + 1) ^ 2 at h
   exact (h.trans (Nat.add_le_add_right hSort _)).trans_eq (by ring)
 
-private theorem jobCount_le (l : Layout) (hd : l.active ≤ l.side) :
-    (jobs l hd).length ≤ gridTime l hd := by
-  unfold gridTime GridEmitter.remainingTime
-  simp only [List.drop_zero]
-  induction jobs l hd with
-  | nil => simp
-  | cons j js ih =>
-    have hj : 1 ≤ GridJobs.time l.unit j := by unfold GridJobs.time; split <;> omega
-    simp only [List.length_cons, List.map_cons, List.sum_cons]
-    omega
-
 def extraWords : ℕ := OrbitLookup.tableLength + OrbitLookup.tableLength + RepairRAM.templateWords +
-  (6 * letters ^ 2) * SelectorInit.registers.length + 1972801 * 100 + 7 + DepthPass.layoutWordsConstant +
+  (letters + 612) + (6 * letters ^ 2) * SelectorInit.registers.length + 1972801 * 100 + 7 +
+  DepthPass.layoutWordsConstant +
   8 + 1972801 + 144 + 18 + 246
 
 attribute [local irreducible] extraWords
@@ -56,28 +46,38 @@ theorem wordLimit_le {m d raw floor : ℕ} (hd : d ≤ m) (hu : 0 < integerWidth
   have hms : m * m ≤ sq := by unfold sq; rw [pow_two]; exact Nat.mul_le_mul (Nat.le_succ _) (Nat.le_succ _)
   have hmix : (m + 1) * m ≤ sq := by unfold sq; rw [pow_two]; exact Nat.mul_le_mul_left _ (Nat.le_succ _)
   have hside : m + 1 ≤ sq := by unfold sq; rw [pow_two]; exact Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
-  have hsel := SelectorInit.indices_length_le (W := l.width) hu (activeDepths m d)
-  change (SelectorInit.indices (blocks l)).length ≤ 6 * letters ^ 2 * m ^ 2 at hsel
-  have hS : (SelectorInit.indices (blocks l)).length * SelectorInit.registers.length ≤
+  have hu' : l.unit ≠ 0 := Nat.ne_of_gt hu
+  have hW : l.width ≠ 0 := by
+    change (176 * integerWidthUnit (m + 1)) ^ 2 ≠ 0
+    positivity
+  have hS : selectorRoom m d l.unit l.width * SelectorInit.registers.length ≤
       ((6 * letters ^ 2) * SelectorInit.registers.length) * sq := by
-    rw [Nat.mul_right_comm]
-    apply Nat.mul_le_mul_right
-    exact hsel.trans (Nat.mul_le_mul_left _ (by rwa [pow_two]))
-  have hG : (jobs l hd).length * GridHeaders.registers.length ≤ (1972801 * 100) * sq := by
-    rw [Nat.mul_right_comm]
-    exact Nat.mul_le_mul ((jobCount_le l hd).trans ht) GridHeaders.registers_length
-  have hR : (RepairRAM.items m d l.width 0).length * TablePacketStream.registers.length ≤ 7 * sq := by
-    change (RepairRAM.items m d l.width 0).length * 7 ≤ _
+    rw [selectorRoom, ite_eq_right hu', pow_two m]
+    calc
+      _ = ((6 * letters ^ 2) * SelectorInit.registers.length) * (m * m) := by ring
+      _ ≤ _ := Nat.mul_le_mul_left _ hms
+  have hG : gridRoom hd l.unit l.width * GridHeaders.registers.length ≤ (1972801 * 100) * sq := by
+    rw [gridRoom, ite_eq_right hW]
+    calc
+      _ ≤ (1972801 * sq) * 100 := Nat.mul_le_mul (by omega) GridHeaders.registers_length
+      _ = _ := by ring
+  have hR : (m * m) * TablePacketStream.registers.length ≤ 7 * sq := by
+    change (m * m) * 7 ≤ _
     rw [Nat.mul_comm _ 7]
-    exact Nat.mul_le_mul_left _ ((RepairRAM.items_length_le m d l.width 0).trans hms)
+    exact Nat.mul_le_mul_left _ hms
+  have hScratch : setupScratchWords m ≤ (letters + 612) * sq := by
+    unfold setupScratchWords
+    simp only [Nat.add_mul]
+    have hLetters := Nat.le_mul_of_pos_right letters hp
+    omega
   have hO : l.origin ≤ floor + (OrbitLookup.tableLength + OrbitLookup.tableLength + RepairRAM.templateWords +
-      (6 * letters ^ 2) * SelectorInit.registers.length + 1972801 * 100 + 7) * sq := by
+      (letters + 612) + (6 * letters ^ 2) * SelectorInit.registers.length + 1972801 * 100 + 7) * sq := by
     change floor + OrbitLookup.tableLength + OrbitLookup.tableLength + RepairRAM.templateWords +
-      (SelectorInit.indices (blocks l)).length * SelectorInit.registers.length +
-      (jobs l hd).length * GridHeaders.registers.length +
-      (RepairRAM.items m d l.width 0).length * TablePacketStream.registers.length ≤ _
+      setupScratchWords m + selectorRoom m d l.unit l.width * SelectorInit.registers.length +
+      gridRoom hd l.unit l.width * GridHeaders.registers.length +
+      (m * m) * TablePacketStream.registers.length ≤ _
     have hFixed := Nat.le_mul_of_pos_right (OrbitLookup.tableLength + OrbitLookup.tableLength + RepairRAM.templateWords) hp
-    simp only [Nat.add_mul] at hFixed ⊢
+    simp only [Nat.add_mul] at hFixed hScratch ⊢
     omega
   have hM : l.grid.masks ≤ l.origin + DepthPass.layoutWordsConstant * sq := DepthPass.wordLimit_le l.origin m
   have hOut : l.output ≤ l.grid.masks + 8 * sq := by

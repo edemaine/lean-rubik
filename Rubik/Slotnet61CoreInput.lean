@@ -2,6 +2,7 @@ module
 
 public import Rubik.Slotnet61CoreCorrect
 public import Rubik.Slotnet61RAMBudgets
+public import Rubik.Slotnet61GeometryEnumeration
 import Mathlib.Tactic
 
 /-! Dimension-dependent address allocation for the ordinary-center solver. -/
@@ -14,19 +15,46 @@ open Cslib.WordRAM IntegerScores IntegerScores.DepthPass
 
 attribute [local irreducible] letters OrbitLookup.tableLength RepairRAM.templateWords
 
-/-- Place the read-only tables first, followed by trial data, masks, and output. -/
+/-- Space for the fixed rank order and padding tags, followed by the compact
+grid shapes and the stage weight tables. -/
+def setupScratchWords (m : ℕ) : ℕ := letters + 61 + 427 * (m + 1) + 122 * (m + 1) + 2
+
+noncomputable def selectorRoom (m d u W : ℕ) : ℕ :=
+  if u = 0 then (SelectorInit.indices (gridSelection u W (activeDepths m d))).length
+  else 6 * letters ^ 2 * m ^ 2
+
+def gridRoom {m d : ℕ} (hd : d ≤ m) (u W : ℕ) : ℕ :=
+  if W = 0 then (GridJobs.jobs hd u W).length else 305 * (m + 1)
+
+theorem selectorRoom_covers (m d u W : ℕ) :
+    (SelectorInit.indices (gridSelection u W (activeDepths m d))).length ≤ selectorRoom m d u W := by
+  unfold selectorRoom
+  split
+  · exact le_rfl
+  · rename_i h
+    exact SelectorInit.indices_length_le (Nat.pos_of_ne_zero h) _
+
+theorem gridRoom_covers {m d : ℕ} (hd : d ≤ m) (u W : ℕ) :
+    (GridJobs.jobs hd u W).length ≤ gridRoom hd u W := by
+  unfold gridRoom
+  split
+  · exact le_rfl
+  · rename_i h
+    exact GeometryEnumeration.gridJobs_length_le hd u (Nat.pos_of_ne_zero h)
+
+/-- The ordinary-center layout reserves each stream by capacity. For
+positive width units the starting addresses require only word arithmetic
+on the dimensions and fixed table sizes. -/
 noncomputable def allocate (m d raw floor : ℕ) (hd : d ≤ m) : Layout :=
   let u := integerWidthUnit (m + 1)
   let W := (176 * u) ^ 2
-  let blocks := gridSelection u W (activeDepths m d)
-  let jobs := GridJobs.jobs hd u W
   let routeTable := floor
   let repairPointers := routeTable + OrbitLookup.tableLength
   let repairTable := repairPointers + OrbitLookup.tableLength
-  let selectorDesc := repairTable + RepairRAM.templateWords
-  let gridDesc := selectorDesc + (SelectorInit.indices blocks).length * SelectorInit.registers.length
-  let repairDesc := gridDesc + jobs.length * GridHeaders.registers.length
-  let origin := repairDesc + (RepairRAM.items m d W 0).length * TablePacketStream.registers.length
+  let selectorDesc := repairTable + RepairRAM.templateWords + setupScratchWords m
+  let gridDesc := selectorDesc + selectorRoom m d u W * SelectorInit.registers.length
+  let repairDesc := gridDesc + gridRoom hd u W * GridHeaders.registers.length
+  let origin := repairDesc + (m * m) * TablePacketStream.registers.length
   let mask := DepthPass.wordLimit origin m
   let offset := mask + (m + 1) * m
   let temp := offset + m * m
@@ -40,9 +68,17 @@ def wordLimit (l : Layout) (hd : l.active ≤ l.side) :=
 noncomputable def wordWidth (l : Layout) (hd : l.active ≤ l.side) (w : ℕ) : ℕ :=
   max w (max ((wordLimit l hd).log2 + 1) (scoreWordWidth l.side l.unit + 1))
 
-private theorem allocate_packetCount (m d raw floor : ℕ) (hd : d ≤ m) :
-    (packets (allocate m d raw floor hd)).length = (RepairRAM.items m d (allocate m d raw floor hd).width 0).length := by
-  simp only [packets, RepairRAM.items, allocate, List.length_map]
+theorem allocate_descriptor_space {m d raw floor : ℕ} (hd : d ≤ m) :
+    let l := allocate m d raw floor hd
+    l.repairTable + RepairRAM.templateWords ≤ l.selectorDesc ∧
+      l.selectorDesc + (SelectorInit.indices (blocks l)).length * SelectorInit.registers.length ≤ l.gridDesc ∧
+      l.gridDesc + (jobs l hd).length * GridHeaders.registers.length ≤ l.repairDesc ∧
+      l.repairDesc + (packets l).length * TablePacketStream.registers.length ≤ l.origin := by
+  intro l
+  refine ⟨Nat.le_add_right .., ?_, ?_, ?_⟩
+  · exact Nat.add_le_add_left (Nat.mul_le_mul_right _ (selectorRoom_covers m d l.unit l.width)) _
+  · exact Nat.add_le_add_left (Nat.mul_le_mul_right _ (gridRoom_covers hd l.unit l.width)) _
+  · exact Nat.add_le_add_left (Nat.mul_le_mul_right _ (RepairRAM.items_length_le ..)) _
 
 theorem allocate_space {m d raw floor w : ℕ} (hd : d ≤ m)
     (hraw : raw + 24 * (m * m) ≤ floor) :
@@ -50,7 +86,6 @@ theorem allocate_space {m d raw floor w : ℕ} (hd : d ≤ m)
   let l := allocate m d raw floor hd
   let b := wordWidth l hd w
   change Space l hd b
-  let count := (RepairRAM.items m d l.width 0).length * TablePacketStream.registers.length
   have hFit : Fits b (wordLimit l hd) := by
     have h : Fits ((wordLimit l hd).log2 + 1) (wordLimit l hd) :=
       (Nat.log2_lt (by unfold wordLimit; omega)).mp (Nat.lt_succ_self _)
@@ -58,12 +93,13 @@ theorem allocate_space {m d raw floor w : ℕ} (hd : d ≤ m)
   have hOut : Fits b (l.output + gridTime l hd + 144 * (m * m)) :=
     hFit.of_le (show l.output + gridTime l hd + 144 * (m * m) ≤ wordLimit l hd from
       Nat.le_add_right .. |>.trans (Nat.le_add_right ..))
-  have hOrigin : l.repairDesc + count = l.origin := rfl
-  have hSel : l.selectorDesc + (SelectorInit.indices (blocks l)).length * SelectorInit.registers.length = l.gridDesc := rfl
-  have hGrid : l.gridDesc + (jobs l hd).length * GridHeaders.registers.length = l.repairDesc := rfl
+  obtain ⟨htemplates, hSel, hGrid, hOrigin⟩ := allocate_descriptor_space (raw := raw) (floor := floor) hd
+  change l.repairTable + RepairRAM.templateWords ≤ l.selectorDesc at htemplates
+  change l.selectorDesc + (SelectorInit.indices (blocks l)).length * SelectorInit.registers.length ≤ l.gridDesc at hSel
+  change l.gridDesc + (jobs l hd).length * GridHeaders.registers.length ≤ l.repairDesc at hGrid
+  change l.repairDesc + (packets l).length * TablePacketStream.registers.length ≤ l.origin at hOrigin
   have htable : l.routeTable + OrbitLookup.tableLength = l.repairPointers := rfl
   have hpointers : l.repairPointers + OrbitLookup.tableLength = l.repairTable := rfl
-  have htemplates : l.repairTable + RepairRAM.templateWords = l.selectorDesc := rfl
   have hmasks : l.grid.masks + (m + 1) * m = l.repairOffsets := rfl
   have hrepair : l.repairOffsets + m * m = l.grid.temp := rfl
   have htemp : l.grid.temp + 2 * m = l.grid.records := rfl
@@ -112,8 +148,7 @@ theorem allocate_space {m d raw floor w : ℕ} (hd : d ≤ m)
   · omega
   · omega
   · omega
-  · rw [allocate_packetCount]
-    exact hOrigin.le
+  · exact hOrigin
 
 def initialSlots : Fin 42 → Fin 265 := ![
   chooseBank (ChooseRoutesRAM.initBank SelectorInit.cursor),

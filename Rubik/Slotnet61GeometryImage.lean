@@ -179,14 +179,8 @@ private structure SectionSpace (l : Layout) (hd : l.active ≤ l.side) (floor : 
 
 private theorem allocated_sections {m d raw floor : ℕ} (hd : d ≤ m) :
     SectionSpace (allocate m d raw floor hd) hd floor := by
-  let l := allocate m d raw floor hd
-  have hCount : (packets l).length = (RepairRAM.items m d l.width 0).length := by
-    simp only [packets, RepairRAM.items, List.length_map]
-    rfl
-  have h : l.repairDesc + (packets l).length * TablePacketStream.registers.length ≤ l.origin := by
-    rw [hCount]
-    exact le_rfl
-  exact ⟨le_rfl, le_rfl, le_rfl, le_rfl, le_rfl, le_rfl, h⟩
+  obtain ⟨ht, hs, hg, hr⟩ := allocate_descriptor_space (raw := raw) (floor := floor) hd
+  exact ⟨le_rfl, le_rfl, le_rfl, ht, hs, hg, hr⟩
 
 private theorem sections_ordered (l : Layout) (hd : l.active ≤ l.side) (rank : EvenWires ≃ Fin letters)
     {floor : ℕ} (h : SectionSpace l hd floor) :
