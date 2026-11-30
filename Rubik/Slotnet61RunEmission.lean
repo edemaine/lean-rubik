@@ -114,11 +114,12 @@ theorem exec {m h W out : ℕ} (l : StripTurnsRAM.Layout) (rows : Fin h ↪ Fin 
     ∃ y, ExecWithin W (StripTurnsRAM.code (runTemplate t)) x y
       (StripTurnsRAM.budget l (runTemplate t) (runs m keys)) ∧
       Block.HoldsList out ((runMoves rows t keys).map ColumnTurnsRAM.encodeMove) y.mem ∧
-      y.regs StripTurnsRAM.dest = out + (runMoves rows t keys).length := by
-  obtain ⟨y, he, _, _, hy, hw, _⟩ := StripTurnsRAM.exec l (runTemplate t) x keys hr hc hd
+      y.regs StripTurnsRAM.dest = out + (runMoves rows t keys).length ∧
+      ∀ a, a < out ∨ out + (runMoves rows t keys).length ≤ a → y.mem a = x.mem a := by
+  obtain ⟨y, he, _, _, hy, hw, hf⟩ := StripTurnsRAM.exec l (runTemplate t) x keys hr hc hd
     hlen hkeys (hs.imp le_of_lt) (by simpa only [hcols] using hsizes) hb hdis
     (by simpa only [hcols] using hfit)
-  simp only [hcols, outputWords_eq l rows hm hcols hheight hrows t keys hs, List.length_map] at he hy hw
-  exact ⟨y, he, hw, hy⟩
+  simp only [hcols, outputWords_eq l rows hm hcols hheight hrows t keys hs, List.length_map] at he hy hw hf
+  exact ⟨y, he, hw, hy, hf⟩
 
 end Rubik.Cube.Slotnet61.RunEmission
