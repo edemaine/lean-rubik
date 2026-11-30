@@ -2,6 +2,8 @@ module
 
 public import Rubik.ColumnWeightTableRAM
 public import Rubik.Slotnet61IntegerSelection
+import CslibFrontier.Computability.WordRAM.CountingLoop
+import CslibFrontier.Computability.WordRAM.SymbolicExec
 import Mathlib.Tactic
 
 /-! The weight table supplies the initial cache value and the common trial
@@ -22,6 +24,126 @@ def tableHeight (m u : ℕ) (i : Fin 61) : ℕ := min m (substripWidth i u)
 
 def weightSeed (i : Fin 61) (u : ℕ) : ℕ :=
   inverse ^ substripLimit i u * den ^ (11440 * u - substripLimit i u)
+
+theorem weightSeed_le (i : Fin 61) (u : ℕ) : weightSeed i u ≤ (2 ^ 44) ^ (11440 * u) := by
+  have hcut : substripLimit i u ≤ 11440 * u := by
+    simpa using block_exponent_le i u (∅ : Finset (Fin 0)) (by simp)
+  have hi : inverse ≤ 2 ^ 44 := by decide
+  have hd : den ≤ 2 ^ 44 := by decide
+  unfold weightSeed
+  calc
+    _ ≤ (2 ^ 44) ^ substripLimit i u * (2 ^ 44) ^ (11440 * u - substripLimit i u) :=
+      Nat.mul_le_mul (Nat.pow_le_pow_left hi _) (Nat.pow_le_pow_left hd _)
+    _ = _ := by rw [← pow_add, Nat.add_sub_of_le hcut]
+
+namespace WeightSeedRAM
+
+abbrev cursor : Fin 7 := 0
+abbrev limit : Fin 7 := 1
+abbrev cutoff : Fin 7 := 2
+abbrev scale : Fin 7 := 3
+abbrev inverseReg : Fin 7 := 4
+abbrev denReg : Fin 7 := 5
+abbrev one : Fin 7 := 6
+
+def chooseFactor : Code .standard 7 :=
+  .branch (.lt cursor cutoff) (ram[ scale ← scale * inverseReg ]) (ram[ scale ← scale * denReg ])
+
+def step : Code .standard 7 := .seq chooseFactor (ram[ cursor ← cursor + one ])
+
+def code : Code .standard 7 := .loop (.lt cursor limit) step
+
+def partialSeed (c j : ℕ) : ℕ := inverse ^ min j c * den ^ (j - c)
+
+private theorem partialSeed_succ (c j : ℕ) :
+    partialSeed c (j + 1) = partialSeed c j * (if j < c then inverse else den) := by
+  unfold partialSeed
+  split
+  · have h₁ : min (j + 1) c = j + 1 := min_eq_left (by omega)
+    have h₂ : min j c = j := min_eq_left (by omega)
+    have h₃ : j + 1 - c = 0 := by omega
+    have h₄ : j - c = 0 := by omega
+    rw [h₁, h₂, h₃, h₄, pow_zero, Nat.mul_one, Nat.mul_one, pow_succ]
+  · have h₁ : min (j + 1) c = c := min_eq_right (by omega)
+    have h₂ : min j c = c := min_eq_right (by omega)
+    have h₃ : j + 1 - c = (j - c) + 1 := by omega
+    rw [h₁, h₂, h₃, pow_succ, Nat.mul_assoc]
+
+structure Registers (x : Data 7) (B c : ℕ) : Prop where
+  total : x.regs limit = B
+  splitAt : x.regs cutoff = c
+  large : x.regs inverseReg = inverse
+  small : x.regs denReg = den
+  constOne : x.regs one = 1
+
+/-- Compute the common seed for one stage using one multiplication per exponent unit. -/
+theorem exec {m u w : ℕ} (i : Fin 61) (x : Data 7)
+    (hr : Registers x (11440 * u) (substripLimit i u))
+    (hc : x.regs cursor = 0) (hs : x.regs scale = 1) (hw : scoreWordWidth m u ≤ w) :
+    ∃ y, ExecWithin w code x y (6 * (11440 * u) + 2) ∧
+      y.mem = x.mem ∧ y.regs scale = weightSeed i u := by
+  let B := 11440 * u
+  let c := substripLimit i u
+  have hcut : c ≤ B := by
+    simpa using block_exponent_le i u (∅ : Finset (Fin 0)) (by simp)
+  have hsize : 44 * B < w := lt_of_lt_of_le (by unfold scoreWordWidth; dsimp [B]; omega) hw
+  have hmem : Fits w B := lt_trans (by
+    have hpow : 44 * B < 2 ^ (44 * B) := Nat.lt_two_pow_self
+    exact lt_of_le_of_lt (by omega) hpow) (Nat.pow_lt_pow_right (by decide) hsize)
+  have hfit (j : ℕ) (hj : j ≤ B) : Fits w (partialSeed c j) := by
+    have hi : inverse ≤ 2 ^ 44 := by decide
+    have hd : den ≤ 2 ^ 44 := by decide
+    unfold partialSeed
+    calc
+      _ ≤ (2 ^ 44) ^ min j c * (2 ^ 44) ^ (j - c) :=
+        Nat.mul_le_mul (Nat.pow_le_pow_left hi _) (Nat.pow_le_pow_left hd _)
+      _ = 2 ^ (44 * j) := by
+        rw [← pow_add, ← pow_mul, show min j c + (j - c) = j by omega]
+      _ < _ := Nat.pow_lt_pow_right (by decide) ((Nat.mul_le_mul_left _ hj).trans_lt hsize)
+  let P (j : ℕ) (y : Data 7) :=
+    Registers y B c ∧ y.regs scale = partialSeed c j ∧ y.mem = x.mem
+  have hstep (y : Data 7) (hy : P (y.regs cursor) y) (hj : y.regs cursor < B) :
+      ∃ z, ExecWithin w step y z 4 ∧ P (y.regs cursor + 1) z ∧
+        z.regs cursor = y.regs cursor + 1 := by
+    obtain ⟨⟨hn, hcut', hinv, hden, h1⟩, hscale, hmy⟩ := hy
+    let j := y.regs cursor
+    change y.regs scale = partialSeed c j at hscale
+    let a := y.set scale (partialSeed c (j + 1))
+    have he : ExecWithin w chooseFactor y a 3 := by
+      have hf := hfit (j + 1) (by omega)
+      by_cases h : j < c
+      · have hmul : partialSeed c j * inverse = partialSeed c (j + 1) := by
+          rw [partialSeed_succ, ite_eq_left h]
+        have hbody : ExecWithin w (ram[ scale ← scale * inverseReg ]) y a 1 := by
+          ram_eval [a, hscale, hinv, hmul, hf]
+        exact (ExecWithin.branch_pos (cond := .lt cursor cutoff)
+          (by simpa only [Cond.Holds, hcut'] using h) hbody).mono (by decide)
+      · have hmul : partialSeed c j * den = partialSeed c (j + 1) := by
+          rw [partialSeed_succ, ite_eq_right h]
+        have hbody : ExecWithin w (ram[ scale ← scale * denReg ]) y a 1 := by
+          ram_eval [a, hscale, hden, hmul, hf]
+        exact (ExecWithin.branch_neg (cond := .lt cursor cutoff)
+          (by simpa only [Cond.Holds, hcut'] using h) hbody).mono (by decide)
+    let z := a.set cursor (j + 1)
+    have hz : ExecWithin w (ram[ cursor ← cursor + one ]) a z 1 := by
+      have hj' : a.regs cursor = j := by simp +decide [a, j]
+      have h1' : a.regs one = 1 := by simpa +decide [a] using h1
+      have hf := hmem.of_le (show j + 1 ≤ B by omega)
+      ram_eval [z, hj', h1', hf]
+    refine ⟨z, he.seq hz, ⟨⟨?_, ?_, ?_, ?_, ?_⟩, ?_, hmy⟩, by simp [z, j]⟩
+    · simpa +decide [z, a] using hn
+    · simpa +decide [z, a] using hcut'
+    · simpa +decide [z, a] using hinv
+    · simpa +decide [z, a] using hden
+    · simpa +decide [z, a] using h1
+    · simp +decide [z, a, j]
+  have hstart : P (x.regs cursor) x := ⟨hr, by simp [hc, hs, partialSeed], rfl⟩
+  obtain ⟨y, he, hy, _⟩ := ExecWithin.loop_count P (fun _ h => h.1.total) hstep (by omega) hstart
+  refine ⟨y, ?_, hy.2.2, hy.2.1.trans ?_⟩
+  · simpa [code, B, hc, Nat.mul_comm] using he
+  · exact congrArg (fun k => inverse ^ k * den ^ (B - c)) (min_eq_right hcut)
+
+end WeightSeedRAM
 
 private theorem weight_table_formula (u : ℕ) (i : Fin 61) (h : ℕ) :
     h * ColumnWeightTableRAM.scaleAt (inverse ^ substripLimit i u) den
@@ -62,13 +184,7 @@ theorem exec_weight_table {m u W out : ℕ} (i : Fin 61) (x : Data 12)
     apply Nat.pow_lt_pow_right (by decide)
     have hw : 44 * (B + 1) < scoreWordWidth m u := by unfold scoreWordWidth; dsimp [B]; omega
     exact (Nat.mul_le_mul_left _ (by omega : h + 1 ≤ B + 1)).trans_lt (hw.trans_le hwidth)
-  have hi : inverse ≤ 2 * den := by decide
-  have hseed : weightSeed i u ≤ (2 ^ 44) ^ B := by
-    change inverse ^ cutoff * den ^ (B - cutoff) ≤ _
-    calc
-      _ ≤ (2 ^ 44) ^ cutoff * (2 ^ 44) ^ (B - cutoff) :=
-        Nat.mul_le_mul (Nat.pow_le_pow_left (hi.trans hd) _) (Nat.pow_le_pow_left (by omega : den ≤ 2 ^ 44) _)
-      _ = _ := by rw [← pow_add, Nat.add_sub_of_le (show cutoff ≤ B by omega)]
+  have hseed : weightSeed i u ≤ (2 ^ 44) ^ B := weightSeed_le i u
   let l := (m + 1).log2 + 1
   have hm : m + 1 < 2 ^ l := (Nat.log2_lt (by omega)).mp (Nat.lt_succ_self _)
   have hm' : h + 2 ≤ 2 ^ (l + 1) := by
