@@ -98,6 +98,7 @@ theorem exec {w m h first target d W k start tmp src stage keyBits mask sentinel
       keys.Perm ((BlockRecords.outside m d W k).map (stripRecord f)) ∧ keys.Pairwise (· < ·) ∧
       Block.HoldsList target ((blockMoves rows t keys).map ColumnTurnsRAM.encodeMove) y.mem ∧
       (y.comap movesBank).regs rowDest = target + (blockMoves rows t keys).length ∧
+      (blockMoves rows t keys).length ≤ room m h t ∧
       ∀ a, (a < tmp ∨ src + m ≤ a) →
         (a < target ∨ target + (blockMoves rows t keys).length ≤ a) → y.mem a = x.mem a := by
   obtain ⟨a, ha, ⟨keys, hk, hperm, hsorted, hEnd, hFrame⟩, haReg⟩ :=
@@ -159,20 +160,19 @@ theorem exec {w m h first target d W k start tmp src stage keyBits mask sentinel
     exact (Network.pack _).isLt.trans_le hSentinel
   have hf : StripTurnsRAM.FitsLayout w l :=
     ⟨hm, hFits.inputEnd.of_le (Nat.add_le_add_left hlen _), hFits.rowMove, hFits.colMove, hFits.sentinel⟩
-  have hbSpace : Fits w (target + blockRoom l t keys) := by
-    apply hSpace.of_le
+  have hrRoom : blockRoom l t keys ≤ room m h t := by
     unfold blockRoom room
-    change target + (2 * t.baseline.length * (h + 1) +
-      StripTurnsRAM.room l (runTemplate t) (runs l.cols keys)) ≤ _
-    exact Nat.add_le_add_left (Nat.add_le_add_left
+    change (2 * t.baseline.length * (h + 1) + StripTurnsRAM.room l (runTemplate t) (runs l.cols keys)) ≤ _
+    exact Nat.add_le_add_left
       ((StripTurnsRAM.room_le l (runTemplate t) keys).trans
-        (Nat.mul_le_mul_left _ (Nat.mul_le_mul_left (h + 2) hlen))) _) _
-  obtain ⟨y, hy, ⟨hyWords, hyDest, hyFrame⟩, _⟩ := ExecWithin.rename_post moves_injective
+        (Nat.mul_le_mul_left _ (Nat.mul_le_mul_left (h + 2) hlen))) _
+  have hbSpace : Fits w (target + blockRoom l t keys) := hSpace.of_le (Nat.add_le_add_left hrRoom _)
+  obtain ⟨y, hy, ⟨hyWords, hyDest, hylen, hyFrame⟩, _⟩ := ExecWithin.rename_post moves_injective
     (exec_block l rows (b.comap movesBank) t keys hm rfl rfl hrows hbits hbRow hbDest hMask hbR
       ((hbRun _ (by decide)).trans hCursor) rfl hk hsorted hsize hf
       (by change src + keys.length ≤ target; omega) hbSpace)
   have htime := ha.seq (hb.seq hy)
-  refine ⟨y, keys, htime.mono (by change _ ≤ StripRecordsRAM.prepareTime h m + timeBound m keyBits + 15 * m + 4 + blockTime l t keys; omega), hperm, hsorted, hyWords, hyDest, ?_⟩
+  refine ⟨y, keys, htime.mono (by change _ ≤ StripRecordsRAM.prepareTime h m + timeBound m keyBits + 15 * m + 4 + blockTime l t keys; omega), hperm, hsorted, hyWords, hyDest, hylen.trans hrRoom, ?_⟩
   intro v hwv hov
   exact (hyFrame v hov).trans (hFrame v hwv)
 

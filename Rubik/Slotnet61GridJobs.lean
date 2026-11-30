@@ -29,6 +29,27 @@ def stageJobs {m d : ℕ} (hm : d ≤ m) (u W k : ℕ) (i : Fin 61) : List (Job 
 def jobs {m d : ℕ} (hm : d ≤ m) (u W : ℕ) : List (Job m) :=
   (List.range (m / W + 1)).flatMap fun k => (List.finRange 61).flatMap (stageJobs hm u W k)
 
+theorem block_mem {m d : ℕ} (hm : d ≤ m) (u W : ℕ) {j : Job m} (hj : j ∈ jobs hm u W)
+    {b : SubstripInterval m} {frame : ℕ} (hb : j.task = .block b frame) :
+    b ∈ stripBlocks hm W (substripWidth j.stage u) j.strip := by
+  obtain ⟨k, _, hk⟩ := List.mem_flatMap.mp hj
+  obtain ⟨i, _, hi⟩ := List.mem_flatMap.mp hk
+  rcases List.mem_append.mp hi with hl | hr
+  · obtain ⟨⟨a, n⟩, ha, rfl⟩ := List.mem_map.mp hl
+    have hba : a = b := (Task.block.inj hb).1
+    subst a
+    rw [← List.zipIdx_map_fst 0 (stripBlocks hm W (substripWidth i u) k)]
+    exact List.mem_map_of_mem ha
+  · have he := (List.mem_replicate.mp hr).2
+    rw [he] at hb
+    cases hb
+
+theorem block_height_le {m d : ℕ} (hm : d ≤ m) (u W : ℕ) {j : Job m} (hj : j ∈ jobs hm u W)
+    {b : SubstripInterval m} {frame : ℕ} (hb : j.task = .block b frame) : b.height ≤ substripWidth j.stage u := by
+  have h := block_mem hm u W hj hb
+  obtain ⟨i, rfl⟩ := List.mem_ofFn.mp h
+  exact min_le_left ..
+
 def bits (m u : ℕ) (i : Fin 61) : ℕ := substripWidth i u + Nat.log2 (m + 1) + 1
 
 def time {m : ℕ} (u : ℕ) (j : Job m) : ℕ :=

@@ -90,6 +90,7 @@ theorem exec_block {m h W out mask : ℕ} (l : StripTurnsRAM.Layout) (rows : Fin
     ∃ y, ExecWithin W (blockCode t) x y (blockTime l t keys) ∧
       Block.HoldsList out ((blockMoves rows t keys).map ColumnTurnsRAM.encodeMove) y.mem ∧
       y.regs rowDest = out + (blockMoves rows t keys).length ∧
+      (blockMoves rows t keys).length ≤ blockRoom l t keys ∧
       ∀ a, a < out ∨ out + (blockMoves rows t keys).length ≤ a → y.mem a = x.mem a := by
   let layout := rowLayout h l.firstRow mask m l.source
   let enc := ColumnTurnsRAM.encodeMove (m := m)
@@ -190,8 +191,14 @@ theorem exec_block {m h W out mask : ℕ} (l : StripTurnsRAM.Layout) (rows : Fin
     hsetupOut.append (by simpa only [List.length_map] using hwalkOut)
   have hall : Block.HoldsList out ((setup.map enc ++ walk.map enc) ++ reset.map enc) y.mem :=
     hbefore.append (by simpa only [List.length_append, List.length_map, Nat.add_assoc, Data.comap_mem] using hyOut)
-  refine ⟨y, htime, by simpa only [blockMoves, List.map_append, List.append_assoc] using hall, ?_, ?_⟩
+  refine ⟨y, htime, by simpa only [blockMoves, List.map_append, List.append_assoc] using hall, ?_, ?_, ?_⟩
   · simpa only [blockMoves, List.length_append, List.length_map, Nat.add_assoc] using hyDest
+  · unfold blockRoom
+    rw [hcols, hheight]
+    simp only [blockMoves, List.length_append]
+    rw [Nat.mul_assoc 2]
+    change setup.length + walk.length + reset.length ≤ 2 * bRoom + rRoom
+    omega
   · intro j hj
     simp only [blockMoves, List.length_append] at hj
     change j < out ∨ out + (setup.length + walk.length + reset.length) ≤ j at hj
