@@ -214,6 +214,15 @@ theorem colors_below_output (m w n bound : ℕ) : 24 * (m * m) ≤ outputBase m 
   dsimp [selectLayout] at hx ⊢
   omega
 
+theorem outputBase_fits (m w n bound : ℕ) : Fits (wordWidth m w n bound) (outputBase m w n bound) := by
+  have hPos : wordLimit m w n bound ≠ 0 := by dsimp [wordLimit, constantWords]; omega
+  have hFit : Fits (wordWidth m w n bound) (wordLimit m w n bound) :=
+    (Nat.log2_lt hPos).mp (Nat.lt_succ_self _)
+  apply hFit.of_le
+  rw [outputBase_eq]
+  unfold wordLimit CenterSolverRAM.wordLimit
+  omega
+
 theorem InputMemory.frame_below {m w n bound : ℕ} {e : Sticker 1 ≃ Fin n} {q : State m}
     {mem memory : ℕ → ℕ} (h : InputMemory w bound e q mem)
     (hf : ∀ a < outputBase m w n bound, memory a = mem a) : InputMemory w bound e q memory := by
