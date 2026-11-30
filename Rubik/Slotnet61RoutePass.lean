@@ -179,14 +179,15 @@ theorem exec {m W raw ranks out table : ℕ} (q : State m) (alphabet : Fin lette
     (sample : Fin m → Fin letters) (x : Data 30)
     (hr : Registers x m raw ranks out table) (hc : x.regs cursor = 0)
     (hinput : raw + 24 * (m * m) ≤ out) (hrank : ranks + m ≤ out)
-    (htable : out + m * m ≤ table) (hw : Fits W (table + OrbitLookup.tableLength))
+    (htable : table + OrbitLookup.tableLength ≤ out ∨ out + m * m ≤ table)
+    (hw : Fits W (table + OrbitLookup.tableLength)) (houtFit : Fits W (out + m * m))
     (hcolors : CenterPlanRAM.InputColors raw q x.mem)
     (hchoices : ∀ j : Fin m, x.mem (ranks + j.val) = (sample j).val)
     (hkeys : ∀ i < OrbitLookup.tableLength, x.mem (table + i) = OrbitLookup.table alphabet i) :
     ∃ y, ExecWithin W code x y (204 * (m * m) + 2) ∧
       (∀ i < m * m, y.mem (out + i) = outputWord q alphabet sample i) ∧
       ∀ a, a < out ∨ out + m * m ≤ a → y.mem a = x.mem a := by
-  have hoFit : Fits W out := hw.of_le (by omega)
+  have hoFit : Fits W out := houtFit.of_le (Nat.le_add_right ..)
   have hkeyFit : Fits W (6 ^ 24) := by
     have hletters : 0 < letters := by rw [letters_eq]; exact Fintype.card_pos
     have h : 6 ^ 24 ≤ OrbitLookup.tableLength := by
@@ -281,7 +282,7 @@ theorem exec {m W raw ranks out table : ℕ} (q : State m) (alphabet : Fin lette
     have htab' (i : ℕ) (hi : i < OrbitLookup.tableLength) :
         (v₂.comap lookupBank).mem (table + i) = OrbitLookup.table alphabet i := by
       change u.mem (table + i) = _
-      rw [hum, hmem _ (Or.inr (by omega))]
+      rw [hum, hmem _ (by omega)]
       exact hkeys i hi
     have frame₂ (a : Fin 30) (ha : 10 ≤ a.val) (hh : a ≠ lookupBank OrbitLookup.orderReg)
         (hj' : a ≠ lookupBank OrbitLookup.orbitReg) : v₂.regs a = v.regs a := by
@@ -328,8 +329,8 @@ theorem exec {m W raw ranks out table : ℕ} (q : State m) (alphabet : Fin lette
     let z := (t.set addr (out + j)).write (out + j) (outputWord q alphabet sample j)
       |>.set cursor (j + 1)
     have hs : ExecWithin W save t z 3 := by
-      have haFit : Fits W (out + j) := hw.of_le (by omega)
-      have hjFit : Fits W (j + 1) := hw.of_le (by omega)
+      have haFit : Fits W (out + j) := houtFit.of_le (by omega)
+      have hjFit : Fits W (j + 1) := houtFit.of_le (by omega)
       unfold save
       ram_eval [z, htout, htj, htone, hval, haFit, hjFit]
     have hrun : ExecWithin W step y z 202 := hv.seq (hu.seq ((he₁.seq (he₂.seq ht)).seq hs))
@@ -402,7 +403,8 @@ theorem exec_reachable {m W raw ranks out table : ℕ} (scramble : List (Move m)
     (alphabet : Fin letters → EvenWires) (sample : Fin m → Fin letters) (x : Data 30)
     (hr : Registers x m raw ranks out table) (hc : x.regs cursor = 0)
     (hinput : raw + 24 * (m * m) ≤ out) (hrank : ranks + m ≤ out)
-    (htable : out + m * m ≤ table) (hw : Fits W (table + OrbitLookup.tableLength))
+    (htable : table + OrbitLookup.tableLength ≤ out ∨ out + m * m ≤ table)
+    (hw : Fits W (table + OrbitLookup.tableLength)) (houtFit : Fits W (out + m * m))
     (hcolors : CenterPlanRAM.InputColors raw (execute scramble solved) x.mem)
     (hchoices : ∀ j : Fin m, x.mem (ranks + j.val) = (sample j).val)
     (hkeys : ∀ i < OrbitLookup.tableLength, x.mem (table + i) = OrbitLookup.table alphabet i) :
@@ -413,7 +415,7 @@ theorem exec_reachable {m W raw ranks out table : ℕ} (scramble : List (Move m)
       (∀ j < m * m, y.mem (out + j) < 2 ^ 61) ∧
       ∀ a, a < out ∨ out + m * m ≤ a → y.mem a = x.mem a := by
   obtain ⟨y, he, hm, hf⟩ := exec (execute scramble solved) alphabet sample x hr hc
-    hinput hrank htable hw hcolors hchoices hkeys
+    hinput hrank htable hw houtFit hcolors hchoices hkeys
   refine ⟨y, by simpa only [pow_two] using he, ?_, ?_, hf⟩
   · intro r c hne i
     rw [hm _ (linear_lt r c), outputWord_bit scramble alphabet sample r c hne i]
