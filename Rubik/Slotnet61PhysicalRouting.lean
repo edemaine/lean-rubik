@@ -87,7 +87,7 @@ private theorem lift_left_word {n m : ℕ} {C : Type*} (swaps : List (Fin n × F
     intro q
     simp [onLeft, Equiv.Perm.mul_apply]; rfl
 
-private theorem lift_right_word {n m : ℕ} {C : Type*} (swaps : List (Fin m × Fin m)) :
+theorem lift_right_word {n m : ℕ} {C : Type*} (swaps : List (Fin m × Fin m)) :
     onRight (n := n) (eval (colorSwap (C := C)) swaps) =
       eval colorSwap (swaps.map fun s => (s.1.natAdd n, s.2.natAdd n)) := by
   induction swaps with

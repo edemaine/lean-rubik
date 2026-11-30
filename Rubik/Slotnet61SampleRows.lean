@@ -2,6 +2,7 @@ module
 
 public import Rubik.Slotnet61ColorSampling
 public import Rubik.CenterOrbit
+import Mathlib.Data.List.Permutation
 import Mathlib.Tactic
 
 /-! Scramble the center orbits by choosing a word at each interior depth.
@@ -109,6 +110,58 @@ theorem sampleRows_local {m : ℕ} (choices : Fin m → EvenWires)
         simpa only [List.filter_cons, hb, Bool.false_eq_true, ite_false, List.flatMap_cons,
           eval_append, Equiv.Perm.mul_apply, hfix] using ih i
   exact h (List.finRange m) i
+
+private theorem rowPair_order {m : ℕ} (d e : Fin m) (hne : d ≠ e) :
+    let pair := (List.finRange m).filter fun r => r == d || r == e
+    pair = [d, e] ∨ pair = [e, d] := by
+  apply List.perm_pair.mp
+  apply (List.perm_ext_iff_of_nodup ((List.nodup_finRange m).filter _)
+    (show ([d, e] : List (Fin m)).Nodup by simp [hne])).mpr
+  intro r
+  simp
+
+private theorem word_wire_action {m : ℕ} (d e : Fin (m + 1)) (word : List (Move m)) :
+    ∃ p : Equiv.Perm (Fin 24), ∀ i, eval permutation word (speffz e d i) = speffz e d (p i) := by
+  choose p hp using word_preserves_orbit e d word
+  have hinj : Function.Injective p := by
+    intro i j he
+    apply speffz_injective e d
+    apply (eval permutation word).injective
+    rw [hp, hp, he]
+  exact ⟨Equiv.ofBijective p (Finite.injective_iff_bijective.mp hinj), hp⟩
+
+/-- After fixing the column's sampled row word, the row's own permutation
+is the only variable action on this orbit. The order of the two words is fixed. -/
+theorem sampleRows_given_column {m : ℕ} (d e : Fin m) (hne : d ≠ e) (fixed : EvenWires) :
+    ∃ p : Equiv.Perm (Fin 24),
+      (∀ choices : Fin m → EvenWires, choices e = fixed → ∀ i : Fin 24,
+        eval permutation (sampleRows choices) (speffz e.succ d.succ i) =
+          speffz e.succ d.succ ((p * (choices d).val) i)) ∨
+      (∀ choices : Fin m → EvenWires, choices e = fixed → ∀ i : Fin 24,
+        eval permutation (sampleRows choices) (speffz e.succ d.succ i) =
+          speffz e.succ d.succ (((choices d).val * p) i)) := by
+  let columnWord := batchWord [e.succ] [] (sampleWord fixed)
+  obtain ⟨p, hp⟩ := word_wire_action d.succ e.succ columnWord
+  refine ⟨p, ?_⟩
+  have hrow (choices : Fin m → EvenWires) (i : Fin 24) :
+      eval permutation (sampleAt choices d) (speffz e.succ d.succ i) =
+        speffz e.succ d.succ ((choices d).val i) :=
+    (sampleWord_realizes (choices d)).selected_at d.succ_ne_zero e.succ_ne_zero
+      (fun he => hne (Fin.succ_injective _ he)) i
+  have hcol (choices : Fin m → EvenWires) (he : choices e = fixed) :
+      sampleAt choices e = columnWord := by simp [sampleAt, he, columnWord]
+  rcases rowPair_order d e hne with hfirst | hfirst
+  · left
+    intro choices he i
+    rw [sampleRows_local choices d e hne, hfirst]
+    simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, eval_append,
+      Equiv.Perm.mul_apply, hrow, hcol choices he, hp]
+  · right
+    intro choices he i
+    rw [sampleRows_local choices d e hne, hfirst]
+    simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, eval_append,
+      Equiv.Perm.mul_apply, hrow, hcol choices he, hp]
+
 
 end
 

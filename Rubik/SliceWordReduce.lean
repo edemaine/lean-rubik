@@ -17,6 +17,21 @@ theorem quarter_pow_four {m : ℕ} (axis : Axis) (coord : Coord m) :
     (rotateLayer axis coord (rotateLayer axis coord (rotateLayer axis coord s))) = s
   exact rotateLayer_four axis coord s
 
+theorem permutation_pow_four {m : ℕ} (turn : Move m) :
+    permutation turn ^ 4 = 1 := by
+  rcases turn with ⟨axis, coord, angle⟩
+  let q := quarter axis coord
+  have hq : q ^ 4 = 1 := quarter_pow_four _ _
+  cases angle with
+  | positive => exact hq
+  | half =>
+    change (q * q) ^ 4 = 1
+    rw [show q * q = q ^ 2 by rw [pow_two], ← pow_mul,
+      show 2 * 4 = 4 * 2 by decide, pow_mul, hq, one_pow]
+  | negative =>
+    change (q⁻¹) ^ 4 = 1
+    rw [inv_pow, hq, inv_one]
+
 def combineAngles : Angle → Angle → Option Angle
   | .positive, .positive => some .half
   | .positive, .half => some .negative
