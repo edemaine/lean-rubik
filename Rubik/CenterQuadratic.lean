@@ -66,6 +66,73 @@ theorem eval_flatMap_on {m : ℕ} {A : Type*} [DecidableEq A]
     · rw [hfix a (by simp) hai s hs, hnext s hs]
       simp [Ne.symm hai]
 
+/-- Concatenate given repairs on disjoint orbits in any order. Every repair
+can read the same state, since it fixes the other orbits. -/
+theorem finish_orbits_list {m : ℕ} (hm : 0 < m) (q : State m)
+    (pairs : List (Fin m × Fin m)) (hn : pairs.Nodup)
+    (words : Fin m × Fin m → List (Move m))
+    (hpairs : ∀ p ∈ pairs, p.1 ≠ p.2)
+    (hpre : ∀ (i : Fin m) (s : Sticker m), OneDepth i.succ s → q s = solved s)
+    (hready : ∀ i j : Fin m, i ≠ j → (i, j) ∉ pairs →
+      orbitColor i.succ j.succ q = orbitColor i.succ j.succ solved)
+    (hlocal : ∀ p ∈ pairs,
+      orbitColor p.1.succ p.2.succ (execute (words p) q) = orbitColor p.1.succ p.2.succ solved ∧
+      ∀ s : Sticker m, (∀ k : Fin 24, speffz p.1.succ p.2.succ k ≠ s) →
+        eval permutation (words p) s = s) :
+    Solves (pairs.flatMap words) q := by
+  let main := pairs.flatMap words
+  change execute main q = solved
+  funext s
+  rcases sticker_covered hm s with ⟨j, hj⟩ | ⟨i, j, k, hij, rfl⟩
+  · have hf (p : Fin m × Fin m) (hp : p ∈ pairs) : eval permutation (words p) s = s := by
+      apply (hlocal p hp).2 s
+      intro k hk
+      exact speffz_not_oneDepth (Fin.succ_ne_zero _) (Fin.succ_ne_zero _)
+        (fun h => (hpairs p hp) (Fin.succ_injective _ h)) k (hk ▸ hj)
+    have hfix : eval permutation main s = s := by
+      have h (ps : List (Fin m × Fin m)) (hs : ∀ p ∈ ps, p ∈ pairs) :
+          eval permutation (ps.flatMap words) s = s := by
+        induction ps with
+        | nil => rfl
+        | cons p ps ih =>
+          rw [List.flatMap_cons, eval_append, Equiv.Perm.mul_apply, hf p (hs p List.mem_cons_self)]
+          exact ih (fun r hr => hs r (List.mem_cons_of_mem _ hr))
+      exact h pairs (fun _ h => h)
+    rw [execute_of_fixed _ _ _ hfix]
+    exact hpre j s hj
+  · let p := (i, j)
+    let S (s : Sticker m) := ∃ l : Fin 24, speffz i.succ j.succ l = s
+    have hclosed (s : Sticker m) (hs : S s) : S (eval permutation (words p) s) := by
+      obtain ⟨l, rfl⟩ := hs
+      obtain ⟨v, hv⟩ := word_preserves_orbit i.succ j.succ (words p) l
+      exact ⟨v, hv.symm⟩
+    have hfix (r : Fin m × Fin m) (hr : r ∈ pairs) (hne : r ≠ p)
+        (s : Sticker m) (hs : S s) : eval permutation (words r) s = s := by
+      apply (hlocal r hr).2 s
+      obtain ⟨l, rfl⟩ := hs
+      intro v hv
+      obtain ⟨h₁, h₂⟩ := speffz_eq_parameters hv
+      exact hne (Prod.ext (Fin.succ_injective _ h₁) (Fin.succ_injective _ h₂))
+    let s := speffz i.succ j.succ k
+    by_cases hp : p ∈ pairs
+    · let u := (eval permutation (words p)).symm s
+      have hu : S u := by
+        obtain ⟨l, hl⟩ := word_preserves_orbit i.succ j.succ (undo inverse (words p)) k
+        rw [eval_undo _ _ inverse_perm] at hl
+        exact ⟨l, hl.symm⟩
+      have he := eval_flatMap_on words pairs S p hn hclosed hfix u hu
+      rw [ite_eq_left hp] at he
+      have he' : (eval permutation main).symm s = u := (Equiv.symm_apply_eq _).mpr
+        (he.trans ((eval permutation (words p)).apply_symm_apply s)).symm
+      change q ((eval permutation main).symm s) = solved s
+      rw [he']
+      exact congrFun (hlocal p hp).1 k
+    · have he := eval_flatMap_on words pairs S p hn hclosed hfix s ⟨k, rfl⟩
+      rw [ite_eq_right hp] at he
+      change execute main q s = solved s
+      rw [execute_of_fixed _ _ _ he]
+      exact congrFun (hready i j hij hp) k
+
 /-- Solve the specified off-diagonal orbits individually while leaving all
 other stickers fixed. Each repaired orbit costs at most 144 moves. -/
 theorem finish_orbits_with {m : ℕ} (hm : 0 < m) (scramble pre : List (Move m))
@@ -86,94 +153,38 @@ theorem finish_orbits_with {m : ℕ} (hm : 0 < m) (scramble pre : List (Move m))
     ∃ repair : List (Move m), Solves (pre ++ repair) (execute scramble solved) ∧
       repair.length ≤ 144 * pairs.card ∧ ∀ u ∈ repair, allowed u := by
   classical
-  let q := execute (scramble ++ pre) solved
   let words (p : Fin m × Fin m) : List (Move m) := if h : p ∈ pairs then (hlocal p h).choose else []
-  have hword (p : Fin m × Fin m) (hp : p ∈ pairs) := (hlocal p hp).choose_spec
-  have hwords (p : Fin m × Fin m) (hp : p ∈ pairs) : words p = (hlocal p hp).choose := by
-    simp [words, hp]
+  have hwords (p : Fin m × Fin m) (hp : p ∈ pairs) : words p = (hlocal p hp).choose := by simp [words, hp]
   let main := pairs.toList.flatMap words
   refine ⟨main, ?_, ?_, ?_⟩
-  · have hcat : execute (pre ++ main) (execute scramble solved) =
+  · change execute (pre ++ main) (execute scramble solved) = solved
+    have hcat : execute (pre ++ main) (execute scramble solved) =
         execute main (execute pre (execute scramble solved)) :=
       (centerGrid m faceIndex).execute_append pre main (execute scramble solved)
-    have hpreCat : q = execute pre (execute scramble solved) :=
+    rw [hcat]
+    apply finish_orbits_list hm _ pairs.toList pairs.nodup_toList words
+      (fun p hp => hpairs p (mem_toList.mp hp)) hpre (by simpa only [mem_toList] using hready)
+    intro p hp
+    have hmem := mem_toList.mp hp
+    have hprecat : execute (scramble ++ pre) solved = execute pre (execute scramble solved) :=
       (centerGrid m faceIndex).execute_append scramble pre solved
-    change execute (pre ++ main) (execute scramble solved) = solved
-    rw [hcat, ← hpreCat]
-    funext s
-    rcases sticker_covered hm s with ⟨j, hj⟩ | ⟨i, j, k, hij, rfl⟩
-    · have hf (p : Fin m × Fin m) (hp : p ∈ pairs.toList) : eval permutation (words p) s = s := by
-        rw [mem_toList] at hp
-        rw [hwords p hp]
-        apply (hword p hp).2.2.1 s
-        intro k hk
-        exact speffz_not_oneDepth (Fin.succ_ne_zero _) (Fin.succ_ne_zero _)
-          (fun h => (hpairs p hp) (Fin.succ_injective _ h)) k (hk ▸ hj)
-      have hj' : (j, j) ∉ pairs := fun h => hpairs (j, j) h rfl
-      have hfix : eval permutation main s = s := by
-        have he := eval_flatMap_on words pairs.toList (· = s) (j, j) pairs.nodup_toList
-          (by intro x hx; subst x; simp [words, hj'])
-          (by intro p hp _ x hx; subst x; exact hf p hp) s rfl
-        simpa [main, hj'] using he
-      rw [execute_of_fixed _ _ _ hfix]
-      exact (congrFun hpreCat s).trans (hpre j s hj)
-    · let p := (i, j)
-      let S (s : Sticker m) := ∃ l : Fin 24, speffz i.succ j.succ l = s
-      have hclosed (s : Sticker m) (hs : S s) : S (eval permutation (words p) s) := by
-        obtain ⟨l, rfl⟩ := hs
-        obtain ⟨v, hv⟩ := word_preserves_orbit i.succ j.succ (words p) l
-        exact ⟨v, hv.symm⟩
-      have hfix (r : Fin m × Fin m) (hr : r ∈ pairs.toList) (hne : r ≠ p)
-          (s : Sticker m) (hs : S s) : eval permutation (words r) s = s := by
-        rw [mem_toList] at hr
-        rw [hwords r hr]
-        apply (hword r hr).2.2.1 s
-        obtain ⟨l, rfl⟩ := hs
-        intro v hv
-        obtain ⟨h₁, h₂⟩ := speffz_eq_parameters hv
-        exact hne (Prod.ext (Fin.succ_injective _ h₁) (Fin.succ_injective _ h₂))
-      let s := speffz i.succ j.succ k
-      let u := (eval permutation (words p)).symm s
-      have hu : S u := by
-        obtain ⟨l, hl⟩ := word_preserves_orbit i.succ j.succ (undo inverse (words p)) k
-        rw [eval_undo _ _ inverse_perm] at hl
-        exact ⟨l, hl.symm⟩
-      have he := eval_flatMap_on words pairs.toList S p pairs.nodup_toList hclosed hfix u hu
-      by_cases hp : p ∈ pairs
-      · rw [ite_eq_left (mem_toList.mpr hp)] at he
-        change eval permutation main u = _ at he
-        have he' : (eval permutation main).symm s = u := (Equiv.symm_apply_eq _).mpr
-          (he.trans ((eval permutation (words p)).apply_symm_apply s)).symm
-        change q ((eval permutation main).symm s) = solved s
-        rw [he']
-        have hsolve := congrFun (hword p hp).2.1 k
-        rw [← hwords p hp] at hsolve
-        exact hsolve
-      · rw [ite_eq_right (fun h => hp (mem_toList.mp h))] at he
-        have hu' : u = s := by
-          simp only [u, words, dite_eq_right hp, eval_nil]
-          rfl
-        rw [hu'] at he
-        change execute main q s = solved s
-        rw [execute_of_fixed _ _ _ he, hpreCat]
-        exact congrFun (hready i j hij hp) k
-  · have hlen : main.length ≤ pairs.toList.length * 144 := by
-      have hs : ((pairs.toList.map fun p => (words p).length).sum) ≤
-          (pairs.toList.map fun p => (words p).length).length • 144 := by
+    rw [hwords p hmem, ← hprecat]
+    exact ⟨(hlocal p hmem).choose_spec.2.1, (hlocal p hmem).choose_spec.2.2.1⟩
+  · simp only [main, List.length_flatMap]
+    calc
+      _ ≤ (pairs.toList.map words |>.map List.length).length • 144 := by
+        rw [List.map_map]
         apply List.sum_le_length_nsmul
         intro n hn
         obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hn
-        have hpm := mem_toList.mp hp
-        rw [hwords p hpm]
-        exact (hword p hpm).1
-      simpa [main, List.length_flatMap, nsmul_eq_mul] using hs
-    rw [Finset.length_toList] at hlen
-    omega
+        rw [hwords p (mem_toList.mp hp)]
+        exact (hlocal p (mem_toList.mp hp)).choose_spec.1
+      _ = _ := by simp [Nat.mul_comm]
   · intro u hu
     obtain ⟨p, hp, hmove⟩ := List.mem_flatMap.mp hu
-    have hm := mem_toList.mp hp
-    rw [hwords p hm] at hmove
-    exact (hword p hm).2.2.2 u hmove
+    have hmem := mem_toList.mp hp
+    rw [hwords p hmem] at hmove
+    exact (hlocal p hmem).choose_spec.2.2.2 u hmove
 
 theorem even_cube_finish_orbits {m : ℕ} (hm : 0 < m) (scramble pre : List (Move m))
     (pairs : Finset (Fin m × Fin m))
