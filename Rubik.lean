@@ -117,6 +117,7 @@ public import Rubik.Slotnet61GroupedOutput
 public import Rubik.Slotnet61SortTime
 public import Rubik.Slotnet61EmitTime
 public import Rubik.Slotnet61BlockEmission
+public import Rubik.Slotnet61SubstripRAM
 public import Rubik.Slotnet61RAMBudgets
 public import Rubik.Slotnet61WidthRAM
 public import Rubik.OneTurnStageSparse

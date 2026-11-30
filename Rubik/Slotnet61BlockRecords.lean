@@ -76,34 +76,41 @@ def code : Code .standard 43 :=
   .seq (StripRecordsRAM.Sorted.code.rename sortBank)
     (.seq setSource (StripOutsideColumnsRAM.code.rename filterBank))
 
+def SortRegisters (x : Data 43) (h m start tmp t keyBits : ℕ) : Prop :=
+  let a := x.comap sortBank
+  a.regs (StripRecordsRAM.Sorted.prepareBank StripRecordsRAM.column) = 0 ∧
+  a.regs (StripRecordsRAM.Sorted.prepareBank StripRecordsRAM.input) = start ∧
+  a.regs (StripRecordsRAM.Sorted.prepareBank StripRecordsRAM.output) = tmp ∧
+  a.regs (StripRecordsRAM.Sorted.prepareBank (StripRecordsRAM.bank StripMaskRAM.limit)) = h ∧
+  a.regs (StripRecordsRAM.Sorted.prepareBank StripRecordsRAM.columns) = m ∧
+  a.regs (StripRecordsRAM.Sorted.prepareBank (StripRecordsRAM.bank StripMaskRAM.stage)) = t ∧
+  a.regs (StripRecordsRAM.Sorted.prepareBank StripRecordsRAM.constOne) = 1 ∧
+  a.regs (StripRecordsRAM.Sorted.sortBank len) = m ∧
+  a.regs (StripRecordsRAM.Sorted.sortBank src) = tmp ∧
+  a.regs (StripRecordsRAM.Sorted.sortBank dst) = tmp + m ∧
+  a.regs (StripRecordsRAM.Sorted.sortBank bits) = keyBits
+
+def FilterRegisters (x : Data 43) (m d W k out : ℕ) : Prop :=
+  let a := x.comap filterBank
+  a.regs StripOutsideColumnsRAM.cursor = 0 ∧ a.regs StripOutsideColumnsRAM.dest = out ∧
+  a.regs StripOutsideColumnsRAM.endAddr = out ∧ a.regs StripOutsideColumnsRAM.limit = m ∧
+  a.regs StripOutsideColumnsRAM.side = m ∧ a.regs StripOutsideColumnsRAM.active = d ∧
+  a.regs StripOutsideColumnsRAM.width = W ∧ a.regs StripOutsideColumnsRAM.strip = k ∧
+  a.regs StripOutsideColumnsRAM.one = 1
+
 /-- Build and sort the packed records for a block and compact to its outside
 columns. Three temporary arrays of length `m` suffice. -/
 theorem exec {w h m d W k start tmp out t keyBits : ℕ} (x : Data 43)
     (hm : 0 < m)
-    (hreg : let a := x.comap sortBank
-      a.regs (StripRecordsRAM.Sorted.prepareBank StripRecordsRAM.column) = 0 ∧
-      a.regs (StripRecordsRAM.Sorted.prepareBank StripRecordsRAM.input) = start ∧
-      a.regs (StripRecordsRAM.Sorted.prepareBank StripRecordsRAM.output) = tmp ∧
-      a.regs (StripRecordsRAM.Sorted.prepareBank (StripRecordsRAM.bank StripMaskRAM.limit)) = h ∧
-      a.regs (StripRecordsRAM.Sorted.prepareBank StripRecordsRAM.columns) = m ∧
-      a.regs (StripRecordsRAM.Sorted.prepareBank (StripRecordsRAM.bank StripMaskRAM.stage)) = t ∧
-      a.regs (StripRecordsRAM.Sorted.prepareBank StripRecordsRAM.constOne) = 1 ∧
-      a.regs (StripRecordsRAM.Sorted.sortBank len) = m ∧
-      a.regs (StripRecordsRAM.Sorted.sortBank src) = tmp ∧
-      a.regs (StripRecordsRAM.Sorted.sortBank dst) = tmp + m ∧
-      a.regs (StripRecordsRAM.Sorted.sortBank bits) = keyBits)
-    (hfreg : let a := x.comap filterBank
-      a.regs StripOutsideColumnsRAM.cursor = 0 ∧ a.regs StripOutsideColumnsRAM.dest = out ∧
-      a.regs StripOutsideColumnsRAM.endAddr = out ∧ a.regs StripOutsideColumnsRAM.limit = m ∧
-      a.regs StripOutsideColumnsRAM.side = m ∧ a.regs StripOutsideColumnsRAM.active = d ∧
-      a.regs StripOutsideColumnsRAM.width = W ∧ a.regs StripOutsideColumnsRAM.strip = k ∧
-      a.regs StripOutsideColumnsRAM.one = 1)
+    (hreg : SortRegisters x h m start tmp t keyBits)
+    (hfreg : FilterRegisters x m d W k out)
     (hsep : start + h * m ≤ tmp) (hout : tmp + 2 * m ≤ out)
     (haddresses : Fits w (start + (h + 1) * m)) (hspace : Fits w (out + m))
     (hkeys : Fits w (2 ^ h * m)) (hbits : 2 ^ h * m ≤ 2 ^ keyBits)
     (hbitFit : Fits w keyBits) (hdata : ∀ a, start ≤ a → a < start + h * m → Fits w (x.mem a)) :
     let f := hit (rows := h) (cols := m) x.mem start t
-    ∃ y keys, ExecWithin w code x y (prepareTime h m + timeBound m keyBits + 15 * m + 3) ∧
+    ∃ y, ExecWithin w code x y (prepareTime h m + timeBound m keyBits + 15 * m + 3) ∧
+      ∃ keys,
       Block.HoldsList out keys y.mem ∧
       keys.Perm ((outside m d W k).map (stripRecord f)) ∧ keys.Pairwise (· < ·) ∧
       y.regs (filterBank StripOutsideColumnsRAM.endAddr) = out + keys.length ∧
@@ -147,7 +154,7 @@ theorem exec {w h m d W k start tmp out t keyBits : ℕ} (x : Data 43)
     unfold code
     exact (ha.seq (hcopy.seq hy)).mono (by omega)
   have hkLen : keys.length ≤ m := (List.length_filter_le _ _).trans_eq hcount
-  refine ⟨y, keys, htime, hyMem, hp, hs, hyEnd, ?_⟩
+  refine ⟨y, htime, keys, hyMem, hp, hs, hyEnd, ?_⟩
   intro j hj
   have hf := hyFrame j (show j < out ∨ out + keys.length ≤ j by omega)
   change y.mem j = a.mem j at hf
