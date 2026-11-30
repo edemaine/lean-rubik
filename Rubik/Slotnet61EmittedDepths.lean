@@ -80,7 +80,7 @@ theorem RepairRAM.avoids {m d W : ℕ} (q : State m) (alphabet : Fin IntegerScor
     ∀ v ∈ repairWord d W q alphabet sample, v.2.1.1 ≠ i.succ := by
   intro v hv
   obtain ⟨p, hp, hv⟩ := List.mem_flatMap.mp hv
-  obtain ⟨_, _, ha, hb⟩ := pair_shape (Finset.mem_toList.mp hp)
+  obtain ⟨_, _, ha, hb⟩ := pair_shape (mem_pairList.mp hp)
   obtain ⟨⟨a, ⟨j, b⟩, t⟩, _, rfl⟩ := List.mem_map.mp hv
   change instantiateDepth p.1.succ p.2.succ j ≠ i.succ
   fin_cases j

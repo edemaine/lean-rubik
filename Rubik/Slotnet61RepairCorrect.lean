@@ -39,9 +39,9 @@ theorem solves {m d W u : ℕ} (hm : 2 ≤ m) (hu : 0 < u)
     rw [ite_eq_right h] at hq
     funext k
     exact faceIndex_injective (congrFun hq k)
-  apply finish_orbits_list (by omega) _ _ (Finset.nodup_toList _) cell
+  apply finish_orbits_list (by omega) _ _ (pairList_nodup m d W) cell
   · intro p hp
-    exact (pair_shape (Finset.mem_toList.mp hp)).1
+    exact (pair_shape (mem_pairList.mp hp)).1
   · intro i s hs
     rw [execute_of_fixed _ _ _ (compileGrid_fixes_oneDepth hm hu W D _ i s hs)]
     exact hexceptional i s hs
@@ -50,7 +50,7 @@ theorem solves {m d W u : ℕ} (hm : 2 ≤ m) (hu : 0 < u)
     · have hdiff : j.val / W ≠ i.val / W := by
         intro hd
         apply hOut
-        apply Finset.mem_toList.mpr
+        apply mem_pairList.mpr
         exact Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr
           ⟨Finset.mem_offDiag.mpr ⟨Finset.mem_univ _, Finset.mem_univ _, hne⟩, hd.symm⟩, h⟩
       have hp := hactive i j hne h.1 h.2
@@ -68,7 +68,7 @@ theorem solves {m d W u : ℕ} (hm : 2 ≤ m) (hu : 0 < u)
       exact (hkeep i j hne (fun hmem => h ⟨(hD i).mp hmem.2.1, (hD j).mp hmem.1⟩)).trans
         (hinactive i j hne hi)
   · intro p hp
-    obtain ⟨hne, hSame, hi, hj⟩ := pair_shape (Finset.mem_toList.mp hp)
+    obtain ⟨hne, hSame, hi, hj⟩ := pair_shape (mem_pairList.mp hp)
     let before := reachableColoring p.1.succ p.2.succ scramble
     let after := localColoring (decide (p.2 < p.1)) before (alphabet (sample p.1)) (alphabet (sample p.2))
     have hbefore : CenterPlanRAM.cellColors (execute scramble solved) p.1 p.2 = before.val := by

@@ -26,6 +26,25 @@ theorem pair_shape {m d W : ℕ} {p : Fin m × Fin m} (h : p ∈ pairs m d W) :
     true_and] at h
   exact ⟨h.1.1, h.1.2, h.2⟩
 
+/-- Scan the depth pairs in increasing order of first depth, then second depth. -/
+def pairList (m d W : ℕ) : List (Fin m × Fin m) :=
+  ((List.finRange m).product (List.finRange m)).filter fun (a, b) =>
+    decide (a ≠ b ∧ a.val / W = b.val / W ∧ a.val < d ∧ b.val < d)
+
+@[simp] theorem mem_pairList {m d W : ℕ} {p : Fin m × Fin m} :
+    p ∈ pairList m d W ↔ p ∈ pairs m d W := by
+  obtain ⟨a, b⟩ := p
+  simp [pairList, pairs, Slotnet59.sameStripPairs, and_assoc]
+
+theorem pairList_nodup (m d W : ℕ) : (pairList m d W).Nodup :=
+  ((List.nodup_finRange m).product (List.nodup_finRange m)).filter _
+
+theorem pairList_length (m d W : ℕ) : (pairList m d W).length = (pairs m d W).card := by
+  rw [← List.toFinset_card_of_nodup (pairList_nodup m d W)]
+  congr 1
+  ext p
+  simp
+
 theorem pairs_card_le {m d W : ℕ} (hW : 0 < W) : (pairs m d W).card ≤ m * W :=
   (Finset.card_filter_le _ _).trans (Slotnet59.sameStripPairs_card m W hW)
 
@@ -82,12 +101,12 @@ theorem offsets_item {m : ℕ} (values : OrbitLookup.Key → ℕ) (q : State m)
     offsets values q sample (item source p) = values (keyOf q sample p) :=
   congrArg (fun x => x.elim 0 (fun p => values (keyOf q sample p))) (pairOf_item source p)
 
-noncomputable def items (m d W source : ℕ) : List (TablePacketStream.Item m) :=
-  (pairs m d W).toList.map (item source)
+def items (m d W source : ℕ) : List (TablePacketStream.Item m) :=
+  (pairList m d W).map (item source)
 
 noncomputable def repairWord {m : ℕ} (d W : ℕ) (q : State m)
     (alphabet : Fin letters → EvenWires) (sample : Fin m → Fin letters) : List (Move m) :=
-  (pairs m d W).toList.flatMap fun p =>
+  (pairList m d W).flatMap fun p =>
     RepairTemplate.instantiate p.1.succ p.2.succ (RepairTemplate.forKey alphabet (keyOf q sample p))
 
 theorem repairWord_length_le {m d W : ℕ} (hW : 0 < W) (q : State m)
@@ -103,14 +122,14 @@ theorem repairWord_length_le {m d W : ℕ} (hW : 0 < W) (q : State m)
         RepairTemplate.instantiate, List.length_map]
       exact (Nat.add_le_add (forKey_length_le alphabet (keyOf q sample p)) ih).trans_eq (Nat.add_comm ..)
   refine (hl _).trans ?_
-  rw [Finset.length_toList]
+  rw [pairList_length]
   exact Nat.mul_le_mul_left _ (pairs_card_le hW)
 
 theorem item_words_eq {m : ℕ} (d W source : ℕ) (q : State m)
     (alphabet : Fin letters → EvenWires) (sample : Fin m → Fin letters) :
     (items m d W source).flatMap (TablePacketStream.word (refs q alphabet sample)) = repairWord d W q alphabet sample := by
   simp only [items, repairWord, List.flatMap_map]
-  apply congrArg (fun f => (pairs m d W).toList.flatMap f)
+  apply congrArg (fun f => (pairList m d W).flatMap f)
   funext p
   simp only [TablePacketStream.word, refs, pairOf_item, Option.elim_some, RepairTemplate.instantiate]
   rfl
@@ -190,11 +209,11 @@ def code : Code .standard 49 :=
   .seq (RoutePass.code.rename routeBank) (TablePacketStream.code.rename packetBank)
 
 theorem items_length_le (m d W source : ℕ) : (items m d W source).length ≤ m * m := by
-  rw [items, List.length_map, Finset.length_toList]
+  rw [items, List.length_map, pairList_length]
   exact (Finset.card_le_univ _).trans_eq (by rw [Fintype.card_prod, Fintype.card_fin])
 
 theorem items_length_le_strip {m d W source : ℕ} (hW : 0 < W) : (items m d W source).length ≤ m * W := by
-  simpa only [items, List.length_map, Finset.length_toList] using pairs_card_le (m := m) (d := d) hW
+  simpa only [items, List.length_map, pairList_length] using pairs_card_le (m := m) (d := d) hW
 
 set_option maxRecDepth 4096 in
 theorem exec {m d W w raw ranks pointers source out table desc : ℕ} (q : State m)
