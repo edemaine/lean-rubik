@@ -194,9 +194,9 @@ def initialSlots : Fin 42 → Fin 265 := ![
   repairBank (RepairRAM.packetBank TablePacketStream.limit),
   repairBank (RepairRAM.packetBank TablePacketStream.one)]
 
-noncomputable def initialValues (l : Layout) (hd : l.active ≤ l.side) : Fin 42 → ℕ := ![
+def waitingValues (l : Layout) : Fin 42 → ℕ := ![
   l.selectorDesc,
-  l.selectorDesc + (SelectorInit.indices (blocks l)).length * SelectorInit.registers.length,
+  0,
   1,
   l.origin,
   l.origin + 3 * l.side,
@@ -220,7 +220,7 @@ noncomputable def initialValues (l : Layout) (hd : l.active ≤ l.side) : Fin 42
   l.routeTable,
   0,
   l.gridDesc,
-  l.gridDesc + (jobs l hd).length * GridHeaders.registers.length,
+  0,
   1,
   l.output,
   l.side,
@@ -235,13 +235,32 @@ noncomputable def initialValues (l : Layout) (hd : l.active ≤ l.side) : Fin 42
   l.repairPointers,
   0,
   l.repairDesc,
-  l.repairDesc + (packets l).length * TablePacketStream.registers.length,
+  0,
   1]
+
+noncomputable def initialValues (l : Layout) (hd : l.active ≤ l.side) : Fin 42 → ℕ :=
+  Function.update (Function.update (Function.update (waitingValues l) 1
+      (l.selectorDesc + (SelectorInit.indices (blocks l)).length * SelectorInit.registers.length)) 25
+      (l.gridDesc + (jobs l hd).length * GridHeaders.registers.length)) 40
+      (l.repairDesc + (packets l).length * TablePacketStream.registers.length)
 
 private theorem initialSlots_injective : Function.Injective initialSlots := by decide
 
 noncomputable def initialRegs (l : Layout) (hd : l.active ≤ l.side) : Fin 265 → ℕ :=
   Function.extend initialSlots (initialValues l hd) (fun _ => 0)
+
+/-- The three descriptor limits are filled by the geometry generator. -/
+noncomputable def waitingRegs (l : Layout) : Fin 265 → ℕ :=
+  Function.extend initialSlots (waitingValues l) (fun _ => 0)
+
+theorem set_descriptor_limits (l : Layout) (hd : l.active ≤ l.side) :
+    Function.update (Function.update (Function.update (waitingRegs l) (initialSlots 1)
+      (l.selectorDesc + (SelectorInit.indices (blocks l)).length * SelectorInit.registers.length))
+      (initialSlots 25) (l.gridDesc + (jobs l hd).length * GridHeaders.registers.length))
+      (initialSlots 40) (l.repairDesc + (packets l).length * TablePacketStream.registers.length) =
+        initialRegs l hd := by
+  unfold initialRegs initialValues waitingRegs
+  simp only [initialSlots_injective.extend_update]
 
 theorem initial_registers (l : Layout) (hd : l.active ≤ l.side) (rank : EvenWires ≃ Fin letters) (mem : ℕ → ℕ) :
     Registers l hd rank ⟨initialRegs l hd, mem⟩ := by

@@ -52,7 +52,7 @@ structure Ready (x : Data 39) (m d W u table out : ℕ) (i : Fin 61) : Prop wher
   cacheStart : (x.comap CacheStage.cacheBank).regs DenseCacheSetup.index = 0
   cacheOut : (x.comap CacheStage.cacheBank).regs DenseCacheSetup.dest = out
 
-private theorem Ready.frame {x y : Data 39} {m d W u b out : ℕ} {i : Fin 61}
+theorem Ready.frame {x y : Data 39} {m d W u b out : ℕ} {i : Fin 61}
     (h : Ready x m d W u b out i) (hr : y.regs = x.regs) : Ready y m d W u b out i := by
   cases x with
   | mk xreg xmem =>

@@ -371,4 +371,52 @@ theorem geometry_frame {m d raw floor : ℕ} (hd : d ≤ m)
   · intro k
     exact hholds _ _ ((hbase 5).trans (Nat.le_add_right ..)) (hg.repairHeaders k)
 
+/-- Dimension-independent data stored in the solver's three lookup tables. -/
+structure FixedGeometry (l : Layout) (rank : EvenWires ≃ Fin letters) (mem : ℕ → ℕ) : Prop where
+  routes : ∀ i < OrbitLookup.tableLength, mem (l.routeTable + i) = OrbitLookup.table rank.symm i
+  pointers : ∀ k : OrbitLookup.Key, mem (l.repairPointers + k.index) = RepairRAM.offset k
+  repairs : RepairRAM.TemplateMemory rank.symm l.repairTable mem
+
+private noncomputable def fixedSections (l : Layout) (rank : EvenWires ≃ Fin letters) : List Section :=
+  [⟨l.routeTable, OrbitLookup.tableLength, OrbitLookup.table rank.symm⟩,
+    ⟨l.repairPointers, OrbitLookup.tableLength, repairPointers⟩,
+    ⟨l.repairTable, RepairRAM.templateWords, templateData rank.symm⟩]
+
+/-- The fixed input image has only the route table, repair pointers, and
+repair packets above the raw input. -/
+noncomputable def initialFixedMemory {m d raw floor : ℕ} (hd : d ≤ m) (rank : EvenWires ≃ Fin letters)
+    (input : ℕ → ℕ) : ℕ → ℕ :=
+  let l := allocate m d raw floor hd
+  fun a => if a < floor then input a else image (fixedSections l rank) a
+
+theorem initialFixedMemory_input {m d raw floor : ℕ} (hd : d ≤ m) (rank : EvenWires ≃ Fin letters)
+    (input : ℕ → ℕ) {a : ℕ} (ha : a < floor) :
+    initialFixedMemory (raw := raw) (floor := floor) hd rank input a = input a := ite_eq_left ha
+
+theorem initialFixedGeometry {m d raw floor : ℕ} (hd : d ≤ m) (rank : EvenWires ≃ Fin letters)
+    (input : ℕ → ℕ) :
+    FixedGeometry (allocate m d raw floor hd) rank (initialFixedMemory (raw := raw) (floor := floor) hd rank input) := by
+  let l := allocate m d raw floor hd
+  let a : Section := ⟨l.routeTable, OrbitLookup.tableLength, OrbitLookup.table rank.symm⟩
+  let b : Section := ⟨l.repairPointers, OrbitLookup.tableLength, repairPointers⟩
+  let c : Section := ⟨l.repairTable, RepairRAM.templateWords, templateData rank.symm⟩
+  let ss := [a, b, c]
+  have hOrder : ss.Pairwise (fun x y => x.finish ≤ y.base) :=
+    ordered_cons _ _ _ le_rfl (ordered_cons _ _ _ le_rfl (List.Pairwise.cons (by simp) List.Pairwise.nil))
+  have ha : floor ≤ a.base := le_rfl
+  have hb : floor ≤ b.base := Nat.le_add_right ..
+  have hc : floor ≤ c.base := hb.trans (Nat.le_add_right ..)
+  let mem := initialFixedMemory (raw := raw) (floor := floor) hd rank input
+  have fetch (s : Section) (hs : s ∈ ss) (hlo : floor ≤ s.base) (j : ℕ) (hj : j < s.size) :
+      mem (s.base + j) = s.value j := by
+    change (if s.base + j < floor then input (s.base + j) else image ss (s.base + j)) = _
+    rw [ite_eq_right (not_lt.mpr (hlo.trans (Nat.le_add_right ..)))]
+    exact image_at ss hOrder s hs j hj
+  refine ⟨fun i hi => fetch a (by simp [ss]) ha i hi, fun k =>
+    (fetch b (by simp [ss]) hb k.index k.index_lt).trans (repairPointers_at k), ?_⟩
+  apply packet_memory_of_rows RepairRAM.offset (RepairTemplate.forKey rank.symm) l.repairTable mem
+  intro k i hi
+  rw [Nat.add_assoc]
+  exact (fetch c (by simp [ss]) hc _ (templateData_fits _ k hi)).trans (templateData_at _ k hi)
+
 end Rubik.Cube.Slotnet61.CoreRAM
