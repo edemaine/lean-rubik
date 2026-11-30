@@ -359,4 +359,43 @@ theorem gridBlock_eq_of_stage_row {m u W : ℕ} (hu : 0 < u) (D : Finset (Fin m)
     simp only [hs, hy, List.mem_singleton] at hbb hcc
     exact hbb.trans hcc.symm
 
+def entryAt {m d W : ℕ} (i : Fin 61) (u : ℕ) (r c : Fin m)
+    (hm : d ≤ m) (hr : r.val < d) (hW : 0 < W) : Entry m :=
+  ⟨i, Finset.univ.map (rowInterval (rowBlock_fit (width := substripWidth i u) hm hr hW)), c⟩
+
+theorem entryAt_mem {m d u W : ℕ} (hu : 0 < u) (hm : d ≤ m)
+    (hW : 0 < W) (i : Fin 61) (hi : i ∈ sparseStages) (r c : Fin m)
+    (hr : r.val < d) (hc : c.val < d) (hdis : c.val / W ≠ r.val / W) :
+    entryAt i u r c hm hr hW ∈ entries (gridSelection u W (activeDepths m d)) := by
+  let k := r.val / W
+  let S := stripRowsWithin (activeDepths m d) W k
+  let rows := depthList S
+  let cols := depthList (activeDepths m d \ S)
+  obtain ⟨hidx, he⟩ := rowBlock_eq (width := substripWidth i u) hm hW r hr
+  let b := intervalRows (rowBlock_fit (width := substripWidth i u) hm hr hW)
+  have hb : b ∈ RowChunks.chunks (substripWidth i u) rows := by
+    change intervalRows _ ∈ _
+    rw [← he]
+    exact List.getElem_mem hidx
+  have hpos : 0 < rowBlockHeight d W (substripWidth i u) r.val := by
+    have h := rowBlock_contains_row hr hW (substripWidth_pos i hu)
+    omega
+  have hnonempty : !b.isEmpty = true := by
+    have h : 0 < b.length := by
+      rw [intervalRows_length]
+      exact hpos
+    simpa using List.length_pos_iff.mp h
+  have hcol : c ∈ innerDepths cols := by
+    rw [mem_innerDepths (depthList_nonzero _), mem_depthList]
+    simp [S, k, activeDepths, stripRowsWithin, RectangleStage.stripRows, hc, hdis]
+  apply List.mem_flatMap.mpr
+  refine ⟨⟨i, (innerDepths b).toFinset, innerDepths cols⟩, ?_, ?_⟩
+  · apply List.mem_flatMap.mpr
+    refine ⟨(rows, cols), List.mem_map.mpr ⟨k, ?_, rfl⟩, ?_⟩
+    · apply List.mem_range.mpr
+      exact Nat.lt_succ_of_le (Nat.div_le_div_right r.isLt.le)
+    · exact List.mem_flatMap.mpr ⟨i, hi, List.mem_map.mpr ⟨b, List.mem_filter.mpr ⟨hb, hnonempty⟩, rfl⟩⟩
+  · apply List.mem_map.mpr
+    exact ⟨c, hcol, by simp only [entryAt, b, innerRows_interval]⟩
+
 end Rubik.Cube.Slotnet61.IntegerScores

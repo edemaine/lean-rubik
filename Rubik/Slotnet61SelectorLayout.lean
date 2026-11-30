@@ -22,6 +22,25 @@ theorem firstRow_mem {e : Entry m} (h : e.rows.Nonempty) : firstRow e ∈ e.rows
   rw [dite_eq_left h]
   exact Finset.min'_mem ..
 
+
+theorem firstRow_interval {first h : ℕ} (hf : first + h ≤ m) (hh : 0 < h)
+    (e : Entry m) (he : e.rows = Finset.univ.map (rowInterval hf)) :
+    (firstRow e).val = first := by
+  let z := rowInterval hf ⟨0, hh⟩
+  have hz : z ∈ e.rows := by rw [he]; exact Finset.mem_map.mpr ⟨⟨0, hh⟩, Finset.mem_univ _, rfl⟩
+  have hn : e.rows.Nonempty := ⟨z, hz⟩
+  have hlo : (firstRow e).val ≤ first := by
+    have hf : firstRow e ≤ z := by
+      rw [firstRow, dite_eq_left hn]
+      exact Finset.min'_le _ _ hz
+    change (firstRow e).val ≤ first + 0 at hf
+    simpa only [Nat.add_zero] using hf
+  have hi := firstRow_mem hn
+  rw [he] at hi
+  obtain ⟨i, _, hi⟩ := Finset.mem_map.mp hi
+  have hhi : first + i.val = (firstRow e).val := congrArg Fin.val hi
+  omega
+
 private theorem entry_unique {u W : ℕ} (hu : 0 < u) (D : Finset (Fin m))
     {e f : Entry m} (he : e ∈ entries (gridSelection u W D)) (hf : f ∈ entries (gridSelection u W D))
     (hs : e.stage = f.stage) (hr : firstRow e = firstRow f) (hc : e.column = f.column) :
@@ -156,5 +175,45 @@ theorem layout_valid {u W width base : ℕ} (hu : 0 < u) (D : Finset (Fin m))
   · intro j
     simpa only [DepthSelection.termBase, Nat.mul_assoc] using hfit.of_le (hterm j)
   · exact hfit.of_le (by omega)
+
+def layoutWordsConstant : ℕ := 61 * letters + 36 * letters ^ 2 + letters + 8
+
+theorem wordLimit_le (base m : ℕ) : wordLimit base m ≤ base + layoutWordsConstant * (m + 1) ^ 2 := by
+  have hm : m ≤ m + 1 := Nat.le_succ _
+  have hp : 1 ≤ m + 1 := Nat.succ_pos _
+  have hsq := Nat.mul_le_mul hm hm
+  have hmix := Nat.mul_le_mul_left (m + 1) hm
+  have hs : 1 ≤ (m + 1) * (m + 1) := Nat.mul_pos hp hp
+  have hl : m ≤ (m + 1) * (m + 1) := hm.trans (Nat.le_mul_of_pos_right _ hp)
+  calc
+    wordLimit base m =
+      base + (4 * m + (letters + 4)) +
+        ((61 * letters + 12 * letters ^ 2) * (m * m) + 24 * letters ^ 2 * ((m + 1) * m)) := by
+      unfold wordLimit termStart selectorStart cacheStart depthCapacity
+      ring
+    _ ≤ base + (4 * ((m + 1) * (m + 1)) + (letters + 4) * ((m + 1) * (m + 1))) +
+        ((61 * letters + 12 * letters ^ 2) * ((m + 1) * (m + 1)) +
+          24 * letters ^ 2 * ((m + 1) * (m + 1))) := by
+      exact Nat.add_le_add (Nat.add_le_add_left (Nat.add_le_add
+        (Nat.mul_le_mul_left _ hl) (Nat.le_mul_of_pos_right _ hs)) _) (Nat.add_le_add
+        (Nat.mul_le_mul_left _ hsq) (Nat.mul_le_mul_left _ hmix))
+    _ = _ := by unfold layoutWordsConstant; ring
+
+def sweepTimeConstant : ℕ := (37 * letters + 14) * (6 * letters) + 11 * letters + 38
+
+theorem budget_le (m : ℕ) : budget m * m + 2 ≤ sweepTimeConstant * (m + 1) ^ 2 := by
+  have hn : m ≤ (m + 1) ^ 2 :=
+    (Nat.le_succ m).trans (by rw [pow_two]; exact Nat.le_mul_of_pos_right _ (Nat.succ_pos _))
+  have hm : m ^ 2 ≤ (m + 1) ^ 2 := Nat.pow_le_pow_left (Nat.le_succ _) _
+  have h1 : 0 < (m + 1) ^ 2 := pow_pos (Nat.succ_pos _) _
+  calc
+    _ = ((37 * letters + 14) * (6 * letters)) * m ^ 2 + (11 * letters + 36) * m + 2 := by
+      unfold budget
+      ring
+    _ ≤ ((37 * letters + 14) * (6 * letters)) * (m + 1) ^ 2 +
+        (11 * letters + 36) * (m + 1) ^ 2 + 2 * (m + 1) ^ 2 :=
+      Nat.add_le_add (Nat.add_le_add (Nat.mul_le_mul_left _ hm) (Nat.mul_le_mul_left _ hn))
+        (Nat.le_mul_of_pos_right _ h1)
+    _ = _ := by unfold sweepTimeConstant; ring
 
 end Rubik.Cube.Slotnet61.IntegerScores.DepthPass
