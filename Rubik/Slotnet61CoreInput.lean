@@ -224,4 +224,12 @@ theorem initial_registers_of_regs (l : Layout) (hd : l.active ≤ l.side) (rank 
   subst regs
   exact initial_registers l hd rank mem
 
+theorem append_registers_left {m n : ℕ} (left : Fin m → ℕ) (right : Fin n → ℕ) (mem : ℕ → ℕ) :
+    ((⟨Fin.append left right, mem⟩ : Data (m + n)).comap (Fin.castAdd n)).regs = left :=
+  funext (Fin.append_left left right)
+
+theorem append_registers_right {m n : ℕ} (left : Fin m → ℕ) (right : Fin n → ℕ) (mem : ℕ → ℕ) :
+    ((⟨Fin.append left right, mem⟩ : Data (m + n)).comap (Fin.natAdd m)).regs = right :=
+  funext (Fin.append_right left right)
+
 end Rubik.Cube.Slotnet61.CoreRAM
