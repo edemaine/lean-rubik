@@ -150,6 +150,17 @@ theorem allocate_space {m d raw floor w : ℕ} (hd : d ≤ m)
   · omega
   · exact hOrigin
 
+/-- Adequate address and score widths remain adequate on a wider RAM. -/
+theorem Space.mono {l : Layout} {hd : l.active ≤ l.side} {w v : ℕ}
+    (h : Space l hd w) (hw : w ≤ v) : Space l hd v := by
+  refine ⟨?_, h.score.trans_le hw, ?_, h.gridHeaders, h.pointers, h.templates,
+    h.repairHeaders, h.repairStart, h.repairEnd, h.outputFit.mono hw⟩
+  · exact ⟨h.chooser.rawBelow, h.chooser.tableBelow, h.chooser.descriptorsBelow,
+      h.chooser.selectorFits.mono hw, h.chooser.rankBelow, h.chooser.outputFits.mono hw⟩
+  · exact ⟨h.grid.masks, h.grid.temp, h.grid.records, h.grid.header,
+      h.grid.output.mono hw, h.grid.columns.mono hw, h.grid.tag.mono hw,
+      fun i => (h.grid.keys i).trans_le hw⟩
+
 def initialSlots : Fin 42 → Fin 265 := ![
   chooseBank (ChooseRoutesRAM.initBank SelectorInit.cursor),
   chooseBank (ChooseRoutesRAM.initBank SelectorInit.limit),

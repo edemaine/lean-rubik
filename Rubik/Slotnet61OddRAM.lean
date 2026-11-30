@@ -115,8 +115,9 @@ private theorem padding_mem_addresses (m n bound : ℕ) (mem : ℕ → ℕ) :
     List.getElem?_eq_getElem i.isLt, Option.getD_some]
 
 set_option maxHeartbeats 1000000 in
-theorem exec_from {m n bound : ℕ} (hm : 0 < m) (hu : 0 < integerWidthUnit (m + 2))
+theorem exec_from {m n bound w : ℕ} (hm : 0 < m) (hu : 0 < integerWidthUnit (m + 2))
     (e : Odd.Sticker 1 ≃ Fin n) (hb : Odd.exceptionalConstant ≤ bound) (rank : EvenWires ≃ Fin letters)
+    (hw : wordWidth m n bound ≤ w)
     (scramble : List (Odd.Move m)) (x : Data 410)
     (hpRegs : (x.comap preprocessBank).regs = (Odd.RawSolverRAM.prepare 1 bound e
       (Odd.execute scramble Odd.solved)).regs)
@@ -127,7 +128,7 @@ theorem exec_from {m n bound : ℕ} (hm : 0 < m) (hu : 0 < integerWidthUnit (m +
     (hg : CoreRAM.Geometry (layout m n bound) (Nat.le_succ m) rank x.mem) :
     let l := layout m n bound
     let q := Odd.execute scramble Odd.solved
-    ∃ (y : Data 410) (suffix : List (Move (m + 1))), ExecWithin (wordWidth m n bound) code x y
+    ∃ (y : Data 410) (suffix : List (Move (m + 1))), ExecWithin w code x y
         (Odd.RawSolverRAM.preprocessingTime m bound + (8 * OddPaddingRAM.count m + 2) +
           CoreRAM.time l (Nat.le_succ m)) ∧
       Block.HoldsList l.output (suffix.map ColumnTurnsRAM.encodeMove) y.mem ∧
@@ -137,7 +138,6 @@ theorem exec_from {m n bound : ℕ} (hm : 0 < m) (hu : 0 < integerWidthUnit (m +
         ((bound : ℝ) + 3904 + oddSampleWordBound) * (m + 2) + 144 * (m + 1) * l.width := by
   let l := layout m n bound
   let hd : m ≤ m + 1 := Nat.le_succ m
-  let w := wordWidth m n bound
   let q := Odd.execute scramble Odd.solved
   let old := Odd.RawSolverRAM.prepare 1 bound e q
   let pad := defaultBase m n bound
@@ -147,7 +147,7 @@ theorem exec_from {m n bound : ℕ} (hm : 0 < m) (hu : 0 < integerWidthUnit (m +
   let input := paddingMemory m n bound old.mem
   let alphabet := List.ofFn rank.symm
   have hWidth : Odd.RawSolverRAM.wordWidth m 1 n bound ≤ w :=
-    ((Nat.le_add_right ..).trans (Nat.le_add_right ..) : _ ≤ paddingWidth m n bound).trans (le_max_left ..)
+    ((Nat.le_add_right ..).trans (Nat.le_add_right ..) : _ ≤ paddingWidth m n bound).trans ((le_max_left _ _).trans hw)
   have hW : 0 < l.width := by change 0 < (176 * integerWidthUnit (m + 2)) ^ 2; positivity
   have hD : pad + 24 = ptr := rfl
   have hR : ptr + OddPaddingRAM.count m = raw := rfl
@@ -176,7 +176,8 @@ theorem exec_from {m n bound : ℕ} (hm : 0 < m) (hu : 0 < integerWidthUnit (m +
     (hAux _ (Nat.le_add_right ..) (by have := i.isLt; omega)).trans (padding_mem_default m n bound old.mem i)
   have hPadReg (j : Fin 8) : (z.comap paddingBank).regs j = paddingRegisters m n bound j :=
     (hzRegs _ (fun i => prep_before_pad i j)).trans (congrFun hpadRegs j)
-  have hSpace : CoreRAM.Space l hd w := allocate_space hd (by change raw + OddPaddingRAM.count m ≤ hi; omega)
+  have hSpace : CoreRAM.Space l hd w :=
+    (allocate_space hd (by change raw + OddPaddingRAM.count m ≤ hi; omega)).mono hw
   have hFloor : hi ≤ l.origin := (Nat.le_add_right hi OrbitLookup.tableLength).trans hSpace.chooser.tableBelow
   have hRawBelow : 24 * (m * m) ≤ raw := (Odd.RawSolverRAM.colors_below_output m 1 n bound).trans
     (show pad ≤ raw by omega)
@@ -299,7 +300,7 @@ theorem exec {m n bound : ℕ} (hm : 0 < m) (hu : 0 < integerWidthUnit (m + 2))
     funext i
     exact (congrFun hCombined (Fin.natAdd 8 i)).trans
       (Fin.append_right (paddingRegisters m n bound) (CoreRAM.initialRegs l hd) i)
-  exact exec_from hm hu e hb rank scramble x hpRegs hpadRegs hCore
+  exact exec_from hm hu e hb rank le_rfl scramble x hpRegs hpadRegs hCore
     (fun a ha => initialMemory_input (raw := paddedBase m n bound) hd rank input ha)
     (initial_geometry (raw := paddedBase m n bound) (floor := floor m n bound) hd hu rank input)
 

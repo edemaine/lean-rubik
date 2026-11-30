@@ -46,19 +46,26 @@ noncomputable def prepare {m d raw floor r : ℕ} (hd : d ≤ m) (rank : EvenWir
 
 def timeCoeff : ℕ := GeometrySetup.timeCoeff + 3
 
+private theorem geometry_width_mono {l : Layout} {w v : ℕ}
+    (h : GeometrySetup.Width l w) (hw : w ≤ v) : GeometrySetup.Width l v :=
+  ⟨h.side.mono hw, h.block.mono hw, h.alloc.mono hw, h.score.trans hw,
+    fun i => ⟨(h.grid i).dim.mono hw, (h.grid i).input.mono hw, (h.grid i).scratch.mono hw,
+      (h.grid i).sentinel.mono hw, (h.grid i).dispatch.mono hw⟩,
+    fun i => (h.bits i).mono hw⟩
+
 set_option maxHeartbeats 1000000 in
-theorem exec {m d raw floor prior r : ℕ} (hd : d ≤ m) (hm : 24 ≤ m + 1) (hu : 0 < integerWidthUnit (m + 1))
+theorem exec {m d raw floor prior r w : ℕ} (hd : d ≤ m) (hm : 24 ≤ m + 1) (hu : 0 < integerWidthUnit (m + 1))
     (rank : EvenWires ≃ Fin letters) (coreBank : Fin 265 → Fin r) (hi : Function.Injective coreBank)
     (p : Data r) (hRegs : (p.comap coreBank).regs = waitingRegs (allocate m d raw floor hd))
-    (hRaw : raw + 24 * (m * m) ≤ floor) :
+    (hRaw : raw + 24 * (m * m) ≤ floor)
+    (hw : CoreRAM.wordWidth (allocate m d raw floor hd) hd prior ≤ w) :
     let l := allocate m d raw floor hd
-    let w := CoreRAM.wordWidth l hd prior
     ∃ y, ExecWithin w (setup coreBank) (prepare (raw := raw) (floor := floor) hd rank p) y
         (timeCoeff * (m + 1) ^ 2) ∧
       Geometry l hd rank y.mem ∧ ((y.comap solverBank).comap coreBank).regs = initialRegs l hd ∧
       (∀ j : Fin r, (∀ i, coreBank i ≠ j) → (y.comap solverBank).regs j = p.regs j) ∧
       ∀ a < floor, y.mem a = p.mem a := by
-  intro l w
+  intro l
   let x := prepare (raw := raw) (floor := floor) hd rank p
   have hx : (x.comap geometryBank).regs = GeometrySetup.registers l :=
     append_registers_left (GeometrySetup.registers l) p.regs x.mem
@@ -67,7 +74,7 @@ theorem exec {m d raw floor prior r : ℕ} (hd : d ≤ m) (hm : 24 ≤ m + 1) (h
   obtain ⟨z, hz, ⟨hG, hg, hs, hp, hframe⟩, hzReg⟩ :=
     ExecWithin.rename_post (Fin.castAdd_injective 415 r)
       (GeometrySetup.exec hd hm hu rank (x.comap geometryBank) (GeometrySetup.ready l _ hx)
-        (GeometrySetup.input_tables hd rank p.mem) (GeometrySetup.setup_width hd hm hRaw) hRaw)
+        (GeometrySetup.input_tables hd rank p.mem) (geometry_width_mono (GeometrySetup.setup_width hd hm hRaw) hw) hRaw)
   let c : Fin 265 → Fin (415 + r) := solverBank ∘ coreBank
   let s := l.selectorDesc + (SelectorInit.indices (blocks l)).length * SelectorInit.registers.length
   let g := l.gridDesc + (jobs l hd).length * GridHeaders.registers.length

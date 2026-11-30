@@ -65,8 +65,9 @@ private theorem length_cases (rank : EvenWires ≃ Fin letters) :
     (List.ofFn rank.symm).length = letters := List.length_ofFn
 
 set_option maxHeartbeats 1000000 in
-theorem exec_from {m n bound : ℕ} (hm : 2 ≤ m) (hu : 0 < integerWidthUnit (m + 1))
+theorem exec_from {m n bound w : ℕ} (hm : 2 ≤ m) (hu : 0 < integerWidthUnit (m + 1))
     (e : Sticker 1 ≃ Fin n) (hb : exceptionalConstant ≤ bound) (rank : EvenWires ≃ Fin letters)
+    (hw : wordWidth m n bound ≤ w)
     (scramble : List (Move m)) (x : Data 388)
     (hp : RawSolverRAM.InputRegisters m 1 n bound (x.comap preprocessBank))
     (hr : RawSolverRAM.PreprocessMemory 1 bound e (execute scramble solved) x.mem)
@@ -74,7 +75,7 @@ theorem exec_from {m n bound : ℕ} (hm : 2 ≤ m) (hu : 0 < integerWidthUnit (m
     (hg : CoreRAM.Geometry (layout m n bound) le_rfl rank x.mem) :
     let l := layout m n bound
     let q := execute scramble solved
-    ∃ y suffix, ExecWithin (wordWidth m n bound) code x y
+    ∃ y suffix, ExecWithin w code x y
         (RawSolverRAM.preprocessingTime m bound + CoreRAM.time l le_rfl) ∧
       Block.HoldsList l.output (suffix.map ColumnTurnsRAM.encodeMove) y.mem ∧
       y.regs (solveBank CoreRAM.dest) = l.output + suffix.length ∧
@@ -84,10 +85,9 @@ theorem exec_from {m n bound : ℕ} (hm : 2 ≤ m) (hu : 0 < integerWidthUnit (m
   let l := layout m n bound
   let q := execute scramble solved
   let floor := RawSolverRAM.outputBase m 1 n bound
-  let w := wordWidth m n bound
   let alphabet := List.ofFn rank.symm
   have hW : 0 < l.width := by change 0 < (176 * integerWidthUnit (m + 1)) ^ 2; positivity
-  have hwidth : RawSolverRAM.wordWidth m 1 n bound ≤ w := le_max_left ..
+  have hwidth : RawSolverRAM.wordWidth m 1 n bound ≤ w := (le_max_left _ _).trans hw
   obtain ⟨z, hz, hPrep, hzRegs⟩ := ExecWithin.rename_post preprocess_inj (Q := fun z' =>
     RawSolverRAM.Preprocessed m 1 n bound scramble (x.comap preprocessBank) z')
     (by
@@ -100,8 +100,8 @@ theorem exec_from {m n bound : ℕ} (hm : 2 ≤ m) (hu : 0 < integerWidthUnit (m
       (hzRegs _ (fun i => separate i j)).trans (congrFun hcRegs j))
   have hGeometry : CoreRAM.Geometry l le_rfl rank z.mem :=
     geometry_frame (raw := 0) (floor := floor) le_rfl rank hg hPrep.upperMemory
-  have hSpace : CoreRAM.Space l le_rfl w := allocate_space le_rfl
-    (by simpa only [Nat.zero_add] using RawSolverRAM.colors_below_output m 1 n bound)
+  have hSpace : CoreRAM.Space l le_rfl w := (allocate_space le_rfl
+    (by simpa only [Nat.zero_add] using RawSolverRAM.colors_below_output m 1 n bound)).mono hw
   have hGet (i : Fin alphabet.length) : alphabet.get i = rank.symm (i.cast (length_cases rank)) := by
     change (List.ofFn rank.symm)[i.val] = _
     rw [List.getElem_ofFn]
@@ -178,7 +178,7 @@ theorem exec {m n bound : ℕ} (hm : 2 ≤ m) (hu : 0 < integerWidthUnit (m + 1)
   have hr : RawSolverRAM.PreprocessMemory 1 bound e q x.mem :=
     (RawSolverRAM.prepared_memory e q).preprocess.frame (fun a ha hf =>
       (initialMemory_input (raw := 0) (le_rfl : m ≤ m) rank input hf).trans (ite_eq_left ha))
-  exact exec_from hm hu e hb rank scramble x hp hr
+  exact exec_from hm hu e hb rank le_rfl scramble x hp hr
     (append_registers_right pre.regs (CoreRAM.initialRegs l le_rfl) x.mem)
     (initial_geometry (raw := 0) (floor := RawSolverRAM.outputBase m 1 n bound) le_rfl hu rank input)
 

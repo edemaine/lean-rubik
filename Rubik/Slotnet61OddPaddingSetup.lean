@@ -56,9 +56,10 @@ theorem padding_value (m n bound : ℕ) (mem : ℕ → ℕ) (i : ℕ) (hi : i < 
 
 /-- Fill the odd padding descriptor interval and preserve the remaining memory
 and the solver's registers. -/
-theorem generate {m n bound : ℕ} (x : Data 422)
+theorem generate {m n bound w : ℕ} (x : Data 422)
+    (hw : OddRAM.paddingWidth m n bound ≤ w)
     (hreg : (x.comap generatorBank).regs = registers m n bound) :
-    ∃ y, ExecWithin (OddRAM.wordWidth m n bound) (OddPaddingDescriptors.code.rename generatorBank)
+    ∃ y, ExecWithin w (OddPaddingDescriptors.code.rename generatorBank)
       x y (17 * OddPaddingRAM.count m + 2) ∧
       (∀ i < OddPaddingRAM.count m, y.mem (OddRAM.paddingDesc m n bound + i) =
         OddPaddingRAM.readAddress m (OddRAM.defaultBase m n bound) i) ∧
@@ -67,11 +68,10 @@ theorem generate {m n bound : ℕ} (x : Data 422)
   let lo := OddRAM.paddingDesc m n bound
   let hi := OddRAM.paddedBase m n bound
   let d := OddRAM.defaultBase m n bound
-  let w := OddRAM.wordWidth m n bound
   have hr' (i : Fin 12) : (x.comap generatorBank).regs i = registers m n bound i := congrFun hreg i
   have hraw : 24 * (m * m) ≤ d := Odd.RawSolverRAM.colors_below_output m 1 n bound
   have hfit : Fits w (OddRAM.floor m n bound) :=
-    (OddRAM.padding_width_fits m n bound).mono (le_max_left ..)
+    (OddRAM.padding_width_fits m n bound).mono hw
   have hbase : Fits w (d + 24) := hfit.of_le (by change lo ≤ hi + OddPaddingRAM.count m; exact
     (Nat.le_add_right lo (OddPaddingRAM.count m)).trans (Nat.le_add_right hi _))
   have hspace : Fits w (lo + OddPaddingRAM.count m) := hfit.of_le (Nat.le_add_right hi _)
@@ -96,7 +96,7 @@ theorem exec {m n bound : ℕ} (e : Odd.Sticker 1 ≃ Fin n) (rank : EvenWires �
   let hi := OddRAM.paddedBase m n bound
   have hreg : (x.comap generatorBank).regs = registers m n bound :=
     CoreRAM.append_registers_left (registers m n bound) p.regs x.mem
-  obtain ⟨y, hy, hwords, hframe, hregs⟩ := generate x hreg
+  obtain ⟨y, hy, hwords, hframe, hregs⟩ := generate x (le_max_left ..) hreg
   refine ⟨y, hy, Data.ext (hregs.trans
     (CoreRAM.append_registers_right (registers m n bound) p.regs x.mem)) ?_⟩
   funext a
