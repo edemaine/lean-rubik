@@ -40,6 +40,18 @@ theorem compileGrid_action {m : ℕ} (hm : 2 ≤ m) {u : ℕ} (hu : 0 < u) (W : 
     (depthList_nonzero S) (depthList_nonzero (D \ S))
     (OneTurnSchedule.disjoint_depths S (D \ S) disjoint_sdiff) choice
 
+/-- The compiled grid reads and changes each orbit independently. -/
+theorem compileGrid_cell {m : ℕ} (hm : 2 ≤ m) {u : ℕ} (hu : 0 < u) (W : ℕ)
+    (D : Finset (Fin m)) (choice : OneTurnStage → Fin (m + 1) → Fin (m + 1) → Bool)
+    (q : State m) (i j : Fin m) (hne : i ≠ j) :
+    faceIndex ∘ orbitColor j.succ i.succ (execute (compileGrid u W D choice) q) =
+      if i ∈ D ∧ j ∈ D ∧ i.val / W ≠ j.val / W then
+        eval id (schedule.stages.map fun t => colorOption t (choice t j.succ i.succ))
+          (faceIndex ∘ orbitColor j.succ i.succ q)
+      else faceIndex ∘ orbitColor j.succ i.succ q := by
+  have h := schedule.execute_partitionStrips (w := W) D choice q i j hne
+  simpa only [execute, ← compileGrid_action hm hu W D choice] using h
+
 set_option maxRecDepth 4096 in
 theorem compileGrid_sorts {m : ℕ} (hm : 2 ≤ m) {u : ℕ} (hu : 0 < u) (W : ℕ)
     (D : Finset (Fin m)) (scramble : List (Move m)) (i j : Fin m)
@@ -48,9 +60,7 @@ theorem compileGrid_sorts {m : ℕ} (hm : 2 ≤ m) {u : ℕ} (hu : 0 < u) (W : �
       (execute (compileGrid u W D (choicesFor scramble)) (execute scramble solved)) =
       orbitColor j.succ i.succ solved := by
   have hne : i ≠ j := fun h => hdiff (congrArg (fun k : Fin m => k.val / W) h)
-  have h := schedule.execute_partitionStrips (w := W) D (choicesFor scramble)
-    (execute scramble solved) i j hne
-  dsimp only at h
+  have h := compileGrid_cell hm hu W D (choicesFor scramble) (execute scramble solved) i j hne
   rw [ite_eq_left ⟨hi, hj, hdiff⟩] at h
   have hs := routeBit_sorts (reachableColoring j.succ i.succ scramble)
   have hc : (reachableColoring j.succ i.succ scramble).val =
@@ -61,9 +71,7 @@ theorem compileGrid_sorts {m : ℕ} (hm : 2 ≤ m) {u : ℕ} (hu : 0 < u) (W : �
   rw [show schedule.stages = physicalStages from rfl, hs,
     ← labeled_solved_orbit j.succ i.succ] at h
   funext k
-  apply faceIndex_injective
-  have ha := compileGrid_action hm hu W D (choicesFor scramble)
-  simpa only [orbitColor, execute, Function.comp_apply, ha] using congrFun h k
+  exact faceIndex_injective (congrFun h k)
 
 theorem compileGrid_fixes_oneDepth {m : ℕ} (hm : 2 ≤ m) {u : ℕ} (hu : 0 < u) (W : ℕ)
     (D : Finset (Fin m)) (choice : OneTurnStage → Fin (m + 1) → Fin (m + 1) → Bool)

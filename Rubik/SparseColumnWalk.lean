@@ -25,6 +25,30 @@ def sparseColumnWord (inverse : M → M) (rows : List R) (switch : R → List M)
       sparseColumnWord inverse rows switch turn setting rest
         (cols.filter fun col => !(setting col == pattern))
 
+theorem sparseColumnWord_supported (inverse : M → M) (rows : List R)
+    (switch : R → List M) (turn : C → M) (setting : C → Finset R)
+    (patterns : List (Finset R)) (cols : List C) (P : M → Prop)
+    (hinv : ∀ m, P m → P (inverse m)) (hr : ∀ r ∈ rows, ∀ m ∈ switch r, P m)
+    (hc : ∀ c ∈ cols, P (turn c)) : ∀ m ∈ sparseColumnWord inverse rows switch turn setting patterns cols, P m := by
+  have hsetup (pat : Finset R) : ∀ m ∈ patternSetup rows switch pat, P m := by
+    intro m hm
+    obtain ⟨r, hr', h⟩ := List.mem_flatMap.mp hm
+    by_cases hp : r ∈ pat
+    · exact hr r hr' m (by simpa only [ite_eq_left hp] using h)
+    · simp [hp] at h
+  induction patterns generalizing cols with
+  | nil => simp [sparseColumnWord]
+  | cons p ps ih =>
+    intro m hm
+    simp only [sparseColumnWord, List.mem_append] at hm
+    rcases hm with (((hs | ht) | hu) | hrest)
+    · exact hsetup p m hs
+    · obtain ⟨c, h, rfl⟩ := List.mem_map.mp ht
+      exact hc c (List.mem_of_mem_filter h)
+    · obtain ⟨t, h, rfl⟩ := List.mem_map.mp hu
+      exact hinv _ (hsetup p t (List.mem_reverse.mp h))
+    · exact ih _ (fun c h => hc c (List.mem_of_mem_filter h)) m hrest
+
 theorem patternSetup_length_le (rows : List R) (switch : R → List M) (pattern : Finset R)
     (K : ℕ) (hK : ∀ row ∈ rows, (switch row).length ≤ K) :
     (patternSetup rows switch pattern).length ≤ rows.length * K := by

@@ -234,14 +234,14 @@ theorem Realizes.exceptional_fixed_at {p : Perm (Fin 24)} {word : List (Move 2)}
   · obtain ⟨ref, rfl⟩ := liftOne_surjective_on e s hs
     exact hfix 2 (Or.inr rfl) ref
 
-private def cycleSeed : List (Move 2) :=
-  let u := referenceWord "2U 2L"
-  let v := referenceWord "L 2F L'"
+def cycleSeed : List (Move 2) :=
+  let u := (parseReferenceWord "2U 2L").getD []
+  let v := (parseReferenceWord "L 2F L'").getD []
   (List.replicate 8 (u ++ v ++ undo inverse u ++ undo inverse v)).flatten
 
-private def seedPerm : Perm (Fin 24) := Equiv.swap 5 21 * Equiv.swap 5 9
+def seedPerm : Perm (Fin 24) := Equiv.swap 5 21 * Equiv.swap 5 9
 
-private theorem seedRealizes : Realizes exceptional seedPerm cycleSeed := by
+theorem seedRealizes : Realizes exceptional seedPerm cycleSeed := by
   refine ⟨by decide +kernel, ?_, outerAction_eq_one _ (by decide +kernel), ?_⟩
   · have h : ∀ i : Fin 24, ((rowAction cycleSeed) (speffz 2 1 i)).val =
         (speffz (m := 2) 2 1 (seedPerm i)).val := by decide +kernel
@@ -259,7 +259,7 @@ private theorem seedRealizes : Realizes exceptional seedPerm cycleSeed := by
     rw [Finset.card_eq_zero.mp h] at hm
     exact Finset.notMem_empty _ hm
 
-private theorem conjugate_realizes {p q : Perm (Fin 24)} {u v : List (Move 2)}
+theorem conjugate_realizes {p q : Perm (Fin 24)} {u v : List (Move 2)}
     (hu : Realizes ∅ p u) (hv : Realizes exceptional q v) :
     Realizes exceptional (p * q * p⁻¹) (undo inverse u ++ v ++ u) := by
   have hv' : Realizes ∅ q v := ⟨hv.1, hv.2.1, hv.2.2.1, by simp⟩

@@ -1,7 +1,7 @@
 module
 
 public import Rubik.Slotnet61Routing
-public import Rubik.SlotnetRowRandomization
+public import Rubik.SlotnetOddRowReference
 public import Mathlib.Data.Fintype.Card
 import Mathlib.Algebra.Group.Units.Equiv
 import Mathlib.Tactic
@@ -111,15 +111,24 @@ theorem recolor_filter_card (q : BalancedColoring) (test : BalancedColoring → 
 
 noncomputable section
 
-/-- A fixed word for each even wire permutation. The family is finite. -/
-def sampleWord (p : EvenWires) : List (Move 2) :=
+/-- The reference sampling word works on odd cubes with its axial correction. -/
+def oddSampleWord (p : EvenWires) : List (Odd.Move 1) :=
   Classical.choose
-    (SlotnetRowRandomization.exists_exceptional_fixing_row_word p.val p.property)
+    (SlotnetRowRandomization.exists_paired_row_word p.val p.property)
+
+/-- The ordinary turns of that word give the same sampling family on even cubes. -/
+def sampleWord (p : EvenWires) : List (Move 2) :=
+  SlotnetRowRandomization.ordinaryWord (oddSampleWord p)
 
 theorem sampleWord_realizes (p : EvenWires) :
     SlotnetRowRandomization.Realizes SlotnetRowRandomization.exceptional p.val (sampleWord p) :=
-  Classical.choose_spec
-    (SlotnetRowRandomization.exists_exceptional_fixing_row_word p.val p.property)
+  (Classical.choose_spec
+    (SlotnetRowRandomization.exists_paired_row_word p.val p.property)).1
+
+theorem oddSampleWord_local (p : EvenWires) (tag : Option (Fin 2)) :
+    eval (Odd.localAction tag) (oddSampleWord p) = 1 :=
+  (Classical.choose_spec
+    (SlotnetRowRandomization.exists_paired_row_word p.val p.property)).2 tag
 
 def sampleWordBound : ℕ := (Finset.univ : Finset EvenWires).sup fun p => (sampleWord p).length
 
