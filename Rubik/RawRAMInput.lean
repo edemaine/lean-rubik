@@ -100,6 +100,18 @@ theorem prepared_registers {m w n bound : ℕ} (e : Sticker 1 ≃ Fin n) (q : St
   refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩ <;>
     rfl
 
+theorem InputRegisters.frame_registers {m w n bound : ℕ} {x y : Data 123}
+    (h : InputRegisters m w n bound x) (he : y.regs = x.regs) :
+    InputRegisters m w n bound y := by
+  rcases x with ⟨r, mem⟩
+  rcases y with ⟨s, memory⟩
+  change s = r at he
+  subst s
+  obtain ⟨sel, h1, h2, rep, h3, h4, h5, h6⟩ := h
+  obtain ⟨r1, r2, r3, r4, r5, r6⟩ := sel
+  obtain ⟨s1, s2, s3, s4, s5, s6, s7, s8⟩ := rep
+  exact ⟨⟨r1, r2, r3, r4, r5, r6⟩, h1, h2, ⟨s1, s2, s3, s4, s5, s6, s7, s8⟩, h3, h4, h5, h6⟩
+
 private theorem key_bounds {m w n bound : ℕ} :
     headerBase m ≤ (denseLayout m w).masks ∧
     (denseLayout m w).masks ≤ (denseLayout m w).table ∧

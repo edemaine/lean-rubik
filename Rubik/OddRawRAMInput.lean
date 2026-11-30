@@ -201,6 +201,88 @@ private theorem prepared_memory {m w n bound : Nat} (e : Sticker 1 ≃ Fin n) (q
       ite_eq_right (by omega : ¬(t.table ≤ address ∧ address < t.dest)), ite_eq_left (And.intro hlo hs)]
     exact Cube.RawSolverRAM.replayEntry_eq (l := lᵢ) forward k ha hb
 
+theorem colors_below_output (m w n bound : ℕ) : 24 * (m * m) ≤ outputBase m w n bound := by
+  have h := header_lt_keys m w n bound
+  change 24 * (m * m) < (selectLayout m w n bound).keys at h
+  dsimp [outputBase, replayLayout, translateLayout, selectLayout] at h ⊢
+  omega
+
+theorem outputBase_fits (m w n bound : ℕ) : Fits (wordWidth m w n bound) (outputBase m w n bound) :=
+  (wordLimit_fits m w n bound).of_le (by unfold wordLimit; omega)
+
+theorem input_frame_below {m w n bound : ℕ} {e : Sticker 1 ≃ Fin n} {q : State m} {old x : Data 137}
+    (hOld : InputRegisters m w n bound old) (hOldMem : InputMemory w bound e q old.mem)
+    (hregs : x.regs = old.regs)
+    (hf : ∀ a < outputBase m w n bound, x.mem a = old.mem a) :
+    InputRegisters m w n bound x ∧ InputMemory w bound e q x.mem := by
+  let s := selectLayout m w n bound
+  let t := translateLayout m w n bound
+  let l := replayLayout m w n bound 0
+  let p := denseLayout m w
+  let last := outputBase m w n bound
+  have hs : s.keys + m = s.table := rfl
+  have ht : s.table + s.count * s.tableSize = t.keys := rfl
+  have hsd : t.keys + 1 = s.dest := rfl
+  have htd : s.dest + m = t.table := rfl
+  have hT : t.table + t.tableSize = t.dest := rfl
+  have hL : t.dest + 1 + m = l.table := rfl
+  have hEnd : l.table + 48 * (l.count * l.radix * l.radix) = l.scratch := rfl
+  have hLast : l.scratch + 24 = last := rfl
+  have hMask : p.masks ≤ p.table := by dsimp [p, denseLayout]; omega
+  have hHead : headerBase m + 61 * Cube.CenterSolverRAM.Params.headerSpan p = p.masks := rfl
+  have hK : p.table + 6 ^ 24 = s.keys := rfl
+  have hx : x = ⟨old.regs, x.mem⟩ := by
+    cases x
+    simp only [Data.mk.injEq, and_true]
+    exact hregs
+  rw [hx]
+  refine ⟨?_, ?_⟩
+  · refine ⟨?_, hOld.candidate, hOld.winner, ?_, hOld.translationStart,
+      hOld.translationLive, hOld.tag, hOld.tagAddr, ?_, hOld.replayStart, hOld.commonAddr,
+      ⟨hOld.center.cursor, hOld.center.one, ?_, ?_, hOld.center.separate, hOld.center.fits⟩, hOld.centerOutput⟩
+    · obtain ⟨a, b, c, d, e, f⟩ := hOld.select
+      exact ⟨a, b, c, d, e, f⟩
+    · obtain ⟨a, b, c, d, e, f⟩ := hOld.translate
+      exact ⟨a, b, c, d, e, f⟩
+    · obtain ⟨a, b, c, d, e, f, g, h⟩ := hOld.replay
+      exact ⟨a, b, c, d, e, f, g, h⟩
+    · apply hOld.center.headers.frame
+      intro a _ ha
+      rw [Cube.CenterSolverRAM.headers_length] at ha
+      exact hf a (by change a < last; change a < headerBase m + 61 * Cube.CenterSolverRAM.Params.headerSpan p at ha; omega)
+    · intro i hi
+      exact (hf _ (show p.table + i < last by omega)).trans (hOld.center.routing i hi)
+  · refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    · intro j hj k
+      have h := colors_below_output m w n bound
+      have hk := k.isLt
+      exact (hf _ (by omega)).trans (hOldMem.colors j hj k)
+    · intro j
+      exact (hf _ (show s.keys + j.val < last by have := j.isLt; omega)).trans (hOldMem.keys j)
+    · intro i hi k hk
+      change i < s.count at hi
+      change k < s.tableSize at hk
+      have hmul := Nat.mul_le_mul_right s.tableSize hi
+      rw [Nat.succ_mul] at hmul
+      exact (hf _ (show s.table + i * s.tableSize + k < last by omega)).trans (hOldMem.select i hi k hk)
+    · intro i hi
+      change i < t.tableSize at hi
+      exact (hf _ (show t.table + i < last by omega)).trans (hOldMem.translate i hi)
+    · intro i hi a ha b hb forward k
+      let r := replayLayout m w n bound i
+      have hr : Cube.CenterReplayPass.Valid (wordWidth m w n bound) r := replay_valid hi
+      have he : Cube.CenterReplayPass.replayAddress r a b forward + 24 ≤ l.scratch :=
+        (Cube.CenterReplayPass.replayAddress_end hr ha hb forward).trans hr.scratch
+      have hk := k.isLt
+      exact (hf _ (show Cube.CenterReplayPass.replayAddress r a b forward + k.val < last by omega)).trans
+        (hOldMem.replay i hi a ha b hb forward k)
+
+theorem prepared_with_frame {m w n bound : ℕ} (e : Sticker 1 ≃ Fin n) (q : State m) (x : Data 137)
+    (hregs : x.regs = (prepare w bound e q).regs)
+    (hf : ∀ a < outputBase m w n bound, x.mem a = (prepare w bound e q).mem a) :
+    InputRegisters m w n bound x ∧ InputMemory w bound e q x.mem :=
+  input_frame_below (prepared_registers e q) (prepared_memory e q) hregs hf
+
 /-- The odd program solves from the encoded input coloring, with explicit preprocessing
 packets and an encoded ordinary move stream in its output. -/
 theorem exec_prepared_input {m w n bound : Nat} (e : Sticker 1 ≃ Fin n)

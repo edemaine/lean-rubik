@@ -217,4 +217,11 @@ theorem initial_registers (l : Layout) (hd : l.active ≤ l.side) (rank : EvenWi
     h 24, h 25, h 26, h 27, ⟨h 28, h 29, h 30, h 31, h 32, h 33, h 34, h 35, h 36, h 37⟩,
     h 38, h 39, h 40, h 41⟩
 
+theorem initial_registers_of_regs (l : Layout) (hd : l.active ≤ l.side) (rank : EvenWires ≃ Fin letters)
+    (x : Data 265) (h : x.regs = initialRegs l hd) : Registers l hd rank x := by
+  rcases x with ⟨regs, mem⟩
+  change regs = initialRegs l hd at h
+  subst regs
+  exact initial_registers l hd rank mem
+
 end Rubik.Cube.Slotnet61.CoreRAM
