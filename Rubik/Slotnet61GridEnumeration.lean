@@ -71,4 +71,112 @@ theorem enumerateStrips_visits_le {m W : ℕ} (hm : 0 < m) :
     _ ≤ 2 * (2 * m) * m := Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ hcount)
     _ = _ := by ring
 
+/-- A row interval is indexed by adding the offset to its first row. -/
+def rowInterval {m first height : ℕ} (h : first + height ≤ m) : Fin height ↪ Fin m :=
+  ⟨fun i => ⟨first + i.val, by have := i.isLt; omega⟩,
+    fun a b he => Fin.ext (Nat.add_left_cancel (congrArg Fin.val he))⟩
+
+def intervalRows {m first height : ℕ} (hs : first + height ≤ m) : List (Fin (m + 1)) :=
+  List.ofFn fun p : Fin height => (rowInterval hs p).succ
+
+theorem intervalRows_eq {m first height : ℕ} (hs : first + height ≤ m) :
+    intervalRows hs = depthList (Finset.univ.map (rowInterval hs)) := by
+  have hs' : ((List.finRange height).map (rowInterval hs)).Pairwise (· ≤ ·) :=
+    (List.pairwise_le_finRange height).map _ (by
+      intro a b hab
+      exact Nat.add_le_add_left hab _)
+  have hperm : ((List.finRange height).map (rowInterval hs)).Perm
+      (Finset.univ.map (rowInterval hs)).sort := by
+    apply (List.perm_ext_iff_of_nodup ((List.nodup_finRange height).map (rowInterval hs).injective)
+      (Finset.sort_nodup _ _)).mpr
+    intro i
+    simp only [List.mem_map, List.mem_finRange, true_and, Finset.mem_sort, Finset.mem_map, Finset.mem_univ]
+  have he := hperm.eq_of_pairwise' hs' (Finset.pairwise_sort ..)
+  simpa only [intervalRows, depthList, List.map_map, List.ofFn_eq_map, Function.comp_def] using
+    congrArg (List.map Fin.succ) he
+
+def stripStart (d W k : ℕ) : ℕ := min d (k * W)
+def stripEnd (d W k : ℕ) : ℕ := min d ((k + 1) * W)
+def stripHeight (d W k : ℕ) : ℕ := stripEnd d W k - stripStart d W k
+
+theorem stripStart_le_end (d W k : ℕ) : stripStart d W k ≤ stripEnd d W k :=
+  min_le_min_left _ (Nat.mul_le_mul_right _ (Nat.le_succ _))
+
+theorem stripHeight_fit {d m W k : ℕ} (hd : d ≤ m) :
+    stripStart d W k + stripHeight d W k ≤ m := by
+  rw [stripHeight, Nat.add_sub_of_le (stripStart_le_end ..)]
+  exact (min_le_left ..).trans hd
+
+theorem strip_interval {m d W : ℕ} (hd : d ≤ m) (hW : 0 < W) (k : ℕ) :
+    depthList (stripRowsWithin (activeDepths m d) W k) =
+      intervalRows (stripHeight_fit (W := W) (k := k) hd) := by
+  rw [intervalRows_eq]
+  congr 1
+  ext i
+  simp only [stripRowsWithin, RectangleStage.stripRows, mem_inter, activeDepths,
+    mem_filter, mem_univ, true_and, mem_map]
+  let lo := stripStart d W k
+  let hi := stripEnd d W k
+  have he : i.val / W = k ∧ i.val < d ↔ lo ≤ i.val ∧ i.val < hi := by
+    have hlow := Nat.le_div_iff_mul_le (k := W) hW (x := k) (y := i.val)
+    have hhigh := Nat.div_lt_iff_lt_mul (k := W) hW (x := i.val) (y := k + 1)
+    change _ ↔ min d (k * W) ≤ i.val ∧ i.val < min d ((k + 1) * W)
+    omega
+  rw [he]
+  constructor
+  · rintro ⟨hlo, hhi⟩
+    refine ⟨⟨i.val - lo, ?_⟩, Fin.ext ?_⟩
+    · change i.val - lo < hi - lo
+      omega
+    · change lo + (i.val - lo) = i.val
+      omega
+  · rintro ⟨j, hj⟩
+    have hval := congrArg Fin.val hj
+    change lo + j.val = i.val at hval
+    have hlt : j.val < hi - lo := j.isLt
+    omega
+
+/-- Every outside column is selected by the same arithmetic predicate used
+when compacting sorted records. -/
+theorem outside_depths (m d W k : ℕ) :
+    depthList (activeDepths m d \ stripRowsWithin (activeDepths m d) W k) =
+      (((List.finRange m).filter fun c => decide (c.val < d ∧ c.val / W ≠ k)).map Fin.succ) := by
+  symm
+  apply enumerateDepths_eq
+  intro j
+  simp [activeDepths, stripRowsWithin, RectangleStage.stripRows]
+
+theorem intervalRows_length {m first height : ℕ} (hs : first + height ≤ m) :
+    (intervalRows hs).length = height := List.length_ofFn
+
+def substripStart (first width k : ℕ) : ℕ := first + k * width
+def substripHeight (height width k : ℕ) : ℕ := min width (height - k * width)
+
+theorem substrip_fit {m first height width k : ℕ} (hs : first + height ≤ m)
+    (hk : k ≤ height / width) :
+    substripStart first width k + substripHeight height width k ≤ m := by
+  have hb : k * width ≤ height :=
+    (Nat.mul_le_mul_right _ hk).trans (Nat.div_mul_le_self ..)
+  have hh : substripHeight height width k ≤ height - k * width := min_le_right ..
+  unfold substripStart
+  omega
+
+theorem substrip_interval {m first height width : ℕ} (hs : first + height ≤ m) (k : ℕ)
+    (hk : k < (RowChunks.chunks width (intervalRows hs)).length) :
+    (RowChunks.chunks width (intervalRows hs))[k] =
+      intervalRows (substrip_fit (width := width) (k := k) hs
+        (by rw [RowChunks.chunks_length, intervalRows_length] at hk; omega)) := by
+  rw [RowChunks.chunks_get]
+  apply List.ext_getElem
+  · simp only [List.length_take, List.length_drop, intervalRows_length, substripHeight]
+  · intro i hi hi'
+    have hd : k * width + i < height := by
+      rw [intervalRows_length] at hi'
+      have h : i < height - k * width := hi'.trans_le (min_le_right ..)
+      omega
+    simp only [List.getElem_take, List.getElem_drop, intervalRows, List.getElem_ofFn]
+    apply Fin.ext
+    change first + (k * width + i) + 1 = substripStart first width k + i + 1
+    simp only [substripStart, Nat.add_assoc]
+
 end Rubik.Cube.Slotnet61

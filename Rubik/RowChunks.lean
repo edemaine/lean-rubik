@@ -44,6 +44,24 @@ theorem chunks_length (width : ℕ) (rows : List A) :
     (chunks width rows).length = rows.length / width + 1 :=
   takeBlocks_length _ _ _
 
+private theorem takeBlocks_get (width count : ℕ) (rows : List A) (k : ℕ)
+    (hk : k < (takeBlocks width count rows).length) :
+    (takeBlocks width count rows)[k] = (rows.drop (k * width)).take width := by
+  induction count generalizing rows k with
+  | zero => simp [takeBlocks] at hk
+  | succ count ih =>
+    cases k with
+    | zero => simp [takeBlocks]
+    | succ k =>
+      simp only [takeBlocks, List.getElem_cons_succ]
+      rw [ih (rows.drop width) k, List.drop_drop, Nat.succ_mul]
+      congr 2
+      omega
+
+theorem chunks_get (width : ℕ) (rows : List A) (k : ℕ) (hk : k < (chunks width rows).length) :
+    (chunks width rows)[k] = (rows.drop (k * width)).take width :=
+  takeBlocks_get width _ rows k hk
+
 private theorem mem_takeBlocks (width count : ℕ) (rows block : List A)
     (hb : block ∈ takeBlocks width count rows) :
     block.Sublist rows ∧ block.length ≤ width := by

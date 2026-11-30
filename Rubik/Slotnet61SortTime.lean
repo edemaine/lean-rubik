@@ -19,20 +19,13 @@ private theorem width_bounds (i : Fin 61) (u : ℕ) :
   unfold substripWidth
   split_ifs <;> omega
 
-def stripSortTime (m u : ℕ) (i : Fin 61) (rows cols : ℕ) : ℕ :=
+def stripSortTime (m u : ℕ) (i : Fin 61) (rows : ℕ) : ℕ :=
   (rows / substripWidth i u + 1) *
-    RadixSort.timeBound cols (substripWidth i u + Nat.log2 (m + 1) + 1)
+    RadixSort.timeBound m (substripWidth i u + Nat.log2 (m + 1) + 1)
 
 def gridSortTime {m : ℕ} (u W : ℕ) (D : Finset (Fin m)) : ℕ :=
   ∑ i : Fin 61, ((partitionStrips D W).map fun pair =>
-    stripSortTime m u i pair.1.length pair.2.length).sum
-
-private theorem column_count {m W : ℕ} (D : Finset (Fin m))
-    (pair : List (Fin (m + 1)) × List (Fin (m + 1))) (hp : pair ∈ partitionStrips D W) :
-    pair.2.length ≤ m + 1 := by
-  obtain ⟨k, _, rfl⟩ := List.mem_map.mp hp
-  simp only [depthList, List.length_map, Finset.length_sort]
-  exact (Finset.card_le_univ _).trans (by simp)
+    stripSortTime m u i pair.1.length).sum
 
 private theorem blockCount_mul_le {m u W : ℕ} (D : Finset (Fin m))
     (i : Fin 61) (hW : 176 * u ≤ W) (hm : 176 * u ≤ m + 1) :
@@ -79,15 +72,14 @@ theorem gridSortTime_le {m u W rounding : ℕ} (D : Finset (Fin m))
   let K := (64 + rounding) * 37 + 5
   have hw : 1 ≤ w := by dsimp [w]; omega
   have hstage (i : Fin 61) :
-      (P.map fun p => stripSortTime m u i p.1.length p.2.length).sum ≤
+      (P.map fun p => stripSortTime m u i p.1.length).sum ≤
         3 * K * (m + 1) ^ 2 := by
-    have hcall (p : List (Fin (m + 1)) × List (Fin (m + 1))) (hp : p ∈ P) :
-        RadixSort.timeBound p.2.length (substripWidth i u + Nat.log2 (m + 1) + 1) ≤ K * w * (m + 1) := by
+    have hcall (p : List (Fin (m + 1)) × List (Fin (m + 1))) (_hp : p ∈ P) :
+        RadixSort.timeBound m (substripWidth i u + Nat.log2 (m + 1) + 1) ≤ K * w * (m + 1) := by
       have hbit : substripWidth i u + Nat.log2 (m + 1) + 1 ≤ (64 + rounding) * w := by
         rw [Nat.add_mul]
         exact (Nat.add_assoc _ _ _).symm ▸ Nat.add_le_add (width_bounds i u).2 hlog
-      have hcols := column_count D p hp
-      have hlin : 22 * p.2.length + 15 ≤ 37 * (m + 1) := by omega
+      have hlin : 22 * m + 15 ≤ 37 * (m + 1) := by omega
       have hconst : 5 ≤ 5 * (w * (m + 1)) := by
         exact Nat.le_mul_of_pos_right _ (Nat.mul_pos hw (Nat.succ_pos _))
       unfold RadixSort.timeBound

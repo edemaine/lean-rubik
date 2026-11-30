@@ -106,6 +106,7 @@ public import Rubik.Slotnet61TrialRAM
 public import Rubik.Slotnet61TrialPreparation
 public import Rubik.Slotnet61Incidences
 public import Rubik.Slotnet61GridEnumeration
+public import Rubik.Slotnet61BlockRecords
 public import Rubik.Slotnet61GroupedOutput
 public import Rubik.Slotnet61SortTime
 public import Rubik.Slotnet61EmitTime
