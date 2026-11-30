@@ -32,6 +32,53 @@ theorem block_height_pos {m d : ℕ} {hd : d ≤ m} {u W : ℕ} {b : Block m}
   obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hi
   exact of_decide_eq_true (List.mem_filter.mp hr).2
 
+/-- Selector setup can read the grid schedule it just produced. Only
+nonempty blocks of the three sparse stages contribute incidences. -/
+def selectorBlock {m : ℕ} (j : GridJobs.Job m) : Option (Block m) :=
+  match j.task with
+  | .pad => none
+  | .block b _ =>
+    if j.stage ∈ sparseStages ∧ 0 < b.height then some ⟨j.strip, j.stage, b⟩ else none
+
+theorem blocks_eq_gridJobs {m d : ℕ} (hd : d ≤ m) (u W : ℕ) :
+    (GridJobs.jobs hd u W).filterMap selectorBlock = blocks hd u W := by
+  simp only [GridJobs.jobs, blocks, List.filterMap_flatMap]
+  apply List.flatMap_congr
+  intro k _
+  have part (i : Fin 61) : (GridJobs.stageJobs hd u W k i).filterMap selectorBlock =
+      if i ∈ sparseStages then nonemptyBlocks hd W u k i else [] := by
+    unfold GridJobs.stageJobs
+    simp only [List.filterMap_append, List.filterMap_map, Function.comp_def]
+    have hp (n : ℕ) : (List.replicate n (⟨k, i, .pad⟩ : GridJobs.Job m)).filterMap selectorBlock = [] := by
+      induction n with
+      | zero => rfl
+      | succ n ih => simp only [List.replicate_succ, List.filterMap_cons, selectorBlock, ih]
+    rw [hp, List.append_nil]
+    by_cases h : i ∈ sparseStages
+    · rw [ite_eq_left h]
+      simp only [selectorBlock, h, true_and, nonemptyBlocks]
+      let xs := stripBlocks hd W (substripWidth i u) k
+      change xs.zipIdx.filterMap (fun b => if 0 < b.1.height then some (⟨k, i, b.1⟩ : Block m) else none) =
+        (xs.filter (fun b => decide (0 < b.height))).map fun b => (⟨k, i, b⟩ : Block m)
+      rw [show (fun b : SubstripInterval m × ℕ =>
+        if 0 < b.1.height then some (⟨k, i, b.1⟩ : Block m) else none) =
+        (fun b : SubstripInterval m => if 0 < b.height then some (⟨k, i, b⟩ : Block m) else none) ∘ Prod.fst
+        from rfl, ← List.filterMap_map, List.zipIdx_map_fst]
+      induction xs with
+      | nil => rfl
+      | cons a as ih =>
+        by_cases h₀ : 0 < a.height <;> simp [h₀, ih]
+    · simp only [selectorBlock, h, false_and, ite_false]
+      exact List.filterMap_eq_nil_iff.mpr (fun _ _ => rfl)
+  simp only [part]
+  have hs : ((List.finRange 61).filter fun i => decide (i ∈ sparseStages)) = sparseStages := by decide
+  conv_rhs => rw [← hs]
+  generalize List.finRange 61 = is
+  induction is with
+  | nil => rfl
+  | cons i is ih =>
+    by_cases h : i ∈ sparseStages <;> simp [h, ih]
+
 def Block.toEntry {m : ℕ} (b : Block m) (c : Fin m) : Entry m :=
   ⟨b.stage, Finset.univ.map (rowInterval b.interval.fit), c⟩
 
@@ -41,6 +88,69 @@ def Block.columnsAt {m : ℕ} (d W : ℕ) (j : Fin m) (b : Block m) : List (Fin 
   if b.interval.first ≤ j.val ∧ j.val < b.interval.first + b.interval.height then
     BlockRecords.outside m d W b.strip
   else if j.val < d ∧ j.val / W ≠ b.strip then [j] else []
+
+/-- The outside columns are a prefix followed by a suffix. Map an ordinal
+in their concatenation directly to its column. -/
+def outsideColumn (d W k j : ℕ) : ℕ :=
+  if j < stripStart d W k then j else j + stripHeight d W k
+
+theorem outsideColumn_lt {d W k j : ℕ} (hj : j < d - stripHeight d W k) :
+    outsideColumn d W k j < d := by
+  unfold outsideColumn
+  split <;> omega
+
+def outsideColumns {m d : ℕ} (hd : d ≤ m) (W k : ℕ) : List (Fin m) :=
+  List.ofFn fun j : Fin (d - stripHeight d W k) => ⟨outsideColumn d W k j.val,
+    (outsideColumn_lt j.isLt).trans_le hd⟩
+
+theorem outsideColumns_eq {m d : ℕ} (hd : d ≤ m) {W : ℕ} (hW : 0 < W) (k : ℕ) :
+    outsideColumns hd W k = BlockRecords.outside m d W k := by
+  let lo := stripStart d W k
+  let hi := stripEnd d W k
+  let h := stripHeight d W k
+  have hs : lo + h = hi := Nat.add_sub_of_le (stripStart_le_end ..)
+  have hhi : hi ≤ d := min_le_left ..
+  have hlo : lo ≤ hi := stripStart_le_end ..
+  have hrel (r : ℕ) : r < d → (r / W ≠ k ↔ r < lo ∨ hi ≤ r) := by
+    intro hr
+    have h₁ := Nat.le_div_iff_mul_le (k := W) hW (x := k) (y := r)
+    have h₂ := Nat.div_lt_iff_lt_mul (k := W) hW (x := r) (y := k + 1)
+    change r / W ≠ k ↔ r < min d (k * W) ∨ min d ((k + 1) * W) ≤ r
+    omega
+  have hm (r : Fin m) : r ∈ outsideColumns hd W k ↔ r ∈ BlockRecords.outside m d W k := by
+    simp only [outsideColumns, List.mem_ofFn, BlockRecords.outside, List.mem_filter, List.mem_finRange,
+      true_and, decide_eq_true_eq]
+    constructor
+    · rintro ⟨a, ha⟩
+      have he := congrArg Fin.val ha
+      change outsideColumn d W k a.val = r.val at he
+      have hr := he ▸ outsideColumn_lt a.isLt
+      refine ⟨hr, (hrel r.val hr).mpr ?_⟩
+      unfold outsideColumn at he
+      change (if a.val < lo then a.val else a.val + h) = r.val at he
+      split at he <;> omega
+    · rintro ⟨hr, hne⟩
+      rcases (hrel r.val hr).mp hne with hleft | hright
+      · refine ⟨⟨r.val, by change r.val < d - h; omega⟩, Fin.ext ?_⟩
+        exact ite_eq_left hleft
+      · have hp : r.val - h < d - h := by omega
+        refine ⟨⟨r.val - h, hp⟩, Fin.ext ?_⟩
+        change (if r.val - h < lo then r.val - h else r.val - h + h) = r.val
+        rw [ite_eq_right (by omega)]
+        omega
+  have hmono : StrictMono (fun i : Fin (d - h) => outsideColumn d W k i.val) := by
+    intro i j hij
+    have hij' : i.val < j.val := hij
+    change (if i.val < lo then i.val else i.val + h) < (if j.val < lo then j.val else j.val + h)
+    split <;> split <;> omega
+  have hsort : (outsideColumns hd W k).Pairwise (· < ·) := by
+    rw [outsideColumns, List.ofFn_eq_map]
+    exact (List.pairwise_lt_finRange _).map _ (fun _ _ hh => hmono hh)
+  have hsort' : (BlockRecords.outside m d W k).Pairwise (· < ·) :=
+    (List.pairwise_lt_finRange _).filter _
+  have hp := (List.perm_ext_iff_of_nodup (hsort.imp (fun h => h.ne))
+    (hsort'.imp (fun h => h.ne))).mpr hm
+  exact hp.eq_of_pairwise' (hsort.imp (fun h => h.le)) (hsort'.imp (fun h => h.le))
 
 def Block.atDepth {m : ℕ} (d W : ℕ) (j : Fin m) (b : Block m) : List (Entry m) :=
   (b.columnsAt d W j).map b.toEntry

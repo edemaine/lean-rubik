@@ -183,4 +183,47 @@ theorem cacheWrites_spec {m d u W origin : ℕ} (hd : d ≤ m) (hW : 0 < W)
     rw [Equiv.symm_apply_apply] at hv
     exact List.mem_map.mpr ⟨rank c, List.mem_finRange _, Prod.ext hv.1.symm hv.2.symm⟩
 
+/-- The first-row address determines the height used by a cache entry.
+Computing the height does not require recovering the row set. -/
+theorem cacheHeight_eq {m d u W : ℕ} (hd : d ≤ m) (hu : 0 < u) (hW : 0 < W)
+    (e : Entry m) (he : e ∈ entries (gridSelection u W (activeDepths m d))) :
+    rowBlockHeight d W (substripWidth e.stage u) (firstRow e).val = e.rows.card := by
+  rw [← blocks_eq hd u hW] at he
+  obtain ⟨bs, hbs, he⟩ := List.mem_flatMap.mp he
+  obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hbs
+  obtain ⟨c, _, heq⟩ := List.mem_map.mp he
+  have he' : e = b.toEntry c := heq.symm
+  subst e
+  have hh : 0 < b.interval.height := block_height_pos hb
+  have hf : (firstRow (b.toEntry c)).val = b.interval.first := firstRow_interval b.interval.fit hh _ rfl
+  have hcard : (b.toEntry c).rows.card = b.interval.height := by
+    simp only [Block.toEntry, Finset.card_map, Finset.card_univ, Fintype.card_fin]
+  obtain ⟨k, _, hb⟩ := List.mem_flatMap.mp hb
+  obtain ⟨s, _, hb⟩ := List.mem_flatMap.mp hb
+  obtain ⟨interval, hinterval, rfl⟩ := List.mem_map.mp hb
+  have hmem := (List.mem_filter.mp hinterval).1
+  let r := firstRow ((⟨k, s, interval⟩ : Block m).toEntry c)
+  have hrval : r.val = interval.first := hf
+  have hr : r.succ ∈ interval.rows :=
+    (interval.mem_rows r).mpr (by rw [hrval]; exact ⟨le_rfl, Nat.lt_add_of_pos_right hh⟩)
+  obtain ⟨_, hstrip⟩ := stripBlocks_member hd hW _ _ _ hmem r hr
+  obtain ⟨j, hj⟩ := List.mem_ofFn.mp (show interval ∈
+    List.ofFn (fun j : Fin (stripHeight d W k / substripWidth s u + 1) =>
+      (⟨substripStart (stripStart d W k) (substripWidth s u) j.val,
+        substripHeight (stripHeight d W k) (substripWidth s u) j.val,
+        substrip_fit (stripHeight_fit hd) (Nat.le_of_lt_succ j.isLt)⟩ : SubstripInterval m)) from hmem)
+  have hfirst := congrArg SubstripInterval.first hj
+  have hheight := congrArg SubstripInterval.height hj
+  change substripStart (stripStart d W k) (substripWidth s u) j.val = interval.first at hfirst
+  change substripHeight (stripHeight d W k) (substripWidth s u) j.val = interval.height at hheight
+  have hidx : rowBlockIndex d W (substripWidth s u) r.val = j.val := by
+    unfold rowBlockIndex
+    rw [hstrip, hrval, ← hfirst]
+    simp only [substripStart, Nat.add_sub_cancel_left]
+    exact Nat.mul_div_cancel _ (substripWidth_pos s hu)
+  change rowBlockHeight d W (substripWidth s u) r.val = ((⟨k, s, interval⟩ : Block m).toEntry c).rows.card
+  rw [hcard, ← hheight]
+  unfold rowBlockHeight
+  rw [hidx, hstrip]
+
 end Rubik.Cube.Slotnet61.GeometryEnumeration
