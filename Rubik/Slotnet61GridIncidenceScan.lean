@@ -1,0 +1,260 @@
+module
+
+public import Rubik.Slotnet61GridIncidenceStep
+public import Rubik.RAMDescriptorCost
+import CslibFrontier.Computability.WordRAM.SymbolicExec
+import Mathlib.Tactic
+
+/-! A complete depth-incidence scan. It reads the generated grid headers and
+packs the relevant block-column pairs into a contiguous stream. -/
+
+@[expose] public section
+
+namespace Rubik.Cube.Slotnet61.GridIncidenceScan
+
+open Cslib.WordRAM GeometryEnumeration GridIncidenceFields IntegerScores
+
+def advance : Code .standard 24 := ram[tmp ← #1; index ← index + tmp]
+
+def step : Code .standard 24 := .seq read (.seq emit advance)
+
+def code : Code .standard 24 := .loop (.lt index stop) step
+
+def records {m d : ℕ} (hd : d ≤ m) (u W : ℕ) (j : Fin m) : List ℕ :=
+  (GridJobs.jobs hd u W).flatMap (words d W j)
+
+theorem records_eq {m d : ℕ} (hd : d ≤ m) (u W : ℕ) (j : Fin m) :
+    records hd u W j = (blocks hd u W).flatMap (IncidenceVisit.words d W j) := by
+  unfold records words
+  rw [← blocks_eq_gridJobs hd u W]
+  generalize GridJobs.jobs hd u W = jobs
+  induction jobs with
+  | nil => rfl
+  | cons a as ih =>
+    cases h : selectorBlock a <;> simp [h, ih]
+
+theorem sum_columns {m d : ℕ} (hd : d ≤ m) (u W : ℕ) (j : Fin m) :
+    ((GridJobs.jobs hd u W).map (columns d W j)).sum = (depthEntries hd u W j).length := by
+  unfold depthEntries Block.atDepth
+  simp only [List.length_flatMap, List.length_map]
+  rw [← blocks_eq_gridJobs hd u W]
+  generalize GridJobs.jobs hd u W = jobs
+  induction jobs with
+  | nil => rfl
+  | cons a as ih =>
+    cases h : selectorBlock a <;> simp [columns, h, ih]
+
+theorem records_length {m d : ℕ} (hd : d ≤ m) (u W : ℕ) (j : Fin m) :
+    (records hd u W j).length = 4 * (depthEntries hd u W j).length := by
+  rw [records_eq, depthEntries, List.length_flatMap, List.length_flatMap, ← List.sum_map_mul_left]
+  apply congrArg List.sum
+  apply List.map_congr_left
+  intro b _
+  rw [Block.atDepth, List.length_map, IncidenceVisit.words]
+  exact (RAMDescriptorWriter.records_length (s := 4) (b.columnsAt d W j)
+    (fun c : Fin m => IncidenceWriter.row b c.val) (fun _ => rfl)).trans (Nat.mul_comm ..)
+
+structure Registers (x : Data 24) (l : GridStep.Layout) (j : Fin l.side) (base n : ℕ) : Prop where
+  act : x.regs active = l.active
+  dep : x.regs depth = j.val
+  wid : x.regs width = l.superWidth
+  src : x.regs source = base
+  len : x.regs stop = n
+  c0 : x.regs zero = 0
+  c31 : x.regs thirtyone = 31
+  sep : x.regs spacing = stride
+
+private theorem Registers.frame {x y : Data 24} {l : GridStep.Layout} {j : Fin l.side} {base n : ℕ}
+    (h : Registers x l j base n)
+    (hf : ∀ i, i = active ∨ i = depth ∨ i = width ∨ i = source ∨ i = stop ∨ i = zero ∨
+      i = thirtyone ∨ i = spacing → y.regs i = x.regs i) : Registers y l j base n := by
+  constructor
+  · exact (hf _ (by simp)).trans h.act
+  · exact (hf _ (by simp)).trans h.dep
+  · exact (hf _ (by simp)).trans h.wid
+  · exact (hf _ (by simp)).trans h.src
+  · exact (hf _ (by simp)).trans h.len
+  · exact (hf _ (by simp)).trans h.c0
+  · exact (hf _ (by simp)).trans h.c31
+  · exact (hf _ (by simp)).trans h.sep
+
+set_option maxHeartbeats 900000 in
+private theorem step_exec {w base n k : ℕ} (l : GridStep.Layout) (j : Fin l.side) (job : GridJobs.Job l.side)
+    (x : Data 24) (h : Registers x l j base n) (hk : x.regs index = k) (hd : l.active ≤ l.side)
+    (hW : 0 < l.superWidth) (hk' : job.strip ≤ l.side / l.superWidth)
+    (hw : Fits w (l.side + l.superWidth)) (hp : Fits w (base + k * stride + stride))
+    (hnext : Fits w (k + 1))
+    (hdata : Block.HoldsList (base + k * stride) ((GridHeaders.fields l job).map Prod.snd) x.mem)
+    (hspace : Fits w (x.regs dest + (words l.active l.superWidth j job).length)) :
+    ∃ y, ExecWithin w step x y (56 + 15 * columns l.active l.superWidth j job) ∧
+      Registers y l j base n ∧ y.regs index = k + 1 ∧
+      y.regs dest = x.regs dest + (words l.active l.superWidth j job).length ∧
+      Block.HoldsList (x.regs dest) (words l.active l.superWidth j job) y.mem ∧
+      ∀ a, a < x.regs dest ∨ x.regs dest + (words l.active l.superWidth j job).length ≤ a →
+        y.mem a = x.mem a := by
+  obtain ⟨p, hp', hpm, hp1, hph, hps, hpf, hpk, hpr⟩ := read_exec x hk h.src h.sep hp
+  have hpreg (r : Fin 24) (hr : r = active ∨ r = depth ∨ r = width ∨ 16 ≤ r.val)
+      (hne : r ≠ record) (hne' : r ≠ tmp) : p.regs r = x.regs r := by
+    rcases hr with rfl | rfl | rfl | hr
+    · exact hpr _ hne hne' (by decide) (by decide) (by decide) (by decide) (by decide)
+    · exact hpr _ hne hne' (by decide) (by decide) (by decide) (by decide) (by decide)
+    · exact hpr _ hne hne' (by decide) (by decide) (by decide) (by decide) (by decide)
+    · have hn (r' : Fin 24) (h : r'.val < 16) : r ≠ r' := by
+        intro he
+        have e := congrArg Fin.val he
+        omega
+      exact hpr _ hne hne' (hn _ (by decide)) (hn _ (by decide)) (hn _ (by decide))
+        (hn _ (by decide)) (hn _ (by decide))
+  have hpd : p.regs dest = x.regs dest :=
+    hpr _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+  obtain ⟨z, hz, hres⟩ := emit_exec l j job p hd hW hk' hw (hpm.symm ▸ hdata)
+    ((hpreg _ (.inl rfl) (by decide) (by decide)).trans h.act)
+    ((hpreg _ (.inr (.inl rfl)) (by decide) (by decide)).trans h.dep)
+    ((hpreg _ (.inr (.inr (.inl rfl))) (by decide) (by decide)).trans h.wid) hp1
+    ((hpreg _ (.inr (.inr (.inr (by decide)))) (by decide) (by decide)).trans h.c0)
+    ((hpreg _ (.inr (.inr (.inr (by decide)))) (by decide) (by decide)).trans h.c31)
+    (hpm.symm ▸ hph) (hpm.symm ▸ hps) (hpm.symm ▸ hpf) (hpm.symm ▸ hpk) (hpd.symm ▸ hspace)
+  let y := (z.set tmp 1).set index (k + 1)
+  have hidx : z.regs index = k :=
+    (hres.regs _ (.inr (.inr (.inr (by decide))))).trans
+      ((hpreg _ (.inr (.inr (.inr (by decide)))) (by decide) (by decide)).trans hk)
+  have hadvance : ExecWithin w advance z y 2 := by
+    have hf : Fits w 1 := hnext.of_le (by omega)
+    ram_eval [advance, y, hf, hidx, hnext]
+  refine ⟨y, (hp'.seq (hz.seq hadvance)).mono (by omega), h.frame ?_, Data.set_regs_self .., ?_, ?_, ?_⟩
+  · intro r hr
+    have hk : Kept r := by rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> (unfold Kept; decide)
+    obtain ⟨hn₁, hn₂, hn₃⟩ : r ≠ index ∧ r ≠ tmp ∧ r ≠ record := by
+      rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+    exact (Data.set_regs_of_ne hn₁ _).trans ((Data.set_regs_of_ne hn₂ _).trans
+      ((hres.regs _ hk).trans (hpreg _ hk hn₃ hn₂)))
+  · exact (Data.set_regs_of_ne (by decide) _).trans
+      ((Data.set_regs_of_ne (by decide) _).trans (hres.destVal.trans (congrArg (· + _) hpd)))
+  · exact hpd ▸ hres.data
+  · intro a ha
+    exact (hres.memory a (hpd.symm ▸ ha)).trans (congrFun hpm a)
+
+set_option maxHeartbeats 1000000 in
+/-- Scan the complete grid header array in linear time for one depth. -/
+theorem exec {w base out : ℕ} (l : GridStep.Layout) (hd : l.active ≤ l.side)
+    (hu : 0 < l.unit) (hW : 0 < l.superWidth) (j : Fin l.side) (x : Data 24)
+    (hreg : Registers x l j base (GridJobs.jobs hd l.unit l.superWidth).length)
+    (hi : x.regs index = 0) (ho : x.regs dest = out)
+    (hbound : Fits w (l.side + l.superWidth))
+    (hsep : base + (GridJobs.jobs hd l.unit l.superWidth).length * stride ≤ out)
+    (hspace : Fits w (out + 24 * l.side))
+    (hheaders : ∀ k : Fin (GridJobs.jobs hd l.unit l.superWidth).length,
+      Block.HoldsList (base + k.val * stride)
+        ((GridHeaders.fields l ((GridJobs.jobs hd l.unit l.superWidth).get k)).map Prod.snd) x.mem) :
+    let ws := records hd l.unit l.superWidth j
+    ∃ y, ExecWithin w code x y (17782 * (l.side + 1)) ∧
+      y.regs dest = out + ws.length ∧ Block.HoldsList out ws y.mem ∧
+      ∀ a, a < out ∨ out + ws.length ≤ a → y.mem a = x.mem a := by
+  intro ws
+  let d := l.active
+  let W := l.superWidth
+  let jobs := GridJobs.jobs hd l.unit W
+  change base + jobs.length * stride ≤ out at hsep
+  let getWords (k : ℕ) := (jobs[k]?).elim [] (words d W j)
+  let charge (job : GridJobs.Job l.side) := 58 + 15 * columns d W j job
+  let cost (k : ℕ) := (jobs[k]?).elim 0 (fun job => 56 + 15 * columns d W j job)
+  let rest (k : ℕ) := ((jobs.drop k).map charge).sum
+  let R (y : Data 24) := Registers y l j base jobs.length ∧ ∀ k : Fin jobs.length,
+    Block.HoldsList (base + k.val * stride) ((GridHeaders.fields l (jobs.get k)).map Prod.snd) y.mem
+  have hpre : ∀ k ≤ jobs.length,
+      (List.range k).flatMap getWords = (jobs.take k).flatMap (words d W j) := by
+    intro k
+    induction k with
+    | zero => intro _; rfl
+    | succ k ih =>
+      intro hk
+      have hkn : k < jobs.length := hk
+      rw [List.range_succ, List.flatMap_append, List.flatMap_singleton, ih (Nat.le_of_lt hkn),
+        List.take_succ_eq_append_getElem hkn, List.flatMap_append, List.flatMap_singleton]
+      simp only [getWords, List.getElem?_eq_getElem hkn, Option.elim_some]
+  have hlen : ws.length ≤ 24 * l.side := by
+    change (records hd l.unit W j).length ≤ _
+    rw [records_length, depthEntries_eq hd l.unit hW]
+    change 4 * (adjacent (gridSelection l.unit W (activeDepths l.side d)) j).length ≤ _
+    have ha := gridAdjacent_length_le hu (activeDepths l.side d) j (W := W)
+    omega
+  have ht : ∀ k < jobs.length, cost k + 2 + rest (k + 1) ≤ rest k := by
+    intro k hk
+    simp only [cost, List.getElem?_eq_getElem hk, Option.elim_some]
+    unfold rest
+    conv_rhs => rw [List.drop_eq_getElem_cons hk, List.map_cons, List.sum_cons]
+    unfold charge
+    omega
+  have hstep (y : Data 24) (hy : R y) (hk : y.regs index < jobs.length)
+      (hp : y.regs dest = out + ((List.range (y.regs index)).flatMap getWords).length) :
+      let k := y.regs index
+      let p := y.regs dest
+      ∃ z, ExecWithin w step y z (cost k) ∧ R z ∧ z.regs index = k + 1 ∧
+        z.regs dest = p + (getWords k).length ∧ Block.HoldsList p (getWords k) z.mem ∧
+        ∀ a, a < p ∨ p + (getWords k).length ≤ a → z.mem a = y.mem a := by
+    let k := y.regs index
+    change k < jobs.length at hk
+    change y.regs dest = out + ((List.range k).flatMap getWords).length at hp
+    let job := jobs[k]
+    have he : getWords k = words d W j job := by
+      simp only [getWords, List.getElem?_eq_getElem hk, Option.elim_some, job]
+    have hcost : cost k = 56 + 15 * columns d W j job := by
+      simp only [cost, List.getElem?_eq_getElem hk, Option.elim_some, job]
+    have hcap : Fits w (base + k * stride + stride) := hspace.of_le (by
+      have h := Nat.mul_le_mul_right stride hk
+      rw [Nat.succ_mul] at h
+      omega)
+    have hnext : Fits w (k + 1) := hcap.of_le (by rw [stride_eq]; omega)
+    have hwrite : Fits w (y.regs dest + (words d W j job).length) := hspace.of_le (by
+      rw [← he, hp]
+      have hsum : ((List.range k).flatMap getWords).length + (getWords k).length ≤ ws.length := by
+        have heq := hpre (k + 1) hk
+        rw [List.range_succ, List.flatMap_append, List.flatMap_singleton] at heq
+        rw [← List.length_append, heq]
+        change ((jobs.take (k + 1)).flatMap (words d W j)).length ≤ (jobs.flatMap (words d W j)).length
+        exact ((List.take_sublist _ _).flatMap _).length_le
+      omega)
+    obtain ⟨z, hz, hzr, hzi, hzd, hzm, hzf⟩ := step_exec l j job y hy.1 rfl hd hW
+      (strip_le hd l.unit W (List.getElem_mem hk)) hbound hcap hnext (hy.2 ⟨k, hk⟩) hwrite
+    refine ⟨z, ?_, ⟨hzr, ?_⟩, hzi, ?_, ?_, ?_⟩
+    · change ExecWithin w step y z (cost k)
+      rw [hcost]
+      exact hz
+    · intro i
+      apply (hy.2 i).frame
+      intro a hlo hhi
+      apply hzf a
+      left
+      have hl : ((GridHeaders.fields l (jobs.get i)).map Prod.snd).length = stride := by
+        simp only [GridHeaders.fields, List.length_map, stride]
+      rw [hl, Nat.add_assoc, ← Nat.succ_mul] at hhi
+      have hmul := Nat.mul_le_mul_right stride i.isLt
+      rw [hp]
+      omega
+    · change z.regs dest = y.regs dest + (getWords k).length
+      rw [he]
+      exact hzd
+    · change Block.HoldsList (y.regs dest) (getWords k) z.mem
+      rw [he]
+      exact hzm
+    · change ∀ a, a < y.regs dest ∨ y.regs dest + (getWords k).length ≤ a → z.mem a = y.mem a
+      rw [he]
+      exact hzf
+  obtain ⟨y, hy, _, _, hyd, hym, hyf⟩ := RAMDescriptorWriter.stream_exec_cost index stop dest step
+    getWords R cost rest x ⟨hreg, hheaders⟩ hi ho (fun _ h => h.1.len) ht hstep
+  have he : (List.range jobs.length).flatMap getWords = ws := by
+    rw [hpre _ le_rfl, List.take_length]
+    rfl
+  rw [he] at hyd hym hyf
+  have htime : rest 0 + 2 ≤ 17782 * (l.side + 1) := by
+    simp only [rest, List.drop_zero, charge, List.sum_map_add, List.sum_map_mul_left]
+    have hcon : (jobs.map fun _ => (58 : ℕ)).sum = 58 * jobs.length := by simp [Nat.mul_comm]
+    rw [hcon]
+    have hjobs : jobs.length ≤ 305 * (l.side + 1) := gridJobs_length_le hd l.unit hW
+    have hc : (jobs.map (columns d W j)).sum ≤ 6 * l.side := by
+      rw [sum_columns hd l.unit W j, depthEntries_eq hd l.unit hW]
+      exact gridAdjacent_length_le hu _ _
+    omega
+  exact ⟨y, hy.mono htime, hyd, hym, hyf⟩
+
+end Rubik.Cube.Slotnet61.GridIncidenceScan
