@@ -115,12 +115,19 @@ private theorem padding_mem_addresses (m n bound : ℕ) (mem : ℕ → ℕ) :
     List.getElem?_eq_getElem i.isLt, Option.getD_some]
 
 set_option maxHeartbeats 1000000 in
-theorem exec {m n bound : ℕ} (hm : 0 < m) (hu : 0 < integerWidthUnit (m + 2))
+theorem exec_from {m n bound : ℕ} (hm : 0 < m) (hu : 0 < integerWidthUnit (m + 2))
     (e : Odd.Sticker 1 ≃ Fin n) (hb : Odd.exceptionalConstant ≤ bound) (rank : EvenWires ≃ Fin letters)
-    (scramble : List (Odd.Move m)) :
+    (scramble : List (Odd.Move m)) (x : Data 410)
+    (hpRegs : (x.comap preprocessBank).regs = (Odd.RawSolverRAM.prepare 1 bound e
+      (Odd.execute scramble Odd.solved)).regs)
+    (hpadRegs : (x.comap paddingBank).regs = paddingRegisters m n bound)
+    (hCore : (x.comap solveBank).regs = CoreRAM.initialRegs (layout m n bound) (Nat.le_succ m))
+    (hOld : ∀ a < floor m n bound, x.mem a = paddingMemory m n bound
+      (Odd.RawSolverRAM.prepare 1 bound e (Odd.execute scramble Odd.solved)).mem a)
+    (hg : CoreRAM.Geometry (layout m n bound) (Nat.le_succ m) rank x.mem) :
     let l := layout m n bound
     let q := Odd.execute scramble Odd.solved
-    ∃ (y : Data 410) (suffix : List (Move (m + 1))), ExecWithin (wordWidth m n bound) code (prepare bound e rank q) y
+    ∃ (y : Data 410) (suffix : List (Move (m + 1))), ExecWithin (wordWidth m n bound) code x y
         (Odd.RawSolverRAM.preprocessingTime m bound + (8 * OddPaddingRAM.count m + 2) +
           CoreRAM.time l (Nat.le_succ m)) ∧
       Block.HoldsList l.output (suffix.map ColumnTurnsRAM.encodeMove) y.mem ∧
@@ -132,7 +139,6 @@ theorem exec {m n bound : ℕ} (hm : 0 < m) (hu : 0 < integerWidthUnit (m + 2))
   let hd : m ≤ m + 1 := Nat.le_succ m
   let w := wordWidth m n bound
   let q := Odd.execute scramble Odd.solved
-  let x := prepare bound e rank q
   let old := Odd.RawSolverRAM.prepare 1 bound e q
   let pad := defaultBase m n bound
   let ptr := paddingDesc m n bound
@@ -146,20 +152,6 @@ theorem exec {m n bound : ℕ} (hm : 0 < m) (hu : 0 < integerWidthUnit (m + 2))
   have hD : pad + 24 = ptr := rfl
   have hR : ptr + OddPaddingRAM.count m = raw := rfl
   have hF : raw + OddPaddingRAM.count m = hi := rfl
-  have hOld (z : ℕ) (hz : z < hi) : x.mem z = input z := initialMemory_input (raw := raw) hd rank input hz
-  have hpRegs : (x.comap preprocessBank).regs = old.regs :=
-    append_registers_left old.regs (Fin.append (paddingRegisters m n bound) (CoreRAM.initialRegs l hd)) x.mem
-  have hCombined : (x.comap (Fin.natAdd 137)).regs =
-      Fin.append (paddingRegisters m n bound) (CoreRAM.initialRegs l hd) :=
-    append_registers_right old.regs (Fin.append (paddingRegisters m n bound) (CoreRAM.initialRegs l hd)) x.mem
-  have hpadRegs : (x.comap paddingBank).regs = paddingRegisters m n bound := by
-    funext i
-    exact (congrFun hCombined (Fin.castAdd 265 i)).trans
-      (Fin.append_left (paddingRegisters m n bound) (CoreRAM.initialRegs l hd) i)
-  have hCore : (x.comap solveBank).regs = CoreRAM.initialRegs l hd := by
-    funext i
-    exact (congrFun hCombined (Fin.natAdd 8 i)).trans
-      (Fin.append_right (paddingRegisters m n bound) (CoreRAM.initialRegs l hd) i)
   obtain ⟨hPrepRegs, hRaw⟩ := Odd.RawSolverRAM.prepared_with_frame e q (x.comap preprocessBank) hpRegs
     (fun i h => (hOld i (by change i < pad at h; omega)).trans
       (show input i = old.mem i from ite_eq_left (show i < pad from h)))
@@ -205,14 +197,9 @@ theorem exec {m n bound : ℕ} (hm : 0 < m) (hu : 0 < integerWidthUnit (m + 2))
       ((hzRegs _ (fun i => prep_before_solve i j)).trans (congrFun hCore j))
   have hCoreRegs : CoreRAM.Registers l hd rank (t.comap solveBank) := by
     exact initial_registers_of_regs l hd rank _ (funext hCoreReg)
-  have hNewMem : t.mem = initialMemory (raw := raw) (floor := hi) hd rank t.mem := by
-    funext i
-    by_cases hh : i < hi
-    · exact (initialMemory_input (raw := raw) hd rank t.mem hh).symm
-    · have hhi := Nat.le_of_not_gt hh
-      exact ((htFrame i (.inr hhi)).trans (hzUpper i (show pad ≤ i by omega))).trans
-        (initialMemory_upper (raw := raw) hd rank input t.mem hhi)
-  have hGeometry : CoreRAM.Geometry l hd rank t.mem := hNewMem.symm ▸ initial_geometry hd hu rank t.mem
+  have hGeometry : CoreRAM.Geometry l hd rank t.mem :=
+    geometry_frame (raw := raw) (floor := hi) hd rank hg (fun i h =>
+      (htFrame i (.inr h)).trans (hzUpper i (show pad ≤ i by omega)))
   have hn : alphabet.length = letters := List.length_ofFn
   have hGet (i : Fin alphabet.length) : alphabet.get i = rank.symm (i.cast hn) := by
     change (List.ofFn rank.symm)[i.val] = _
@@ -280,6 +267,41 @@ theorem exec {m n bound : ℕ} (hm : 0 < m) (hu : 0 < integerWidthUnit (m + 2))
     have hs' : (m : ℝ) * oddSampleWordBound ≤ (m + 2) * oddSampleWordBound :=
       mul_le_mul_of_nonneg_right (by linarith) (Nat.cast_nonneg oddSampleWordBound)
     linarith only [hSuffix, hp, hs, hb', hs']
+
+theorem exec {m n bound : ℕ} (hm : 0 < m) (hu : 0 < integerWidthUnit (m + 2))
+    (e : Odd.Sticker 1 ≃ Fin n) (hb : Odd.exceptionalConstant ≤ bound) (rank : EvenWires ≃ Fin letters)
+    (scramble : List (Odd.Move m)) :
+    let l := layout m n bound
+    let q := Odd.execute scramble Odd.solved
+    ∃ (y : Data 410) (suffix : List (Move (m + 1))), ExecWithin (wordWidth m n bound) code (prepare bound e rank q) y
+        (Odd.RawSolverRAM.preprocessingTime m bound + (8 * OddPaddingRAM.count m + 2) +
+          CoreRAM.time l (Nat.le_succ m)) ∧
+      Block.HoldsList l.output (suffix.map ColumnTurnsRAM.encodeMove) y.mem ∧
+      y.regs (solveBank CoreRAM.dest) = l.output + suffix.length ∧
+      let word := decodePrefix m n bound y ++ sampleOddRows (samples m n bound rank y) ++ suffix.map collapseMove
+      Odd.execute word q = Odd.solved ∧ (word.length : ℝ) ≤ gridBudget (m + 1) l.unit l.width +
+        ((bound : ℝ) + 3904 + oddSampleWordBound) * (m + 2) + 144 * (m + 1) * l.width := by
+  intro l q
+  let x := prepare bound e rank q
+  let old := Odd.RawSolverRAM.prepare 1 bound e q
+  let hd : m ≤ m + 1 := Nat.le_succ m
+  let input := paddingMemory m n bound old.mem
+  have hpRegs : (x.comap preprocessBank).regs = old.regs :=
+    append_registers_left old.regs (Fin.append (paddingRegisters m n bound) (CoreRAM.initialRegs l hd)) x.mem
+  have hCombined : (x.comap (Fin.natAdd 137)).regs =
+      Fin.append (paddingRegisters m n bound) (CoreRAM.initialRegs l hd) :=
+    append_registers_right old.regs (Fin.append (paddingRegisters m n bound) (CoreRAM.initialRegs l hd)) x.mem
+  have hpadRegs : (x.comap paddingBank).regs = paddingRegisters m n bound := by
+    funext i
+    exact (congrFun hCombined (Fin.castAdd 265 i)).trans
+      (Fin.append_left (paddingRegisters m n bound) (CoreRAM.initialRegs l hd) i)
+  have hCore : (x.comap solveBank).regs = CoreRAM.initialRegs l hd := by
+    funext i
+    exact (congrFun hCombined (Fin.natAdd 8 i)).trans
+      (Fin.append_right (paddingRegisters m n bound) (CoreRAM.initialRegs l hd) i)
+  exact exec_from hm hu e hb rank scramble x hpRegs hpadRegs hCore
+    (fun a ha => initialMemory_input (raw := paddedBase m n bound) hd rank input ha)
+    (initial_geometry (raw := paddedBase m n bound) (floor := floor m n bound) hd hu rank input)
 
 def timeCoeff (bound : ℕ) : ℕ := 29 * (Odd.PreprocessTable.commonWords bound).length + 750 + CoreRAM.timeCoeff
 

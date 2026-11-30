@@ -332,4 +332,49 @@ theorem initial_geometry {m d raw floor : ℕ} (hd : d ≤ m) (hu : 0 < integerW
     Geometry (allocate m d raw floor hd) hd rank (initialMemory (raw := raw) (floor := floor) hd rank input) :=
   memoryFor_geometry _ hd rank input (allocated_sections hd) hu
 
+/-- Passing the lower input to an earlier routine keeps the solver geometry,
+which is stored wholly above it. -/
+theorem geometry_frame {m d raw floor : ℕ} (hd : d ≤ m)
+    (rank : EvenWires ≃ Fin letters) {mem memory : ℕ → ℕ}
+    (hg : Geometry (allocate m d raw floor hd) hd rank mem)
+    (hf : ∀ a, floor ≤ a → memory a = mem a) :
+    Geometry (allocate m d raw floor hd) hd rank memory := by
+  let l := allocate m d raw floor hd
+  let lc := DepthPass.layout (m := m) l.origin rank
+  have h := allocated_sections (raw := raw) (floor := floor) hd
+  have hbase (i : Fin 10) : floor ≤ (sections l hd rank i).base := sections_base_le l hd rank h i
+  have hholds (b : ℕ) (xs : List ℕ) (hb : floor ≤ b) (hs : Block.HoldsList b xs mem) :
+      Block.HoldsList b xs memory := hs.frame fun a hlo _ => hf a (hb.trans hlo)
+  have hchooser : ChooseRoutesRAM.GeometryMemory lc (blocks l) memory := by
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · intro j
+      obtain ⟨h₀, h₁, h₂⟩ := hg.chooser.header j
+      refine ⟨?_, ?_, ?_⟩
+      · exact (hf _ ((hbase 6).trans (Nat.le_add_right ..))).trans h₀
+      · exact (hf _ ((hbase 6).trans ((Nat.le_add_right ..).trans (Nat.le_add_right ..)))).trans h₁
+      · exact (hf _ ((hbase 6).trans ((Nat.le_add_right ..).trans (Nat.le_add_right ..)))).trans h₂
+    · intro i
+      exact (hf _ ((hbase 8).trans (Nat.le_add_right ..))).trans (hg.chooser.fixed i)
+    · intro j
+      exact (hf _ ((hbase 7).trans (Nat.le_add_right ..))).trans (hg.chooser.unsetRanks j)
+    · intro q e he c
+      exact (hf _ ((hbase 9).trans (Nat.le_add_right ..))).trans (hg.chooser.cache q e he c)
+  refine ⟨hchooser, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro i hi
+    exact (hf _ ((hbase 0).trans (Nat.le_add_right ..))).trans (hg.routeTable i hi)
+  · intro k
+    exact hholds _ _ ((hbase 3).trans (Nat.le_add_right ..)) (hg.selectorHeaders k)
+  · intro k
+    exact hholds _ _ ((hbase 4).trans (Nat.le_add_right ..)) (hg.gridHeaders k)
+  · intro k
+    exact (hf _ ((hbase 1).trans (Nat.le_add_right ..))).trans (hg.pointers k)
+  · refine ⟨?_, ?_⟩
+    · intro k
+      exact (hf _ ((hbase 2).trans (Nat.le_add_right ..))).trans (hg.templates.count k)
+    · intro k
+      exact hholds _ _ ((hbase 2).trans ((Nat.le_add_right ..).trans (Nat.le_add_right ..)))
+        (hg.templates.encoded k)
+  · intro k
+    exact hholds _ _ ((hbase 5).trans (Nat.le_add_right ..)) (hg.repairHeaders k)
+
 end Rubik.Cube.Slotnet61.CoreRAM
