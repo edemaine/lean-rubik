@@ -159,29 +159,4 @@ theorem proportion_heavy_rows_le {J : Type*} [Fintype J] [DecidableEq J] [Nonemp
   exact proportion_heavy_prod_le (B := B → A) (fun b => test (b col')) k p θ hθ hpos
     (fun b i => hrows (b col') i)
 
-/-- A bound on each event's proportion gives a deterministic assignment
-with at most the corresponding total expected cost. -/
-theorem exists_weighted_assignment_le {I : Type*} [Fintype I] [Nonempty A]
-    (test : I → A → Bool) (weight bound : I → ℝ)
-    (hweight : ∀ i, 0 ≤ weight i)
-    (hprob : ∀ i, ((univ.filter fun a => test i a).card : ℝ) ≤ bound i * Fintype.card A) :
-    ∃ a : A, (∑ i, if test i a then weight i else 0) ≤ ∑ i, weight i * bound i := by
-  let cost (a : A) := ∑ i, if test i a then weight i else 0
-  let budget := ∑ i, weight i * bound i
-  have hsum : ∑ a, cost a ≤ (Fintype.card A : ℝ) * budget := by
-    unfold cost budget
-    rw [sum_comm, mul_sum]
-    apply sum_le_sum
-    intro i _
-    rw [sum_ite]
-    simp only [sum_const, mul_zero, add_zero, nsmul_eq_mul]
-    calc
-      _ ≤ (bound i * Fintype.card A) * weight i :=
-        mul_le_mul_of_nonneg_right (hprob i) (hweight i)
-      _ = _ := by ring
-  by_contra! h
-  exact (not_lt_of_ge hsum) (by
-    rw [← nsmul_eq_mul, ← card_univ, ← sum_const]
-    exact sum_lt_sum_of_nonempty univ_nonempty (fun a _ => h a))
-
 end Rubik.SparseRowPatterns

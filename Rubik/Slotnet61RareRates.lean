@@ -4,7 +4,6 @@ public import Rubik.Slotnet61RareChoices
 public import Rubik.Slotnet59RowEncoding
 public import Rubik.SparseRowConcentration
 public import Mathlib.Data.Finset.Powerset
-import Mathlib.Data.Rat.Cast.Order
 import Mathlib.Tactic
 
 /-! Convert the marked-mask counts into proportions and check the
@@ -82,23 +81,5 @@ theorem split16_first_rate :
   have hs : (16 : ℕ).choose 8 = 12870 := by decide
   rw [eightMask_card, hs]
   convert (Nat.cast_le.mpr hc : ((markedMasks 16 split16FirstOn).card : ℝ) ≤ 722) using 1; norm_num
-
-theorem first_tail_margin : (1 + (10511 / 735471) / 16 : ℝ) ^ 64 < 17 / 16 := by
-  have h : (1 + (10511 / 735471) / 16 : ℚ) ^ 64 < 17 / 16 := by decide +kernel
-  have hcast := (Rat.cast_lt (K := ℝ)).mpr h
-  push_cast at hcast
-  exact hcast
-
-theorem second_tail_margin : (1 + (483 / 735471) / 16 : ℝ) ^ 1024 < 17 / 16 := by
-  have h : (1 + (483 / 735471) / 16 : ℚ) ^ 1024 < 17 / 16 := by decide +kernel
-  have hcast := (Rat.cast_lt (K := ℝ)).mpr h
-  push_cast at hcast
-  exact hcast
-
-theorem third_tail_margin : (1 + (722 / 12870) / 16 : ℝ) ^ 32 < (17 / 16) ^ 2 := by
-  have h : (1 + (722 / 12870) / 16 : ℚ) ^ 32 < (17 / 16) ^ 2 := by decide +kernel
-  have hcast := (Rat.cast_lt (K := ℝ)).mpr h
-  push_cast at hcast
-  exact hcast
 
 end Rubik.Cube.Slotnet61

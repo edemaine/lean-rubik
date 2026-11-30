@@ -66,6 +66,26 @@ theorem realGridBudget_eventually (linear ε : ℝ) (hε : 0 < ε) :
   apply (le_div_iff₀ hlog).mpr
   exact (div_le_iff₀ hx').mp hb.le
 
+/-- Replacing the number of interior depths by the half side length preserves the budget. -/
+theorem gridBudget_le_real {m : ℕ} {x : ℝ} (hmx : (m : ℝ) ≤ x) (K : ℝ) :
+    gridBudget m (widthUnit x) (superWidth x) + K * x + 144 * m * superWidth x ≤
+      realGridBudget (K + sampleWordBound) x := by
+  have hx : 0 ≤ x := (Nat.cast_nonneg m).trans hmx
+  have hsample : (m : ℝ) * sampleWordBound ≤ x * sampleWordBound := by gcongr
+  unfold gridBudget realGridBudget
+  simp only [denseWidth, Nat.cast_mul, Nat.cast_ofNat]
+  have hmain :
+      (m : ℝ) * ((3743 / 64) * ((m : ℝ) / (176 * widthUnit x)) +
+          61 * (808 + 64 * (2 : ℝ) ^ (176 * widthUnit x) + 64 * m * (15 / 16 : ℝ) ^ widthUnit x)) ≤
+        x * ((3743 / 64) * (x / (176 * widthUnit x)) +
+          61 * (808 + 64 * (2 : ℝ) ^ (176 * widthUnit x) + 64 * x * (15 / 16 : ℝ) ^ widthUnit x)) := by
+    gcongr
+  have hpad : ((m : ℝ) / superWidth x + 1) * (61 * (4 * m + 404)) ≤
+      (x / superWidth x + 1) * (61 * (4 * x + 404)) := by gcongr
+  have hrep : (144 : ℝ) * m * superWidth x ≤ 144 * x * superWidth x := by gcongr
+  exact (add_le_add (add_le_add (add_le_add (add_le_add hmain hpad) hsample)
+    (le_refl (K * x))) hrep).trans_eq (by ring)
+
 /-- The unconditional bound for reachable even cubes. -/
 theorem even_cube_upper (ε : ℝ) (hε : 0 < ε) :
     ∀ᶠ m : ℕ in atTop, ∀ scramble : List (Move m),
@@ -82,23 +102,7 @@ theorem even_cube_upper (ε : ℝ) (hε : 0 < ε) :
   have hu' : 0 < widthUnit x := hu
   have hW : 0 < superWidth x := by unfold superWidth denseWidth; positivity
   obtain ⟨word, hsolve, hlen⟩ := solve_even hm hu' hW scramble
-  refine ⟨word, hsolve, hlen.trans ?_⟩
-  apply le_trans _ hbudget
   have hmx : (m : ℝ) ≤ x := by dsimp [x]; linarith
-  have hsample : (m : ℝ) * sampleWordBound ≤ x * sampleWordBound := by gcongr
-  unfold gridBudget realGridBudget K
-  simp only [denseWidth, Nat.cast_mul, Nat.cast_ofNat]
-  rw [show (m : ℝ) + 1 = x from rfl]
-  have hmain :
-      (m : ℝ) * ((3743 / 64) * ((m : ℝ) / (176 * widthUnit x)) +
-          61 * (808 + 64 * (2 : ℝ) ^ (176 * widthUnit x) + 64 * m * (15 / 16 : ℝ) ^ widthUnit x)) ≤
-        x * ((3743 / 64) * (x / (176 * widthUnit x)) +
-          61 * (808 + 64 * (2 : ℝ) ^ (176 * widthUnit x) + 64 * x * (15 / 16 : ℝ) ^ widthUnit x)) := by
-    gcongr
-  have hpad : ((m : ℝ) / superWidth x + 1) * (61 * (4 * m + 404)) ≤
-      (x / superWidth x + 1) * (61 * (4 * x + 404)) := by gcongr
-  have hrep : (144 : ℝ) * m * superWidth x ≤ 144 * x * superWidth x := by gcongr
-  exact (add_le_add (add_le_add (add_le_add (add_le_add hmain hpad) hsample)
-    (le_refl ((exceptionalConstant : ℝ) * x))) hrep).trans_eq (by ring)
+  exact ⟨word, hsolve, hlen.trans ((gridBudget_le_real hmx exceptionalConstant).trans hbudget)⟩
 
 end Rubik.Cube.Slotnet61

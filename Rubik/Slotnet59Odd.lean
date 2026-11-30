@@ -127,7 +127,7 @@ theorem solve_odd (cover : FirstCover) {m w : ℕ} (hm : 0 < m) (hw : 0 < w)
     rw [List.length_append, hs, Nat.add_assoc]
     exact Nat.add_le_add hpre (Nat.add_le_add hlen (hrepair.trans (Nat.mul_le_mul_left _ hpcount)))
 
-private theorem padding_negligible (δ : ℝ) (hδ : 0 < δ) :
+theorem padding_negligible (δ : ℝ) (hδ : 0 < δ) :
     ∀ᶠ m : ℕ in atTop,
       (2 * ((m : ℝ) + 2)) ^ 2 / lg (2 * ((m : ℝ) + 2)) ≤
         (1 + δ) * (2 * ((m : ℝ) + 1) + 1) ^ 2 / lg (2 * ((m : ℝ) + 1) + 1) := by
