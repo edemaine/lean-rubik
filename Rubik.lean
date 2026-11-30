@@ -100,7 +100,9 @@ public import Rubik.Slotnet61ColorSampling
 public import Rubik.Slotnet61SampleRows
 public import Rubik.Slotnet61OddBound
 public import Rubik.Slotnet61LocalRouting
+public import Rubik.Slotnet61OrbitLookup
 public import Rubik.Slotnet61TrialRAM
+public import Rubik.Slotnet61Incidences
 public import Rubik.Slotnet61GroupedOutput
 public import Rubik.Slotnet61SortTime
 public import Rubik.Slotnet61WidthRAM
