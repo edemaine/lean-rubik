@@ -72,6 +72,16 @@ noncomputable def value (alphabet : Fin letters → EvenWires) (k : Key) : ℕ :
     maskWord (localColoring (k.order.val = 1) ⟨_, h⟩ (alphabet k.column) (alphabet k.row))
   else 0
 
+theorem value_lt (alphabet : Fin letters → EvenWires) (k : Key) :
+    value alphabet k < 2 ^ 61 := by
+  unfold value
+  split
+  · simpa only [maskWord, List.length_ofFn] using
+      (BitVec.ofBoolListLE (List.ofFn fun i : Fin 61 =>
+        routeBit (localColoring (k.order.val = 1) ⟨_, ‹_›⟩ (alphabet k.column) (alphabet k.row))
+          (stageAt i))).isLt
+  · decide
+
 noncomputable def table (alphabet : Fin letters → EvenWires) : ℕ → ℕ :=
   Function.extend Key.index (value alphabet) (fun _ => 0)
 
@@ -142,13 +152,14 @@ private theorem arithmetic {W : ℕ} {f : BinOp} {i j : Fin 9} {x : Data 9} {v :
   rw [he] at hstep
   exact hstep
 
-theorem exec {W base : ℕ} (x : Data 9) (alphabet : Fin letters → EvenWires) (k : Key)
+theorem exec_frame {W base : ℕ} (x : Data 9) (alphabet : Fin letters → EvenWires) (k : Key)
     (ho : x.regs orderReg = k.order.val) (hc : x.regs columnReg = k.column.val)
     (hr : x.regs rowReg = k.row.val) (hk : x.regs orbitReg = k.orbit.val)
     (ha : x.regs alphabetSize = letters) (hs : x.regs orbitSize = 6 ^ 24)
     (hb : x.regs tableBase = base) (hf : Fits W (base + tableLength))
     (hmem : ∀ i < tableLength, x.mem (base + i) = table alphabet i) :
-    ∃ y, ExecWithin W code x y 8 ∧ y.mem = x.mem ∧ y.regs output = value alphabet k := by
+    ∃ y, ExecWithin W code x y 8 ∧ y.mem = x.mem ∧ y.regs output = value alphabet k ∧
+      ∀ r : Fin 9, r ≠ address → r ≠ output → y.regs r = x.regs r := by
   have hletters : 1 ≤ letters := by rw [letters_eq]; exact Fintype.card_pos
   have h₀ : Fits W k.index := hf.of_le (k.index_lt.le.trans (Nat.le_add_left ..))
   have h₁ : Fits W (k.lettersIndex * 6 ^ 24) := h₀.of_le (Nat.le_add_right ..)
@@ -186,6 +197,19 @@ theorem exec {W base : ℕ} (x : Data 9) (alphabet : Fin letters → EvenWires) 
     rw [show s₇.regs address = base + k.index by simp [s₇], hv]
   have e₈ : ExecWithin W (ram[output ← *address] : Code .standard 9) s₇ y 1 := by
     simpa only [y, hy] using (ExecWithin.load (w := W) (x := s₇) (d := output) (a := address) (B := .standard))
-  exact ⟨y, e₁.seq (e₂.seq (e₃.seq (e₄.seq (e₅.seq (e₆.seq (e₇.seq e₈)))))), rfl, by simp [y]⟩
+  refine ⟨y, e₁.seq (e₂.seq (e₃.seq (e₄.seq (e₅.seq (e₆.seq (e₇.seq e₈)))))), rfl, by simp [y], ?_⟩
+  intro r h₁ h₂
+  simp only [y, s₇, s₆, s₅, s₄, s₃, s₂, s₁, Data.set_regs, Function.update_of_ne h₁,
+    Function.update_of_ne h₂]
+
+theorem exec {W base : ℕ} (x : Data 9) (alphabet : Fin letters → EvenWires) (k : Key)
+    (ho : x.regs orderReg = k.order.val) (hc : x.regs columnReg = k.column.val)
+    (hr : x.regs rowReg = k.row.val) (hk : x.regs orbitReg = k.orbit.val)
+    (ha : x.regs alphabetSize = letters) (hs : x.regs orbitSize = 6 ^ 24)
+    (hb : x.regs tableBase = base) (hf : Fits W (base + tableLength))
+    (hmem : ∀ i < tableLength, x.mem (base + i) = table alphabet i) :
+    ∃ y, ExecWithin W code x y 8 ∧ y.mem = x.mem ∧ y.regs output = value alphabet k := by
+  obtain ⟨y, he, hm, hv, _⟩ := exec_frame x alphabet k ho hc hr hk ha hs hb hf hmem
+  exact ⟨y, he, hm, hv⟩
 
 end Rubik.Cube.Slotnet61.OrbitLookup

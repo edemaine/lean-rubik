@@ -101,6 +101,7 @@ public import Rubik.Slotnet61SampleRows
 public import Rubik.Slotnet61OddBound
 public import Rubik.Slotnet61LocalRouting
 public import Rubik.Slotnet61OrbitLookup
+public import Rubik.Slotnet61RoutePass
 public import Rubik.Slotnet61TrialRAM
 public import Rubik.Slotnet61TrialPreparation
 public import Rubik.Slotnet61Incidences
