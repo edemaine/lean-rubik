@@ -1,6 +1,6 @@
 module
 
-public import Rubik.Slotnet61Budget
+public import Rubik.Slotnet61GridSelection
 public import Rubik.Slotnet61Asymptotics
 public import Rubik.Slotnet59Bound
 import Mathlib.Tactic
@@ -19,7 +19,8 @@ theorem solve_even {m u W : ℕ} (hm : 2 ≤ m) (hu : 0 < u) (hW : 0 < W)
     ∃ word : List (Move m), Solves word (execute scramble solved) ∧
       (word.length : ℝ) ≤ gridBudget m u W + (exceptionalConstant : ℝ) * (m + 1) + 144 * m * W := by
   obtain ⟨pre, hpre, hpreSolve⟩ := exceptional_preprocess scramble
-  obtain ⟨a, ha⟩ := exists_grid_budget hu hW (univ : Finset (Fin m)) (scramble ++ pre)
+  let a := greedyGridRows u W (univ : Finset (Fin m)) (scramble ++ pre)
+  have ha := greedyGridRows_budget hu hW (univ : Finset (Fin m)) (scramble ++ pre)
   let main := compileGrid u W (univ : Finset (Fin m))
     (choicesFor (scramble ++ pre ++ sampleRows a))
   let prefixWord := pre ++ sampleRows a ++ main

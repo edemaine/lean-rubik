@@ -30,7 +30,8 @@ theorem solve_odd {m u W : ℕ} (hm : 0 < m) (hu : 0 < u) (hW : 0 < W)
   obtain ⟨pre, hpre, hpreSolve⟩ := Odd.exceptional_preprocess scramble
   let original := (scramble ++ pre).flatMap Odd.expandMove
   let D := (univ : Finset (Fin (m + 1))).erase (Fin.last m)
-  obtain ⟨a, hcost⟩ := exists_grid_budget hu hW D original
+  let a := greedyGridRows u W D original
+  have hcost := greedyGridRows_budget hu hW D original
   let probe := original ++ sampleRows a
   let sampled := sampleOddRows a
   let paddedScramble := original ++ sampled.flatMap Odd.expandMove

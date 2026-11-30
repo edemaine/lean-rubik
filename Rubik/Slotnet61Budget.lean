@@ -222,7 +222,7 @@ private theorem mean_strip_length {m : ℕ} {u : ℕ} (hu : 0 < u) (scramble : L
       rw [column_rate_sum _ hu]
       ring
 
-private theorem partition_row_count {m W : ℕ} (D : Finset (Fin m)) :
+theorem partition_row_count {m W : ℕ} (D : Finset (Fin m)) :
     ((partitionStrips D W).map fun pair => pair.1.length).sum = D.card := by
   simp only [partitionStrips, List.map_map, Function.comp_def, depthList, List.length_map, length_sort]
   rw [← List.sum_toFinset _ List.nodup_range, List.toFinset_range]
@@ -289,5 +289,131 @@ theorem exists_grid_budget {m : ℕ} {u W : ℕ} (hu : 0 < u) (hW : 0 < W)
   have htotal := add_le_add hsamp (ha.trans hc)
   change (sampleRows a).length + cost a ≤ _
   exact htotal.trans_eq (by unfold gridBudget coefficient fixed; ring)
+
+/-- The only assignment-dependent part of the bound for one strip. -/
+def stripOverweight {m : ℕ} (u : ℕ) (rows cols : List (Fin (m + 1)))
+    (choice : OneTurnStage → Fin (m + 1) → Fin (m + 1) → Bool) : ℕ :=
+  ∑ i : Fin 61, overweightCost i u cols (choice (stageAt i))
+    (RowChunks.chunks (substripWidth i u) rows)
+
+def gridOverweight {m : ℕ} (u W : ℕ) (D : Finset (Fin m))
+    (choice : OneTurnStage → Fin (m + 1) → Fin (m + 1) → Bool) : ℕ :=
+  ((partitionStrips D W).map fun (rows, cols) => stripOverweight u rows cols choice).sum
+
+private theorem sum_map_le_of_mem {A : Type*} (xs : List A) (f g : A → ℝ)
+    (h : ∀ x ∈ xs, f x ≤ g x) : (xs.map f).sum ≤ (xs.map g).sum := by
+  induction xs with
+  | nil => simp
+  | cons x xs ih =>
+      simp only [List.map_cons, List.sum_cons]
+      exact add_le_add (h x (by simp)) (ih fun y hy => h y (by simp [hy]))
+
+private theorem compileStage_fixed_length {m : ℕ} (i : Fin 61) {u : ℕ} (hu : 0 < u)
+    (rows cols : List (Fin (m + 1))) (hr : rows.Nodup) (hc : cols.length ≤ m)
+    (choice : Fin (m + 1) → Fin (m + 1) → Bool) :
+    ((compileStage i u rows cols choice).length : ℝ) ≤
+      rows.length * ((m : ℝ) / substripWidth i u + 808 + 64 * (2 : ℝ) ^ (176 * u)) +
+      (4 * m + 404) + 64 * overweightCost i u cols choice
+        (RowChunks.chunks (substripWidth i u) rows) := by
+  let bs := RowChunks.chunks (substripWidth i u) rows
+  have he : bs.length = rows.length / substripWidth i u + 1 := RowChunks.chunks_length _ _
+  have hp : 0 < (substripWidth i u : ℝ) := by exact_mod_cast substripWidth_pos i hu
+  have hd : ((rows.length / substripWidth i u : ℕ) : ℝ) ≤ (rows.length : ℝ) / substripWidth i u :=
+    (le_div_iff₀ hp).mpr (by exact_mod_cast Nat.div_mul_le_self rows.length (substripWidth i u))
+  have hpad : (OneTurnStage.padding bs.length : ℝ) ≤ 3 := by
+    exact_mod_cast (show OneTurnStage.padding bs.length ≤ 3 from
+      Nat.le_of_lt_succ (OneTurnStage.padding_lt _))
+  have hcount : (bs.length : ℝ) + OneTurnStage.padding bs.length ≤
+      (rows.length : ℝ) / substripWidth i u + 4 := by
+    nth_rw 1 [he]
+    push_cast
+    linarith
+  have hblocks : (bs.length : ℝ) ≤ rows.length + 1 := by
+    rw [he]
+    exact_mod_cast Nat.add_le_add_right (Nat.div_le_self rows.length (substripWidth i u)) 1
+  have hcols : (cols.length : ℝ) ≤ m := by exact_mod_cast hc
+  calc
+    _ ≤ ((bs.length : ℝ) + OneTurnStage.padding bs.length) * cols.length +
+        404 * (rows.length + (bs.length : ℝ)) +
+        64 * (rows.length * (2 : ℝ) ^ (176 * u) + overweightCost i u cols choice bs) := by
+      simpa only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_pow] using
+        (Nat.cast_le.mpr (compileStage_length_le i hu rows cols hr choice) : (_ : ℝ) ≤ _)
+    _ ≤ ((rows.length : ℝ) / substripWidth i u + 4) * m +
+        404 * (rows.length + (rows.length + 1)) +
+        64 * (rows.length * (2 : ℝ) ^ (176 * u) + overweightCost i u cols choice bs) := by gcongr
+    _ = _ := by ring
+
+private theorem compileStrip_fixed_length {m : ℕ} {u : ℕ} (hu : 0 < u)
+    (rows cols : List (Fin (m + 1))) (hr : rows.Nodup) (hc : cols.length ≤ m)
+    (choice : OneTurnStage → Fin (m + 1) → Fin (m + 1) → Bool) :
+    ((compileStrip u rows cols choice).length : ℝ) ≤
+      rows.length * ((3743 / 64) * ((m : ℝ) / (176 * u)) +
+        61 * (808 + 64 * (2 : ℝ) ^ (176 * u))) +
+      61 * (4 * m + 404) + 64 * stripOverweight u rows cols choice := by
+  let bound (i : Fin 61) : ℝ :=
+    rows.length * ((m : ℝ) / substripWidth i u + 808 + 64 * (2 : ℝ) ^ (176 * u)) +
+      (4 * m + 404) + 64 * overweightCost i u cols (choice (stageAt i))
+        (RowChunks.chunks (substripWidth i u) rows)
+  have hs := sum_map_le_of_mem physicalStages
+    (fun t => ((compileStage (stageNumber t) u rows cols (choice t)).length : ℝ))
+    (bound ∘ stageNumber) (fun t ht => by
+      simpa only [Function.comp_apply, bound, stageAt_stageNumber t ht] using
+        compileStage_fixed_length (stageNumber t) hu rows cols hr hc (choice t))
+  calc
+    _ ≤ (physicalStages.map (bound ∘ stageNumber)).sum := by
+      simpa only [compileStrip, List.length_flatMap, Nat.cast_list_sum, List.map_map,
+        Function.comp_def] using hs
+    _ = _ := by
+      rw [← List.map_map, map_stageNumber, ← List.sum_toFinset _ (List.nodup_finRange _),
+        List.toFinset_finRange]
+      simp only [bound, ← add_assoc, sum_add_distrib, ← mul_sum, sum_const, card_univ,
+        Fintype.card_fin, nsmul_eq_mul, Nat.cast_ofNat, stripOverweight, Nat.cast_sum]
+      rw [column_rate_sum _ hu]
+      ring
+
+/-- A choice with bounded total overweight cost is sufficient for the
+original grid move bound. The individual blocks may exceed their budgets. -/
+theorem grid_length_of_overweight {m u W : ℕ} (hu : 0 < u) (hW : 0 < W)
+    (D : Finset (Fin m)) (p : Fin m → EvenWires) (scramble : List (Move m))
+    (hOver : (gridOverweight u W D (choicesFor (scramble ++ sampleRows p)) : ℝ) ≤
+      61 * m ^ 2 * (15 / 16 : ℝ) ^ u) :
+    ((sampleRows p).length : ℝ) +
+      (compileGrid u W D (choicesFor (scramble ++ sampleRows p))).length ≤ gridBudget m u W := by
+  let f := choicesFor (scramble ++ sampleRows p)
+  let strips := partitionStrips D W
+  let c : ℝ := (3743 / 64) * ((m : ℝ) / (176 * u)) + 61 * (808 + 64 * (2 : ℝ) ^ (176 * u))
+  let d : ℝ := 61 * (4 * m + 404)
+  have hs := sum_map_le_of_mem strips (fun b => ((compileStrip u b.1 b.2 f).length : ℝ))
+    (fun b => b.1.length * c + d + 64 * stripOverweight u b.1 b.2 f) (fun b hb => by
+      obtain ⟨k, _, rfl⟩ := List.mem_map.mp hb
+      let S := stripRowsWithin D W k
+      exact compileStrip_fixed_length hu _ _ (depthList_nodup S)
+        (by simpa only [depthList, List.length_map, length_sort, Fintype.card_fin] using
+          card_le_univ (D \ S)) f)
+  have hlen : (strips.length : ℝ) ≤ (m : ℝ) / W + 1 := by
+    simp only [strips, partitionStrips, List.length_map, List.length_range, Nat.cast_add, Nat.cast_one]
+    apply (add_le_add_iff_right 1).mpr
+    apply (le_div_iff₀ (by exact_mod_cast hW : 0 < (W : ℝ))).mpr
+    exact_mod_cast Nat.div_mul_le_self m W
+  have hD : (D.card : ℝ) ≤ m := by
+    exact_mod_cast (card_le_univ D |>.trans_eq (Fintype.card_fin m))
+  have hd : 0 ≤ d := by dsimp [d]; positivity
+  have hc : 0 ≤ c := by dsimp [c]; positivity
+  have hsum : (strips.map fun b => b.1.length * c + d + 64 * stripOverweight u b.1 b.2 f).sum =
+      D.card * c + strips.length * d + 64 * gridOverweight u W D f := by
+    rw [List.sum_map_add, list_sum_affine, show (strips.map fun b => b.1.length).sum = D.card from
+      partition_row_count D, List.sum_map_mul_left, gridOverweight, Nat.cast_list_sum]
+    simp only [List.map_map, Function.comp_def, strips]
+  have hlo : ((compileGrid u W D f).length : ℝ) ≤
+      D.card * c + strips.length * d + 64 * gridOverweight u W D f := by
+    rw [← hsum]
+    simpa only [compileGrid, List.length_flatMap, Nat.cast_list_sum,
+      List.map_map, Function.comp_def, strips] using hs
+  have hsample : ((sampleRows p).length : ℝ) ≤ m * sampleWordBound := by
+    exact_mod_cast sampleRows_length_le p
+  have hgrid : ((compileGrid u W D f).length : ℝ) ≤
+      m * c + ((m : ℝ) / W + 1) * d + 64 * (61 * m ^ 2 * (15 / 16 : ℝ) ^ u) :=
+    hlo.trans (by gcongr)
+  exact (add_le_add hsample hgrid).trans_eq (by simp only [gridBudget, c, d]; ring)
 
 end Rubik.Cube.Slotnet61
