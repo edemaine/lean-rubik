@@ -201,6 +201,50 @@ private theorem width_add (w prior constant extra bits : ℕ)
     (hprior : prior ≤ 64 + 2 * bits + constant) (hw : w ≤ prior + extra + 2948 * bits + 3) :
     w ≤ constant + extra + 2950 * bits + 67 := by omega
 
+theorem bounds_eventually (n bound : ℕ) (ε : ℝ) (hε : 0 < ε) :
+    ∀ᶠ m : ℕ in atTop,
+      let l := layout m n bound
+      2 ≤ m ∧ 0 < integerWidthUnit (m + 1) ∧
+        RawSolverRAM.preprocessingTime m bound + CoreRAM.time l le_rfl ≤
+          timeCoeff bound * (m + 1) ^ 2 ∧
+        wordWidth m n bound ≤ (RawSolverRAM.constantWords n bound + 2).log2 + CoreRAM.extraWords.log2 +
+          2950 * ((m + 1).log2 + 1) + 67 ∧
+        gridBudget m l.unit l.width + ((bound : ℝ) + 3904) * (m + 1) + 144 * m * l.width ≤
+          (3743 / 256 + ε) * (2 * ((m : ℝ) + 1)) ^ 2 / lg (2 * ((m : ℝ) + 1)) := by
+  let K : ℝ := (bound : ℝ) + 3904
+  have hx : Tendsto (fun m : ℕ => (m : ℝ) + 1) atTop atTop :=
+    tendsto_atTop_mono (fun _ => le_add_of_nonneg_right (by norm_num)) tendsto_natCast_atTop_atTop
+  have hn : Tendsto (fun m : ℕ => m + 1) atTop atTop :=
+    tendsto_atTop_mono (fun _ => Nat.le_succ _) tendsto_id
+  filter_upwards [hx.eventually (realGridBudget_eventually (K + sampleWordBound) ε hε),
+    hn.eventually integerWidthUnit_admissible, gridSortTime_eventually, eventually_ge_atTop (2 : ℕ)] with m hbudget hunit hsort hm
+  let l := layout m n bound
+  have hu := hunit.1
+  have hW : 0 < l.width := by change 0 < (176 * integerWidthUnit (m + 1)) ^ 2; positivity
+  have hsort' : gridSortTime l.unit l.width (activeDepths m m) ≤ 447801 * (m + 1) ^ 2 :=
+    hsort (activeDepths m m)
+  have htime := CoreRAM.time_le l le_rfl hu hW hsort'
+  change CoreRAM.time l le_rfl ≤ CoreRAM.timeCoeff * (m + 1) ^ 2 at htime
+  have hTime := Nat.add_le_add (preprocessingTime_le m bound) htime
+  have hlog : 1 ≤ (m + 1).log2 := Nat.le_log2 (Nat.succ_ne_zero m) |>.mpr (by omega)
+  have hPrior := RawSolverRAM.wordWidth_le (n := n) (bound := bound) (w := 1) (m := m)
+    (by decide) (by omega) hlog
+  have hWidth := CoreRAM.logarithmic_width (raw := 0) (d := m) (le_rfl : m ≤ m) hu
+    (RawSolverRAM.outputBase_fits m 1 n bound)
+    (CoreRAM.gridTime_le (raw := 0) (floor := RawSolverRAM.outputBase m 1 n bound) le_rfl hu hsort')
+  change wordWidth m n bound ≤ _ at hWidth
+  have hWidth' := width_add _ (RawSolverRAM.wordWidth m 1 n bound) _ CoreRAM.extraWords.log2
+    ((m + 1).log2 + 1) hPrior hWidth
+  refine ⟨hm, hu, (by simpa only [timeCoeff, Nat.add_mul] using hTime), hWidth', ?_⟩
+  let x : ℝ := (m : ℝ) + 1
+  have hmx : (m : ℝ) ≤ x := by unfold x; linarith
+  change realGridBudget (K + sampleWordBound) x ≤ _ at hbudget
+  have hB := gridBudget_le_real hmx K
+  have hX : x = ((m + 1 : ℕ) : ℝ) := by unfold x; simp
+  rw [show widthUnit x = l.unit by rw [hX, widthUnit_natCast]; rfl,
+    show superWidth x = l.width by unfold superWidth denseWidth; rw [hX, widthUnit_natCast]; rfl] at hB
+  exact hB.trans hbudget
+
 /-- From raw even-cube colors, the emitted suffix and the retained prefix
 and row packets solve the cube within the improved move budget. -/
 theorem solve_eventually {n bound : ℕ} (e : Sticker 1 ≃ Fin n) (hb : exceptionalConstant ≤ bound)
@@ -216,41 +260,10 @@ theorem solve_eventually {n bound : ℕ} (e : Sticker 1 ≃ Fin n) (hb : excepti
         let word := decodePrefix m n bound y ++ sampleRows (samples m n bound rank y) ++ suffix
         Solves word q ∧ (word.length : ℝ) ≤
           (3743 / 256 + ε) * (2 * ((m : ℝ) + 1)) ^ 2 / lg (2 * ((m : ℝ) + 1)) := by
-  let K : ℝ := (bound : ℝ) + 3904
-  have hx : Tendsto (fun m : ℕ => (m : ℝ) + 1) atTop atTop :=
-    tendsto_atTop_mono (fun _ => le_add_of_nonneg_right (by norm_num)) tendsto_natCast_atTop_atTop
-  have hn : Tendsto (fun m : ℕ => m + 1) atTop atTop :=
-    tendsto_atTop_mono (fun _ => Nat.le_succ _) tendsto_id
-  filter_upwards [hx.eventually (realGridBudget_eventually (K + sampleWordBound) ε hε),
-    hn.eventually integerWidthUnit_admissible, gridSortTime_eventually, eventually_ge_atTop (2 : ℕ)] with m hbudget hunit hsort hm
+  filter_upwards [bounds_eventually n bound ε hε] with m h
   intro scramble
-  let l := layout m n bound
-  have hu := hunit.1
-  have hW : 0 < l.width := by change 0 < (176 * integerWidthUnit (m + 1)) ^ 2; positivity
-  have hsort' : gridSortTime l.unit l.width (activeDepths m m) ≤ 447801 * (m + 1) ^ 2 :=
-    hsort (activeDepths m m)
-  obtain ⟨y, suffix, hy, hWord, hLen, hSolves, hMoves⟩ := exec hm hu e hb rank scramble
-  have htime := CoreRAM.time_le l le_rfl hu hW hsort'
-  change CoreRAM.time l le_rfl ≤ CoreRAM.timeCoeff * (m + 1) ^ 2 at htime
-  have hTime := Nat.add_le_add (preprocessingTime_le m bound) htime
-  have hlog : 1 ≤ (m + 1).log2 := Nat.le_log2 (Nat.succ_ne_zero m) |>.mpr (by omega)
-  have hPrior := RawSolverRAM.wordWidth_le (n := n) (bound := bound) (w := 1) (m := m)
-    (by decide) (by omega) hlog
-  have hWidth := CoreRAM.logarithmic_width (raw := 0) (d := m) (le_rfl : m ≤ m) hu
-    (RawSolverRAM.outputBase_fits m 1 n bound)
-    (CoreRAM.gridTime_le (raw := 0) (floor := RawSolverRAM.outputBase m 1 n bound) le_rfl hu hsort')
-  change wordWidth m n bound ≤ _ at hWidth
-  have hWidth' := width_add _ (RawSolverRAM.wordWidth m 1 n bound) _ CoreRAM.extraWords.log2
-    ((m + 1).log2 + 1) hPrior hWidth
-  refine ⟨y, suffix, hy.mono (by simpa only [timeCoeff, Nat.add_mul] using hTime), hWidth',
-    hWord, hLen, hSolves, ?_⟩
-  let x : ℝ := (m : ℝ) + 1
-  have hmx : (m : ℝ) ≤ x := by unfold x; linarith
-  change realGridBudget (K + sampleWordBound) x ≤ _ at hbudget
-  have hB := gridBudget_le_real hmx K
-  have hX : x = ((m + 1 : ℕ) : ℝ) := by unfold x; simp
-  rw [show widthUnit x = l.unit by rw [hX, widthUnit_natCast]; rfl,
-    show superWidth x = l.width by unfold superWidth denseWidth; rw [hX, widthUnit_natCast]; rfl] at hB
-  exact hMoves.trans (hB.trans hbudget)
+  obtain ⟨hm, hu, htime, hw, hmoves⟩ := h
+  obtain ⟨y, suffix, run, hword, hdest, hsolve, hlength⟩ := exec hm hu e hb rank scramble
+  exact ⟨y, suffix, run.mono htime, hw, hword, hdest, hsolve, hlength.trans hmoves⟩
 
 end Rubik.Cube.Slotnet61.EvenRAM

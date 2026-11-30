@@ -363,19 +363,16 @@ private theorem width_add (w prior constant extra a b : ℕ)
     (hw : w ≤ prior + 2 * b + 8 + extra + 2948 * b + 3) :
     w ≤ constant + extra + 2952 * b + 75 := by omega
 
-theorem solve_eventually {n bound : ℕ} (e : Odd.Sticker 1 ≃ Fin n) (hb : Odd.exceptionalConstant ≤ bound)
-    (rank : EvenWires ≃ Fin letters) (ε : ℝ) (hε : 0 < ε) :
-    ∀ᶠ m : ℕ in atTop, ∀ scramble : List (Odd.Move m),
+theorem bounds_eventually (n bound : ℕ) (ε : ℝ) (hε : 0 < ε) :
+    ∀ᶠ m : ℕ in atTop,
       let l := layout m n bound
-      let q := Odd.execute scramble Odd.solved
-      ∃ (y : Data 410) (suffix : List (Move (m + 1))),
-        ExecWithin (wordWidth m n bound) code (prepare bound e rank q) y (timeCoeff bound * (m + 2) ^ 2) ∧
+      0 < m ∧ 0 < integerWidthUnit (m + 2) ∧
+        Odd.RawSolverRAM.preprocessingTime m bound + (8 * OddPaddingRAM.count m + 2) + CoreRAM.time l (Nat.le_succ m) ≤
+          timeCoeff bound * (m + 2) ^ 2 ∧
         wordWidth m n bound ≤ (Odd.RawSolverRAM.constantWords n bound + 3).log2 + CoreRAM.extraWords.log2 +
           2952 * ((m + 2).log2 + 1) + 75 ∧
-        Block.HoldsList l.output (suffix.map ColumnTurnsRAM.encodeMove) y.mem ∧
-        y.regs (solveBank CoreRAM.dest) = l.output + suffix.length ∧
-        let word := decodePrefix m n bound y ++ sampleOddRows (samples m n bound rank y) ++ suffix.map collapseMove
-        Odd.execute word q = Odd.solved ∧ (word.length : ℝ) ≤ (3743 / 256 + ε) *
+        gridBudget (m + 1) l.unit l.width + ((bound : ℝ) + 3904 + oddSampleWordBound) * (m + 2) + 144 * (m + 1) * l.width ≤
+          (3743 / 256 + ε) *
           (2 * ((m : ℝ) + 1) + 1) ^ 2 / lg (2 * ((m : ℝ) + 1) + 1) := by
   let K : ℝ := (bound : ℝ) + 3904 + oddSampleWordBound
   let c : ℝ := 3743 / 256 + ε / 2
@@ -391,13 +388,11 @@ theorem solve_eventually {n bound : ℕ} (e : Odd.Sticker 1 ≃ Fin n) (hb : Odd
   filter_upwards [hx.eventually (realGridBudget_eventually (K + sampleWordBound) (ε / 2) (by positivity)),
     hunit.eventually integerWidthUnit_admissible, hs.eventually gridSortTime_eventually,
     Slotnet59.padding_negligible δ hδ, eventually_gt_atTop (0 : ℕ)] with m hbudget hwidth hsort hpadding hm
-  intro scramble
   let l := layout m n bound
   have hu := hwidth.1
   have hW : 0 < l.width := by change 0 < (176 * integerWidthUnit (m + 2)) ^ 2; positivity
   have hSort : gridSortTime l.unit l.width (activeDepths (m + 1) m) ≤ 447801 * (m + 2) ^ 2 :=
     hsort (activeDepths (m + 1) m)
-  obtain ⟨y, suffix, hy, hWord, hLen, hSolved, hMoves⟩ := exec hm hu e hb rank scramble
   have htime : CoreRAM.time l (Nat.le_succ m) ≤ CoreRAM.timeCoeff * (m + 2) ^ 2 :=
     CoreRAM.time_le l (Nat.le_succ m) hu hW hSort
   have ht := Nat.add_le_add (preprocessingTime_le m bound) htime
@@ -411,17 +406,13 @@ theorem solve_eventually {n bound : ℕ} (e : Odd.Sticker 1 ≃ Fin n) (hb : Odd
   unfold paddingWidth at hw
   have hWidth' := width_add _ (Odd.RawSolverRAM.wordWidth m 1 n bound) _ CoreRAM.extraWords.log2
     ((m + 1).log2 + 1) ((m + 2).log2 + 1) hPrior (Nat.add_le_add_right hLog _) hw
-  refine ⟨y, suffix, hy.mono (by simpa only [timeCoeff, Nat.add_mul] using ht), hWidth',
-    hWord, hLen, hSolved, ?_⟩
+  refine ⟨hm, hu, (by simpa only [timeCoeff, Nat.add_mul] using ht), hWidth', ?_⟩
   let x : ℝ := (m : ℝ) + 2
   have hmx : ((m + 1 : ℕ) : ℝ) ≤ x := by unfold x; push_cast; linarith
   have hB := gridBudget_le_real hmx K
   have hX : x = ((m + 2 : ℕ) : ℝ) := by unfold x; simp
   rw [show widthUnit x = l.unit by rw [hX, widthUnit_natCast]; rfl,
     show superWidth x = l.width by unfold superWidth denseWidth; rw [hX, widthUnit_natCast]; rfl] at hB
-  have hMove' : ((decodePrefix m n bound y ++ sampleOddRows (samples m n bound rank y) ++
-      suffix.map collapseMove).length : ℝ) ≤ realGridBudget (K + sampleWordBound) x := by
-    exact hMoves.trans (by push_cast at hB; exact hB)
   let side : ℝ := 2 * ((m : ℝ) + 1) + 1
   have hfactor : c * (1 + δ) = 3743 / 256 + ε := by
     change c * (1 + (ε / 2) / c) = _
@@ -429,10 +420,30 @@ theorem solve_eventually {n bound : ℕ} (e : Odd.Sticker 1 ≃ Fin n) (hb : Odd
     unfold c
     ring
   calc
-    _ ≤ c * (2 * x) ^ 2 / lg (2 * x) := hMove'.trans hbudget
+    _ ≤ c * (2 * x) ^ 2 / lg (2 * x) := (by push_cast at hB; exact hB.trans hbudget)
     _ ≤ c * ((1 + δ) * side ^ 2 / lg side) := by
       rw [mul_div_assoc]
       exact mul_le_mul_of_nonneg_left hpadding hc.le
     _ = _ := by rw [← mul_div_assoc, ← mul_assoc, hfactor]
+
+theorem solve_eventually {n bound : ℕ} (e : Odd.Sticker 1 ≃ Fin n) (hb : Odd.exceptionalConstant ≤ bound)
+    (rank : EvenWires ≃ Fin letters) (ε : ℝ) (hε : 0 < ε) :
+    ∀ᶠ m : ℕ in atTop, ∀ scramble : List (Odd.Move m),
+      let l := layout m n bound
+      let q := Odd.execute scramble Odd.solved
+      ∃ (y : Data 410) (suffix : List (Move (m + 1))),
+        ExecWithin (wordWidth m n bound) code (prepare bound e rank q) y (timeCoeff bound * (m + 2) ^ 2) ∧
+        wordWidth m n bound ≤ (Odd.RawSolverRAM.constantWords n bound + 3).log2 + CoreRAM.extraWords.log2 +
+          2952 * ((m + 2).log2 + 1) + 75 ∧
+        Block.HoldsList l.output (suffix.map ColumnTurnsRAM.encodeMove) y.mem ∧
+        y.regs (solveBank CoreRAM.dest) = l.output + suffix.length ∧
+        let word := decodePrefix m n bound y ++ sampleOddRows (samples m n bound rank y) ++ suffix.map collapseMove
+        Odd.execute word q = Odd.solved ∧ (word.length : ℝ) ≤ (3743 / 256 + ε) *
+          (2 * ((m : ℝ) + 1) + 1) ^ 2 / lg (2 * ((m : ℝ) + 1) + 1) := by
+  filter_upwards [bounds_eventually n bound ε hε] with m h
+  intro scramble
+  obtain ⟨hm, hu, htime, hw, hmoves⟩ := h
+  obtain ⟨y, suffix, run, hword, hdest, hsolve, hlength⟩ := exec hm hu e hb rank scramble
+  exact ⟨y, suffix, run.mono htime, hw, hword, hdest, hsolve, hlength.trans hmoves⟩
 
 end Rubik.Cube.Slotnet61.OddRAM
