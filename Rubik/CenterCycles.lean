@@ -682,21 +682,21 @@ theorem centerCycleWord_correct (t : CenterTriple) (ht : usableTriple t = true) 
     exact ⟨a, List.mem_finRange a, b, List.mem_finRange b, c, List.mem_finRange c, by simp [ht]⟩
   exact List.all_eq_true.mp centerCycles_check t hmem
 
-/-- The checked reference word retains its length when instantiated at any
-two distinct depths and fixes all stickers outside the target orbit. -/
-theorem usable_center_cycle_word_supported {m : ℕ} {d e : Fin (m + 1)}
+/-- The checked reference word acts as its prescribed cycle when instantiated
+at any two distinct depths. It fixes all stickers outside the target orbit. -/
+theorem instantiate_centerCycleWord {m : ℕ} {d e : Fin (m + 1)}
     (hd : d ≠ 0) (he : e ≠ 0) (hde : d ≠ e) (t : CenterTriple) (ht : usableTriple t = true) :
-    ∃ w : List (Move m), w.length = (centerCycleWord t).length ∧
-      (∀ k : Fin 24, eval permutation w (speffz d e k) =
+    let w := (centerCycleWord t).map (mapMove (instantiateDepth d e))
+    (∀ k : Fin 24, eval permutation w (speffz d e k) =
         speffz d e (cycle t.1 t.2.1 t.2.2 k)) ∧
-      (∀ s : Sticker m, (∀ k : Fin 24, speffz d e k ≠ s) → eval permutation w s = s) ∧
-      ∀ u ∈ w, u.2.1.1 = 0 ∨ u.2.1.1 = d ∨ u.2.1.1 = e := by
+    (∀ s : Sticker m, (∀ k : Fin 24, speffz d e k ≠ s) → eval permutation w s = s) ∧
+    ∀ u ∈ w, u.2.1.1 = 0 ∨ u.2.1.1 = d ∨ u.2.1.1 = e := by
   let word := centerCycleWord t
   let p := cycle t.1 t.2.1 t.2.2
   have hc := centerCycleWord_correct t ht
   simp only [checkCenterCycle, Bool.and_eq_true_iff, decide_eq_true_eq, beq_iff_eq] at hc
   obtain ⟨⟨_, hon⟩, hoff⟩ := hc
-  refine ⟨word.map (mapMove (instantiateDepth d e)), List.length_map _, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_⟩
   · intro k
     have hlocal : eval permutation word (speffz 1 2 k) = speffz (m := 2) 1 2 (p k) :=
       Subtype.ext (beq_iff_eq.mp (List.all_eq_true.mp hon k (List.mem_finRange k)))
@@ -718,6 +718,16 @@ theorem usable_center_cycle_word_supported {m : ℕ} {d e : Fin (m + 1)}
     change f u.2.1.1 = 0 ∨ f u.2.1.1 = d ∨ f u.2.1.1 = e
     generalize u.2.1.1 = i
     fin_cases i <;> first | exact .inl rfl | exact .inr (.inl rfl) | exact .inr (.inr rfl)
+
+/-- Instantiate the reference cycle without changing its move count. -/
+theorem usable_center_cycle_word_supported {m : ℕ} {d e : Fin (m + 1)}
+    (hd : d ≠ 0) (he : e ≠ 0) (hde : d ≠ e) (t : CenterTriple) (ht : usableTriple t = true) :
+    ∃ w : List (Move m), w.length = (centerCycleWord t).length ∧
+      (∀ k : Fin 24, eval permutation w (speffz d e k) =
+        speffz d e (cycle t.1 t.2.1 t.2.2 k)) ∧
+      (∀ s : Sticker m, (∀ k : Fin 24, speffz d e k ≠ s) → eval permutation w s = s) ∧
+      ∀ u ∈ w, u.2.1.1 = 0 ∨ u.2.1.1 = d ∨ u.2.1.1 = e :=
+  ⟨_, List.length_map _, instantiate_centerCycleWord hd he hde t ht⟩
 
 theorem usable_center_cycle_word {m : ℕ} {d e : Fin (m + 1)}
     (hd : d ≠ 0) (he : e ≠ 0) (hde : d ≠ e) (t : CenterTriple) (ht : usableTriple t = true) :
