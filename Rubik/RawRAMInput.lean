@@ -235,6 +235,53 @@ theorem outputBase_fits (m w n bound : ℕ) : Fits (wordWidth m w n bound) (outp
   unfold wordLimit CenterSolverRAM.wordLimit
   omega
 
+/-- The raw replay leaves the legacy center headers outside its input
+contract. Only the colors and cells at or above the key base are read. -/
+theorem PreprocessMemory.frame {m w n bound : ℕ} {e : Sticker 1 ≃ Fin n} {q : State m}
+    {mem memory : ℕ → ℕ} (h : PreprocessMemory w bound e q mem)
+    (hf : ∀ a, (a < headerBase m ∨ (selectLayout m w n bound).keys ≤ a) →
+      a < outputBase m w n bound → memory a = mem a) :
+    PreprocessMemory w bound e q memory := by
+  let l := selectLayout m w n bound
+  let r := replayLayout m w n bound 0
+  let limit := outputBase m w n bound
+  have hk : l.keys + m = l.table := rfl
+  have ht : l.table + l.count * l.tableSize = l.dest := rfl
+  have hr : l.dest + m = r.table := rfl
+  have hs : r.table + 48 * (l.count * r.radix * r.radix) = r.scratch := rfl
+  have hlimit : r.scratch + 24 = limit := rfl
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro j hj i
+    have hi := i.isLt
+    have he : 0 + 24 * j + i.val < headerBase m := by unfold headerBase; omega
+    rw [hf _ (.inl he) (he.trans_le (colors_below_output m w n bound))]
+    exact h.colors j hj i
+  · intro j
+    change memory (l.keys + j.val) = _
+    rw [hf _ (.inr (Nat.le_add_right ..)) (show l.keys + j.val < limit by have := j.isLt; omega)]
+    exact h.keys j
+  · change ∀ i < l.count, ∀ k < 6 ^ n, memory (l.table + i * l.tableSize + k) = _
+    intro i hi k hk'
+    have hmul := Nat.mul_le_mul_right l.tableSize hi
+    rw [Nat.succ_mul] at hmul
+    change k < l.tableSize at hk'
+    rw [hf _ (.inr (by change l.keys ≤ l.table + i * l.tableSize + k; omega))
+      (show l.table + i * l.tableSize + k < limit by omega)]
+    exact h.selection i hi k hk'
+  · intro i hi a ha b hb f k
+    let row := replayLayout m w n bound i
+    have hv : CenterReplayPass.Valid (wordWidth m w n bound) row := replay_valid hi
+    have he : CenterReplayPass.replayAddress row a b f + 24 ≤ r.scratch :=
+      (CenterReplayPass.replayAddress_end hv ha hb f).trans hv.scratch
+    have hlo : l.keys ≤ row.table := by change l.keys ≤ r.table; omega
+    have hp : row.table ≤ CenterReplayPass.replayAddress row a b f := by
+      unfold CenterReplayPass.replayAddress
+      split <;> omega
+    have hk' := k.isLt
+    rw [hf _ (.inr (hlo.trans (hp.trans (Nat.le_add_right ..))))
+      (by change CenterReplayPass.replayAddress row a b f + k.val < limit; omega)]
+    exact h.replay i hi a ha b hb f k
+
 theorem InputMemory.frame_below {m w n bound : ℕ} {e : Sticker 1 ≃ Fin n} {q : State m}
     {mem memory : ℕ → ℕ} (h : InputMemory w bound e q mem)
     (hf : ∀ a < outputBase m w n bound, memory a = mem a) : InputMemory w bound e q memory := by

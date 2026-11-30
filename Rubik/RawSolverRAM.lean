@@ -107,6 +107,23 @@ structure InputMemory {m n : ℕ} (w bound : ℕ) (e : Sticker 1 ≃ Fin n)
   headers : Block.HoldsList (headerBase m) (headers (denseLayout m w) 0 (headerBase m) 61) mem
   routing : ∀ k < 6 ^ 24, mem ((denseLayout m w).table + k) = orbitRoutingTable k
 
+/-- The exceptional preprocessing itself reads only colors, local keys,
+and the two fixed packet tables. -/
+structure PreprocessMemory {m n : ℕ} (w bound : ℕ) (e : Sticker 1 ≃ Fin n)
+    (q : State m) (mem : ℕ → ℕ) : Prop where
+  colors : CenterPlanRAM.InputColors 0 q mem
+  keys : ∀ j : Fin m, mem ((selectLayout m w n bound).keys + j.val) =
+    PreprocessTable.colorKey e (refColors j.succ q)
+  selection : let l := selectLayout m w n bound
+    ∀ i < l.count, ∀ k < 6 ^ n, mem (l.table + i * l.tableSize + k) =
+      PreprocessTable.entry e bound i k
+  replay : ∀ i < (selectLayout m w n bound).count,
+    CenterReplayPass.Table (replayLayout m w n bound i) bound mem
+
+theorem InputMemory.preprocess {m n w bound : ℕ} {e : Sticker 1 ≃ Fin n} {q : State m}
+    {mem : ℕ → ℕ} (h : InputMemory w bound e q mem) : PreprocessMemory w bound e q mem :=
+  ⟨h.colors, h.keys, h.selection, h.replay⟩
+
 /-- Interpret the RAM output as bounded packets followed by physical moves. -/
 def packetWord (m w n bound : ℕ) (x : Data 123) : List (Move m) :=
   let l := selectLayout m w n bound
@@ -195,10 +212,10 @@ structure Preprocessed (m w n bound : ℕ) (scramble : List (Move m)) (x z : Dat
 set_option maxHeartbeats 2000000 in
 set_option maxRecDepth 4000 in
 /-- Run the preprocessing packets and replay their effects without invoking a center solver. -/
-theorem exec_preprocess {m w n bound : ℕ} (e : Sticker 1 ≃ Fin n)
+theorem exec_preprocess_core {m w n bound : ℕ} (e : Sticker 1 ≃ Fin n)
     (hb : exceptionalConstant ≤ bound) (scramble : List (Move m)) (x : Data 123)
     (hr : InputRegisters m w n bound x)
-    (hm : InputMemory w bound e (execute scramble solved) x.mem) :
+    (hm : PreprocessMemory w bound e (execute scramble solved) x.mem) :
     ∃ z, ExecWithin (wordWidth m w n bound) preprocessCode x z (preprocessingTime m bound) ∧
       Preprocessed m w n bound scramble x z := by
   let l := selectLayout m w n bound
@@ -341,6 +358,14 @@ theorem exec_preprocess {m w n bound : ℕ} (e : Sticker 1 ≃ Fin n)
     exact hzColors
   · rw [hpackets, hcat]
     exact hprep.2.2.2
+
+theorem exec_preprocess {m w n bound : ℕ} (e : Sticker 1 ≃ Fin n)
+    (hb : exceptionalConstant ≤ bound) (scramble : List (Move m)) (x : Data 123)
+    (hr : InputRegisters m w n bound x)
+    (hm : InputMemory w bound e (execute scramble solved) x.mem) :
+    ∃ z, ExecWithin (wordWidth m w n bound) preprocessCode x z (preprocessingTime m bound) ∧
+      Preprocessed m w n bound scramble x z :=
+  exec_preprocess_core e hb scramble x hr hm.preprocess
 
 set_option maxHeartbeats 2000000 in
 set_option maxRecDepth 4000 in

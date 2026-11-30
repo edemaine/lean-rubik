@@ -29,12 +29,16 @@ noncomputable def layout (m n bound : ℕ) : CoreRAM.Layout :=
 noncomputable def wordWidth (m n bound : ℕ) : ℕ :=
   CoreRAM.wordWidth (layout m n bound) le_rfl (RawSolverRAM.wordWidth m 1 n bound)
 
+def preprocessMemory {m n : ℕ} (bound : ℕ) (pre : Data 123) (a : ℕ) : ℕ :=
+  if a < CenterSolverRAM.headerBase m ∨ (RawSolverRAM.selectLayout m 1 n bound).keys ≤ a then pre.mem a else 0
+
 noncomputable def prepare {m n : ℕ} (bound : ℕ) (e : Sticker 1 ≃ Fin n)
     (rank : EvenWires ≃ Fin letters) (q : State m) : Data 388 :=
   let p := RawSolverRAM.prepare 1 bound e q
   let l := layout m n bound
   ⟨Fin.append p.regs (CoreRAM.initialRegs l le_rfl),
-    CoreRAM.initialMemory (raw := 0) (floor := RawSolverRAM.outputBase m 1 n bound) (le_rfl : m ≤ m) rank p.mem⟩
+    CoreRAM.initialMemory (raw := 0) (floor := RawSolverRAM.outputBase m 1 n bound)
+      (le_rfl : m ≤ m) rank (preprocessMemory (m := m) (n := n) bound p)⟩
 
 private theorem preprocess_inj : Function.Injective preprocessBank := Fin.castAdd_injective 123 265
 
@@ -78,6 +82,7 @@ theorem exec {m n bound : ℕ} (hm : 2 ≤ m) (hu : 0 < integerWidthUnit (m + 1)
   let x := prepare bound e rank q
   let floor := RawSolverRAM.outputBase m 1 n bound
   let pre := RawSolverRAM.prepare 1 bound e q
+  let input := preprocessMemory (m := m) (n := n) bound pre
   let w := wordWidth m n bound
   let alphabet := List.ofFn rank.symm
   have hW : 0 < l.width := by change 0 < (176 * integerWidthUnit (m + 1)) ^ 2; positivity
@@ -85,16 +90,17 @@ theorem exec {m n bound : ℕ} (hm : 2 ≤ m) (hu : 0 < integerWidthUnit (m + 1)
     exact append_registers_left pre.regs (CoreRAM.initialRegs l le_rfl) x.mem
   have hcRegs : (x.comap solveBank).regs = CoreRAM.initialRegs l le_rfl := by
     exact append_registers_right pre.regs (CoreRAM.initialRegs l le_rfl) x.mem
-  have hOld (a : ℕ) (ha : a < floor) : x.mem a = pre.mem a :=
-    initialMemory_input (raw := 0) (le_rfl : m ≤ m) rank pre.mem ha
+  have hOld (a : ℕ) (ha : a < floor) : x.mem a = input a :=
+    initialMemory_input (raw := 0) (le_rfl : m ≤ m) rank input ha
   have hp : RawSolverRAM.InputRegisters m 1 n bound (x.comap preprocessBank) := by
     exact (RawSolverRAM.prepared_registers e q).frame_registers hpRegs
   have hwidth : RawSolverRAM.wordWidth m 1 n bound ≤ w := le_max_left ..
   obtain ⟨z, hz, hPrep, hzRegs⟩ := ExecWithin.rename_post preprocess_inj (Q := fun z' =>
     RawSolverRAM.Preprocessed m 1 n bound scramble (x.comap preprocessBank) z')
     (by
-      obtain ⟨z', run, h⟩ := RawSolverRAM.exec_preprocess e hb scramble (x.comap preprocessBank) hp
-        ((RawSolverRAM.prepared_memory e q).frame_below hOld)
+      obtain ⟨z', run, h⟩ := RawSolverRAM.exec_preprocess_core e hb scramble (x.comap preprocessBank) hp
+        ((RawSolverRAM.prepared_memory e q).preprocess.frame
+          (fun a ha hf => (hOld a hf).trans (ite_eq_left ha)))
       exact ⟨z', ExecWithin.mono_width RawSolverRAM.preprocessCode_width_independent run hwidth, h⟩)
   let preWord := RawSolverRAM.packetWord m 1 n bound (z.comap preprocessBank)
   let corrected := scramble ++ preWord
@@ -106,7 +112,7 @@ theorem exec {m n bound : ℕ} (hm : 2 ≤ m) (hu : 0 < integerWidthUnit (m + 1)
     by_cases h : a < floor
     · exact (initialMemory_input (raw := 0) (le_rfl : m ≤ m) rank z.mem h).symm
     · exact (hPrep.upperMemory a (Nat.le_of_not_gt h)).trans
-        (initialMemory_upper (raw := 0) (le_rfl : m ≤ m) rank pre.mem z.mem (Nat.le_of_not_gt h))
+        (initialMemory_upper (raw := 0) (le_rfl : m ≤ m) rank input z.mem (Nat.le_of_not_gt h))
   have hGeometry : CoreRAM.Geometry l le_rfl rank z.mem := by
     have he := initial_geometry (raw := 0) (floor := floor) (le_rfl : m ≤ m) hu rank z.mem
     exact hNewMem.symm ▸ he
