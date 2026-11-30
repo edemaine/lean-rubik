@@ -113,8 +113,8 @@ private theorem prepared_center {m w n bound : Nat} (e : Sticker 1 ≃ Fin n) (q
 
 private theorem prepared_registers {m w n bound : Nat} (e : Sticker 1 ≃ Fin n) (q : State m) :
     InputRegisters m w n bound (prepare w bound e q) := by
-  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ⟨?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_,
-    ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, prepared_center e q, ?_⟩ <;> rfl
+  refine ⟨⟨⟨?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ⟨?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_,
+      ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩, prepared_center e q, ?_⟩ <;> rfl
 
 set_option maxHeartbeats 1600000 in
 private theorem prepared_memory {m w n bound : Nat} (e : Sticker 1 ≃ Fin n) (q : State m) :
@@ -210,15 +210,14 @@ theorem colors_below_output (m w n bound : ℕ) : 24 * (m * m) ≤ outputBase m 
 theorem outputBase_fits (m w n bound : ℕ) : Fits (wordWidth m w n bound) (outputBase m w n bound) :=
   (wordLimit_fits m w n bound).of_le (by unfold wordLimit; omega)
 
-theorem input_frame_below {m w n bound : ℕ} {e : Sticker 1 ≃ Fin n} {q : State m} {old x : Data 137}
-    (hOld : InputRegisters m w n bound old) (hOldMem : InputMemory w bound e q old.mem)
-    (hregs : x.regs = old.regs)
-    (hf : ∀ a < outputBase m w n bound, x.mem a = old.mem a) :
-    InputRegisters m w n bound x ∧ InputMemory w bound e q x.mem := by
+/-- Odd preprocessing reads raw colors and its packet tables. -/
+theorem preprocess_memory_frame {m w n bound : ℕ} {e : Sticker 1 ≃ Fin n} {q : State m}
+    {old mem : ℕ → ℕ} (hOldMem : InputMemory w bound e q old)
+    (hf : ∀ a, (a < headerBase m ∨ (selectLayout m w n bound).keys ≤ a) →
+      a < outputBase m w n bound → mem a = old a) : InputMemory w bound e q mem := by
   let s := selectLayout m w n bound
   let t := translateLayout m w n bound
   let l := replayLayout m w n bound 0
-  let p := denseLayout m w
   let last := outputBase m w n bound
   have hs : s.keys + m = s.table := rfl
   have ht : s.table + s.count * s.tableSize = t.keys := rfl
@@ -228,60 +227,100 @@ theorem input_frame_below {m w n bound : ℕ} {e : Sticker 1 ≃ Fin n} {q : Sta
   have hL : t.dest + 1 + m = l.table := rfl
   have hEnd : l.table + 48 * (l.count * l.radix * l.radix) = l.scratch := rfl
   have hLast : l.scratch + 24 = last := rfl
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro j hj k
+    have h := colors_below_output m w n bound
+    have hk := k.isLt
+    have hAddr : 0 + 24 * j + k.val < headerBase m := by unfold headerBase; omega
+    exact (hf _ (.inl hAddr) (by omega)).trans (hOldMem.colors j hj k)
+  · intro j
+    exact (hf _ (.inr (Nat.le_add_right ..)) (show s.keys + j.val < last by have := j.isLt; omega)).trans (hOldMem.keys j)
+  · intro i hi k hk
+    change i < s.count at hi
+    change k < s.tableSize at hk
+    have hmul := Nat.mul_le_mul_right s.tableSize hi
+    rw [Nat.succ_mul] at hmul
+    have hKey : s.keys ≤ s.table + i * s.tableSize + k := by omega
+    exact (hf _ (.inr hKey) (show s.table + i * s.tableSize + k < last by omega)).trans (hOldMem.select i hi k hk)
+  · intro i hi
+    change i < t.tableSize at hi
+    have hKey : s.keys ≤ t.table + i := by omega
+    exact (hf _ (.inr hKey) (show t.table + i < last by omega)).trans (hOldMem.translate i hi)
+  · intro i hi a ha b hb forward k
+    let r := replayLayout m w n bound i
+    have hr : Cube.CenterReplayPass.Valid (wordWidth m w n bound) r := replay_valid hi
+    have he : Cube.CenterReplayPass.replayAddress r a b forward + 24 ≤ l.scratch :=
+      (Cube.CenterReplayPass.replayAddress_end hr ha hb forward).trans hr.scratch
+    have hk := k.isLt
+    have hKey : s.keys ≤ Cube.CenterReplayPass.replayAddress r a b forward + k.val := by
+      have hBase : l.table ≤ Cube.CenterReplayPass.replayAddress r a b forward := by
+        unfold Cube.CenterReplayPass.replayAddress
+        exact (Nat.le_add_right ..).trans (Nat.le_add_right ..)
+      omega
+    exact (hf _ (.inr hKey) (show Cube.CenterReplayPass.replayAddress r a b forward + k.val < last by omega)).trans
+      (hOldMem.replay i hi a ha b hb forward k)
+
+theorem PreprocessRegisters.frame {m w n bound : ℕ} {old x : Data 137}
+    (hOld : PreprocessRegisters m w n bound old) (hregs : x.regs = old.regs) :
+    PreprocessRegisters m w n bound x := by
+  have hx : x = ⟨old.regs, x.mem⟩ := Data.ext hregs rfl
+  rw [hx]
+  refine ⟨?_, hOld.candidate, hOld.winner, ?_, hOld.translationStart,
+      hOld.translationLive, hOld.tag, hOld.tagAddr, ?_, hOld.replayStart, hOld.commonAddr⟩
+  · obtain ⟨a, b, c, d, e, f⟩ := hOld.select
+    exact ⟨a, b, c, d, e, f⟩
+  · obtain ⟨a, b, c, d, e, f⟩ := hOld.translate
+    exact ⟨a, b, c, d, e, f⟩
+  · obtain ⟨a, b, c, d, e, f, g, h⟩ := hOld.replay
+    exact ⟨a, b, c, d, e, f, g, h⟩
+
+theorem keys_below_output (m w n bound : ℕ) : (selectLayout m w n bound).keys ≤ outputBase m w n bound := by
+  unfold outputBase replayLayout translateLayout selectLayout
+  dsimp
+  omega
+
+theorem input_frame_below {m w n bound : ℕ} {e : Sticker 1 ≃ Fin n} {q : State m} {old x : Data 137}
+    (hOld : InputRegisters m w n bound old) (hOldMem : InputMemory w bound e q old.mem)
+    (hregs : x.regs = old.regs)
+    (hf : ∀ a < outputBase m w n bound, x.mem a = old.mem a) :
+    InputRegisters m w n bound x ∧ InputMemory w bound e q x.mem := by
+  let p := denseLayout m w
+  let last := outputBase m w n bound
   have hMask : p.masks ≤ p.table := by dsimp [p, denseLayout]; omega
   have hHead : headerBase m + 61 * Cube.CenterSolverRAM.Params.headerSpan p = p.masks := rfl
-  have hK : p.table + 6 ^ 24 = s.keys := rfl
+  have hK : p.table + 6 ^ 24 ≤ last := keys_below_output m w n bound
   have hx : x = ⟨old.regs, x.mem⟩ := by
     cases x
     simp only [Data.mk.injEq, and_true]
     exact hregs
   rw [hx]
   refine ⟨?_, ?_⟩
-  · refine ⟨?_, hOld.candidate, hOld.winner, ?_, hOld.translationStart,
-      hOld.translationLive, hOld.tag, hOld.tagAddr, ?_, hOld.replayStart, hOld.commonAddr,
+  · refine ⟨hOld.toPreprocessRegisters.frame rfl,
       ⟨hOld.center.cursor, hOld.center.one, ?_, ?_, hOld.center.separate, hOld.center.fits⟩, hOld.centerOutput⟩
-    · obtain ⟨a, b, c, d, e, f⟩ := hOld.select
-      exact ⟨a, b, c, d, e, f⟩
-    · obtain ⟨a, b, c, d, e, f⟩ := hOld.translate
-      exact ⟨a, b, c, d, e, f⟩
-    · obtain ⟨a, b, c, d, e, f, g, h⟩ := hOld.replay
-      exact ⟨a, b, c, d, e, f, g, h⟩
     · apply hOld.center.headers.frame
       intro a _ ha
       rw [Cube.CenterSolverRAM.headers_length] at ha
       exact hf a (by change a < last; change a < headerBase m + 61 * Cube.CenterSolverRAM.Params.headerSpan p at ha; omega)
     · intro i hi
       exact (hf _ (show p.table + i < last by omega)).trans (hOld.center.routing i hi)
-  · refine ⟨?_, ?_, ?_, ?_, ?_⟩
-    · intro j hj k
-      have h := colors_below_output m w n bound
-      have hk := k.isLt
-      exact (hf _ (by omega)).trans (hOldMem.colors j hj k)
-    · intro j
-      exact (hf _ (show s.keys + j.val < last by have := j.isLt; omega)).trans (hOldMem.keys j)
-    · intro i hi k hk
-      change i < s.count at hi
-      change k < s.tableSize at hk
-      have hmul := Nat.mul_le_mul_right s.tableSize hi
-      rw [Nat.succ_mul] at hmul
-      exact (hf _ (show s.table + i * s.tableSize + k < last by omega)).trans (hOldMem.select i hi k hk)
-    · intro i hi
-      change i < t.tableSize at hi
-      exact (hf _ (show t.table + i < last by omega)).trans (hOldMem.translate i hi)
-    · intro i hi a ha b hb forward k
-      let r := replayLayout m w n bound i
-      have hr : Cube.CenterReplayPass.Valid (wordWidth m w n bound) r := replay_valid hi
-      have he : Cube.CenterReplayPass.replayAddress r a b forward + 24 ≤ l.scratch :=
-        (Cube.CenterReplayPass.replayAddress_end hr ha hb forward).trans hr.scratch
-      have hk := k.isLt
-      exact (hf _ (show Cube.CenterReplayPass.replayAddress r a b forward + k.val < last by omega)).trans
-        (hOldMem.replay i hi a ha b hb forward k)
+  · exact preprocess_memory_frame hOldMem (fun a _ ha => hf a ha)
 
 theorem prepared_with_frame {m w n bound : ℕ} (e : Sticker 1 ≃ Fin n) (q : State m) (x : Data 137)
     (hregs : x.regs = (prepare w bound e q).regs)
     (hf : ∀ a < outputBase m w n bound, x.mem a = (prepare w bound e q).mem a) :
     InputRegisters m w n bound x ∧ InputMemory w bound e q x.mem :=
   input_frame_below (prepared_registers e q) (prepared_memory e q) hregs hf
+
+theorem prepared_preprocess_registers {m w n bound : ℕ} (e : Sticker 1 ≃ Fin n) (q : State m) (x : Data 137)
+    (hr : x.regs = (prepare w bound e q).regs) : PreprocessRegisters m w n bound x :=
+  (prepared_registers e q).toPreprocessRegisters.frame hr
+
+theorem prepared_preprocess_memory {m w n bound : ℕ} (e : Sticker 1 ≃ Fin n) (q : State m)
+    (mem : ℕ → ℕ)
+    (hf : ∀ a, (a < headerBase m ∨ (selectLayout m w n bound).keys ≤ a) →
+      a < outputBase m w n bound → mem a = (prepare w bound e q).mem a) :
+    InputMemory w bound e q mem :=
+  preprocess_memory_frame (prepared_memory e q) hf
 
 /-- The odd program solves from the encoded input coloring, with explicit preprocessing
 packets and an encoded ordinary move stream in its output. -/

@@ -123,7 +123,9 @@ theorem exec_from {m n bound w : ℕ} (hm : 0 < m) (hu : 0 < integerWidthUnit (m
       (Odd.execute scramble Odd.solved)).regs)
     (hpadRegs : (x.comap paddingBank).regs = paddingRegisters m n bound)
     (hCore : (x.comap solveBank).regs = CoreRAM.initialRegs (layout m n bound) (Nat.le_succ m))
-    (hOld : ∀ a < floor m n bound, x.mem a = paddingMemory m n bound
+    (hOld : ∀ a < floor m n bound,
+      (a < CenterSolverRAM.headerBase m ∨ (Odd.RawSolverRAM.selectLayout m 1 n bound).keys ≤ a) →
+      x.mem a = paddingMemory m n bound
       (Odd.RawSolverRAM.prepare 1 bound e (Odd.execute scramble Odd.solved)).mem a)
     (hg : CoreRAM.Geometry (layout m n bound) (Nat.le_succ m) rank x.mem) :
     let l := layout m n bound
@@ -152,9 +154,12 @@ theorem exec_from {m n bound w : ℕ} (hm : 0 < m) (hu : 0 < integerWidthUnit (m
   have hD : pad + 24 = ptr := rfl
   have hR : ptr + OddPaddingRAM.count m = raw := rfl
   have hF : raw + OddPaddingRAM.count m = hi := rfl
-  obtain ⟨hPrepRegs, hRaw⟩ := Odd.RawSolverRAM.prepared_with_frame e q (x.comap preprocessBank) hpRegs
-    (fun i h => (hOld i (by change i < pad at h; omega)).trans
+  have hPrepRegs := Odd.RawSolverRAM.prepared_preprocess_registers e q (x.comap preprocessBank) hpRegs
+  have hRaw := Odd.RawSolverRAM.prepared_preprocess_memory e q x.mem
+    (fun i hRegion h => (hOld i (by change i < pad at h; omega) hRegion).trans
       (show input i = old.mem i from ite_eq_left (show i < pad from h)))
+  have hKeys : (Odd.RawSolverRAM.selectLayout m 1 n bound).keys ≤ pad :=
+    Odd.RawSolverRAM.keys_below_output m 1 n bound
   obtain ⟨z, hz, ⟨hPreLen, hPreColors, hPreFixed, hzUpper⟩, hzRegs⟩ :=
     ExecWithin.rename_post prep_inj (by
       obtain ⟨z', he, h⟩ := Odd.RawSolverRAM.exec_preprocess_framed e hb scramble
@@ -166,7 +171,7 @@ theorem exec_from {m n bound w : ℕ} (hm : 0 < m) (hu : 0 < integerWidthUnit (m
   let padded := corrected.flatMap expandMove
   have hSame : execute padded solved = state ∘ Odd.collapseSticker := Odd.execute_expandWord corrected Odd.solved
   have hAux (i : ℕ) (hlo : pad ≤ i) (hhi : i < hi) : z.mem i = input i :=
-    (hzUpper i hlo).trans (hOld i hhi)
+    (hzUpper i hlo).trans (hOld i hhi (.inr (hKeys.trans hlo)))
   have hDesc : Block.HoldsList ptr (OddPaddingRAM.addresses m pad) z.mem := by
     apply (padding_mem_addresses m n bound old.mem).frame
     intro i hlo hhi
@@ -301,7 +306,7 @@ theorem exec {m n bound : ℕ} (hm : 0 < m) (hu : 0 < integerWidthUnit (m + 2))
     exact (congrFun hCombined (Fin.natAdd 8 i)).trans
       (Fin.append_right (paddingRegisters m n bound) (CoreRAM.initialRegs l hd) i)
   exact exec_from hm hu e hb rank le_rfl scramble x hpRegs hpadRegs hCore
-    (fun a ha => initialMemory_input (raw := paddedBase m n bound) hd rank input ha)
+    (fun a ha _ => initialMemory_input (raw := paddedBase m n bound) hd rank input ha)
     (initial_geometry (raw := paddedBase m n bound) (floor := floor m n bound) hd hu rank input)
 
 def timeCoeff (bound : ℕ) : ℕ := 29 * (Odd.PreprocessTable.commonWords bound).length + 750 + CoreRAM.timeCoeff

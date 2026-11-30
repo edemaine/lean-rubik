@@ -105,7 +105,7 @@ theorem replay_valid {m w n bound i : Nat} (hi : i < (Cube.PreprocessTable.prefi
     unfold wordLimit
     omega
 
-structure InputRegisters (m w n bound : Nat) (x : Data 137) : Prop where
+structure PreprocessRegisters (m w n bound : Nat) (x : Data 137) : Prop where
   select : Cube.PreprocessSelectRAM.Registers (selectLayout m w n bound)
     ((x.comap packetBank).comap PacketSelectRAM.selectBank)
   candidate : ((x.comap packetBank).comap PacketSelectRAM.selectBank).regs
@@ -124,6 +124,9 @@ structure InputRegisters (m w n bound : Nat) (x : Data 137) : Prop where
     ((x.comap solveBank).comap ReplayAndSolveRAM.replayBank)
   replayStart : ((x.comap solveBank).comap ReplayAndSolveRAM.replayBank).regs Cube.CenterReplayPass.cursor = 0
   commonAddr : x.regs commonAddress = (translateLayout m w n bound).dest
+
+structure InputRegisters (m w n bound : Nat) (x : Data 137) : Prop
+    extends PreprocessRegisters m w n bound x where
   center : ReplayAndSolveRAM.CenterInput (wordWidth m w n bound) m w
     ((x.comap solveBank).comap ReplayAndSolveRAM.centerBank)
   centerOutput : ((x.comap solveBank).comap ReplayAndSolveRAM.centerBank).regs Cube.CenterStageRAM.output =
@@ -227,7 +230,7 @@ set_option maxHeartbeats 2500000 in
 set_option maxRecDepth 6000 in
 private theorem exec_select_local {m w n bound : Nat} (e : Sticker 1 ≃ Fin n)
     (hb : exceptionalConstant ≤ bound) (scramble : List (Move m)) (x : Data 137)
-    (hr : InputRegisters m w n bound x) (hm : InputMemory w bound e (execute scramble solved) x.mem) :
+    (hr : PreprocessRegisters m w n bound x) (hm : InputMemory w bound e (execute scramble solved) x.mem) :
     ∃ u, ExecWithin (wordWidth m w n bound) PacketSelectRAM.code (x.comap packetBank) u
       ((selectLayout m w n bound).count * (12 * m + 17) + 24 * m + 30) ∧
       PacketSelectRAM.Result (selectLayout m w n bound) (translateLayout m w n bound) bound
@@ -245,7 +248,7 @@ private theorem exec_select_local {m w n bound : Nat} (e : Sticker 1 ≃ Fin n)
 
 private theorem exec_select {m w n bound : Nat} (e : Sticker 1 ≃ Fin n)
     (hb : exceptionalConstant ≤ bound) (scramble : List (Move m)) (x : Data 137)
-    (hr : InputRegisters m w n bound x) (hm : InputMemory w bound e (execute scramble solved) x.mem) :
+    (hr : PreprocessRegisters m w n bound x) (hm : InputMemory w bound e (execute scramble solved) x.mem) :
     ∃ u, ExecWithin (wordWidth m w n bound) (PacketSelectRAM.code.rename packetBank) x u
       ((selectLayout m w n bound).count * (12 * m + 17) + 24 * m + 30) ∧
       Selection w n bound (execute scramble solved) x u :=
@@ -258,7 +261,7 @@ private def replayState (bound : Nat) (u : Data 137) : Data 137 :=
 set_option maxHeartbeats 2500000 in
 set_option maxRecDepth 6000 in
 private theorem prepare_replay {m w n bound : Nat} (e : Sticker 1 ≃ Fin n)
-    (scramble : List (Move m)) (x u : Data 137) (hr : InputRegisters m w n bound x)
+    (scramble : List (Move m)) (x u : Data 137) (hr : PreprocessRegisters m w n bound x)
     (hm : InputMemory w bound e (execute scramble solved) x.mem)
     (selection : Selection w n bound (execute scramble solved) x u) :
     let v := replayState bound u
@@ -382,7 +385,7 @@ private theorem exec_selected {m w n bound : Nat} (e : Sticker 1 ≃ Fin n)
   let prefixReg := ReplayAndSolveRAM.replayBank Cube.CenterReplayPass.prefixID
   let v := replayState bound u
   obtain ⟨runLoad, replayReady, replayStart, replayValid, validIds,
-    packetReplay, replayTable, raw, centerFrame, solveRegs⟩ := prepare_replay e scramble x u hr hm selection
+    packetReplay, replayTable, raw, centerFrame, solveRegs⟩ := prepare_replay e scramble x u hr.toPreprocessRegisters hm selection
   obtain ⟨⟨win, commonLength, commonScope, checked, _, _, _⟩, _⟩ := selection
   have projectedShared := PreprocessReplay.evenCommonID_spec win
   obtain ⟨keysNear, keysEnd, tableEnd, translatedEnd, replayEnd⟩ := translation_bounds m w n bound shared
@@ -462,7 +465,7 @@ theorem exec {m w n bound : Nat} (e : Sticker 1 ≃ Fin n)
     (hm : InputMemory w bound e (execute scramble solved) x.mem) :
     ∃ y, ExecWithin (wordWidth m w n bound) code x y (time m bound) ∧
       Output w n bound (execute scramble solved) y := by
-  obtain ⟨u, runPackets, selection⟩ := exec_select e hb scramble x hr hm
+  obtain ⟨u, runPackets, selection⟩ := exec_select e hb scramble x hr.toPreprocessRegisters hm
   obtain ⟨y, runRest, output⟩ := exec_selected e hw hwm hlog₁ hlog₂ scramble x u hr hm selection
   exact ⟨y, runPackets.seq runRest, output⟩
 
@@ -485,7 +488,7 @@ set_option maxHeartbeats 2500000 in
 set_option maxRecDepth 6000 in
 theorem exec_preprocess_framed {m w n bound : Nat} (e : Sticker 1 ≃ Fin n)
     (hb : exceptionalConstant ≤ bound) (scramble : List (Move m)) (x : Data 137)
-    (hr : InputRegisters m w n bound x)
+    (hr : PreprocessRegisters m w n bound x)
     (hm : InputMemory w bound e (execute scramble solved) x.mem) :
     ∃ z, ExecWithin (wordWidth m w n bound) preprocessCode x z (preprocessingTime m bound) ∧
       let prep := packetWord m w n bound z
@@ -569,7 +572,7 @@ theorem exec_preprocess {m w n bound : Nat} (e : Sticker 1 ≃ Fin n)
       Cube.CenterPlanRAM.InputColors 0 (restrict (execute (scramble ++ prep) solved)) z.mem ∧
       ∀ d : Fin (m + 1), ∀ s : Sticker m, d ≠ 0 → LocalSticker d s →
         execute (scramble ++ prep) solved s = solved s := by
-  obtain ⟨z, hz, hlen, hcolor, hprep, _⟩ := exec_preprocess_framed e hb scramble x hr hm
+  obtain ⟨z, hz, hlen, hcolor, hprep, _⟩ := exec_preprocess_framed e hb scramble x hr.toPreprocessRegisters hm
   exact ⟨z, hz, hlen, hcolor, hprep⟩
 
 end Rubik.Cube.Odd.RawSolverRAM

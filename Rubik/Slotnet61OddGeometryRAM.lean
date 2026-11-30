@@ -34,8 +34,11 @@ noncomputable def waiting {m n : ℕ} (bound : ℕ) (e : Odd.Sticker 1 ≃ Fin n
   let pre := Odd.RawSolverRAM.prepare 1 bound e q
   let l := OddRAM.layout m n bound
   let inner := Fin.append pre.regs (Fin.append (OddRAM.paddingRegisters m n bound) (waitingRegs l))
+  let input := fun a =>
+    if a < CenterSolverRAM.headerBase m ∨ (Odd.RawSolverRAM.selectLayout m 1 n bound).keys ≤ a then pre.mem a
+    else 0
   ⟨Fin.append (OddPaddingSetup.registers m n bound) inner, fun a =>
-    if a < OddRAM.paddingDesc m n bound then OddRAM.paddingMemory m n bound pre.mem a else 0⟩
+    if a < OddRAM.paddingDesc m n bound then OddRAM.paddingMemory m n bound input a else 0⟩
 
 noncomputable def prepare {m n : ℕ} (bound : ℕ) (e : Odd.Sticker 1 ≃ Fin n)
     (rank : EvenWires ≃ Fin letters) (q : Odd.State m) : Data 837 :=
@@ -120,11 +123,20 @@ theorem solve_eventually {n bound : ℕ} (e : Odd.Sticker 1 ≃ Fin n) (hb : Odd
     funext i
     exact (congrFun htreg (OddRAM.solveBank i)).trans (congrFun hcore i)
   have hrawTop : OddRAM.paddedBase m n bound ≤ f := Nat.le_add_right ..
-  have hOld : ∀ a < f, t'.mem a = OddRAM.paddingMemory m n bound pre.mem a := by
-    intro a ha
+  have hOld : ∀ a < f,
+      (a < CenterSolverRAM.headerBase m ∨ (Odd.RawSolverRAM.selectLayout m 1 n bound).keys ≤ a) →
+      t'.mem a = OddRAM.paddingMemory m n bound pre.mem a := by
+    intro a ha hRead
     change t.mem a = _
     by_cases hlo : a < OddRAM.paddingDesc m n bound
-    · exact (hframe a (.inl hlo)).trans ((hmem a ha).trans (ite_eq_left hlo))
+    · rw [hframe a (.inl hlo)]
+      change x.mem a = _
+      rw [hmem a ha]
+      change (if a < OddRAM.paddingDesc m n bound then
+        OddRAM.paddingMemory m n bound (fun k => if
+          k < CenterSolverRAM.headerBase m ∨ (Odd.RawSolverRAM.selectLayout m 1 n bound).keys ≤ k
+          then pre.mem k else 0) a else 0) = _
+      simp only [ite_eq_left hlo, OddRAM.paddingMemory, ite_eq_left hRead]
     · by_cases hhi : a < OddRAM.paddedBase m n bound
       · let lo := OddRAM.paddingDesc m n bound
         let i := a - lo
