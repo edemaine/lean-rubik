@@ -319,4 +319,35 @@ theorem stripBlocks_member {m d : ℕ} (hm : d ≤ m) {W : ℕ} (hW : 0 < W)
   have hs := (mem_depthList _ r).mp hn
   simpa [stripRowsWithin, RectangleStage.stripRows, activeDepths, and_comm] using hs
 
+/-- Recover a block descriptor from its row list within a fixed strip and stage. -/
+theorem stripBlocks_rows_injective {m d W width k : ℕ} (hm : d ≤ m) (hw : 0 < width)
+    {a b : SubstripInterval m} (ha : a ∈ stripBlocks hm W width k) (hb : b ∈ stripBlocks hm W width k)
+    (he : a.rows = b.rows) : a = b := by
+  have hl : a.height = b.height := by
+    simpa only [SubstripInterval.rows, intervalRows_length] using congrArg List.length he
+  by_cases hz : a.height = 0
+  · let n := stripHeight d W k
+    obtain ⟨i, hi⟩ := List.mem_ofFn.mp ha
+    obtain ⟨j, hj⟩ := List.mem_ofFn.mp hb
+    have hi' : i.val ≤ n / width := Nat.le_of_lt_succ i.isLt
+    have hj' : j.val ≤ n / width := Nat.le_of_lt_succ j.isLt
+    have hiMul : i.val * width ≤ n := (Nat.mul_le_mul_right _ hi').trans (Nat.div_mul_le_self ..)
+    have hjMul : j.val * width ≤ n := (Nat.mul_le_mul_right _ hj').trans (Nat.div_mul_le_self ..)
+    have hiZero : min width (n - i.val * width) = 0 := (congrArg SubstripInterval.height hi).trans hz
+    have hjZero : min width (n - j.val * width) = 0 := (congrArg SubstripInterval.height hj).trans (hl.symm.trans hz)
+    have heq : i.val * width = j.val * width := by omega
+    have hidx : i = j := Fin.ext (Nat.eq_of_mul_eq_mul_right hw heq)
+    subst j
+    exact hi.symm.trans hj
+  · have haPos : 0 < a.height := Nat.pos_of_ne_zero hz
+    have hbPos : 0 < b.height := hl ▸ haPos
+    have h := congrArg (fun xs : List (Fin (m + 1)) => xs[0]?.map Fin.val) he
+    simp only [SubstripInterval.rows, intervalRows, List.getElem?_ofFn, haPos, hbPos, dite_true,
+      Option.map_some, Option.some.injEq] at h
+    change a.first + 0 + 1 = b.first + 0 + 1 at h
+    have hf : a.first = b.first := by omega
+    cases a
+    cases b
+    congr
+
 end Rubik.Cube.Slotnet61

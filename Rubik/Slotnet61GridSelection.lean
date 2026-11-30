@@ -287,14 +287,13 @@ theorem gridSelection_overweight {m u W : ℕ} (D : Finset (Fin m)) (scramble : 
 
 /-- The greedy schedule meets the same move budget as the original
 existence proof. Its selector can use the row incidence lists. -/
-theorem gridSelection_budget {m u W : ℕ} (hu : 0 < u) (hW : 0 < W)
+theorem gridSelection_overweight_chooseRows {m u W : ℕ} (hu : 0 < u)
     (alphabet : List EvenWires) (hall : ∀ a, a ∈ alphabet)
     (D : Finset (Fin m)) (scramble : List (Move m)) :
     let p := SelectionBlock.chooseRows alphabet u scramble (gridSelection u W D)
-    ((sampleRows p).length : ℝ) +
-      (compileGrid u W D (choicesFor (scramble ++ sampleRows p))).length ≤ gridBudget m u W := by
+    (gridOverweight u W D (choicesFor (scramble ++ sampleRows p)) : ℝ) ≤
+      61 * m ^ 2 * (15 / 16 : ℝ) ^ u := by
   dsimp only
-  apply grid_length_of_overweight hu hW
   let bs := gridSelection u W D
   have hb (b : SelectionBlock m) (h : b ∈ bs) := (gridSelection_valid D h).1
   have h := SelectionBlock.overweight_chooseRows_le alphabet hall u scramble bs hb
@@ -320,6 +319,14 @@ theorem gridSelection_budget {m u W : ℕ} (hu : 0 < u) (hW : 0 < W)
   have hR := (Rat.cast_le (K := ℝ)).mpr hq
   push_cast at hR
   exact hR
+
+theorem gridSelection_budget {m u W : ℕ} (hu : 0 < u) (hW : 0 < W)
+    (alphabet : List EvenWires) (hall : ∀ a, a ∈ alphabet)
+    (D : Finset (Fin m)) (scramble : List (Move m)) :
+    let p := SelectionBlock.chooseRows alphabet u scramble (gridSelection u W D)
+    ((sampleRows p).length : ℝ) +
+      (compileGrid u W D (choicesFor (scramble ++ sampleRows p))).length ≤ gridBudget m u W :=
+  grid_length_of_overweight hu hW D _ scramble (gridSelection_overweight_chooseRows hu alphabet hall D scramble)
 
 /-- Visit the fixed permutation alphabet at each interior depth. -/
 noncomputable def greedyGridRows {m : ℕ} (u W : ℕ) (D : Finset (Fin m))
