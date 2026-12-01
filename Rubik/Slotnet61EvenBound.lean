@@ -68,17 +68,19 @@ theorem realGridBudget_eventually (linear ε : ℝ) (hε : 0 < ε) :
   exact (div_le_iff₀ hx').mp hb.le
 
 /-- Replacing the number of interior depths by the half side length preserves the budget. -/
-theorem gridBudget_le_real {m : ℕ} {x : ℝ} (hmx : (m : ℝ) ≤ x) (K : ℝ) :
-    gridBudget m (widthUnit x) (superWidth x) + K * x + 144 * m * superWidth x ≤
-      realGridBudget (K + sampleWordBound) x := by
+theorem gridBudgetOf_le_real {m : ℕ} {x : ℝ} (hmx : (m : ℝ) ≤ x) (K coefficient : ℝ)
+    (hc : 0 ≤ coefficient) :
+    ((m : ℝ) * (coefficient * ((m : ℝ) / (176 * widthUnit x)) +
+        61 * (808 + 208 * (2 : ℝ) ^ (176 * widthUnit x) + 208 * m * (4095 / 4096 : ℝ) ^ widthUnit x)) +
+      ((m : ℝ) / superWidth x + 1) * (61 * (4 * m + 404)) + m * sampleWordBound) + K * x + 144 * m * superWidth x ≤
+      realGridBudgetOf coefficient (K + sampleWordBound) x := by
   have hx : 0 ≤ x := (Nat.cast_nonneg m).trans hmx
   have hsample : (m : ℝ) * sampleWordBound ≤ x * sampleWordBound := by gcongr
-  unfold gridBudget realGridBudget
-  simp only [denseWidth, Nat.cast_mul, Nat.cast_ofNat]
+  simp only [realGridBudgetOf, denseWidth, Nat.cast_mul, Nat.cast_ofNat]
   have hmain :
-      (m : ℝ) * ((2118643350945574951 / 38149543369828800) * ((m : ℝ) / (176 * widthUnit x)) +
+      (m : ℝ) * ((coefficient) * ((m : ℝ) / (176 * widthUnit x)) +
           61 * (808 + 208 * (2 : ℝ) ^ (176 * widthUnit x) + 208 * m * (4095 / 4096 : ℝ) ^ widthUnit x)) ≤
-        x * ((2118643350945574951 / 38149543369828800) * (x / (176 * widthUnit x)) +
+        x * ((coefficient) * (x / (176 * widthUnit x)) +
           61 * (808 + 208 * (2 : ℝ) ^ (176 * widthUnit x) + 208 * x * (4095 / 4096 : ℝ) ^ widthUnit x)) := by
     gcongr
   have hpad : ((m : ℝ) / superWidth x + 1) * (61 * (4 * m + 404)) ≤
@@ -86,6 +88,11 @@ theorem gridBudget_le_real {m : ℕ} {x : ℝ} (hmx : (m : ℝ) ≤ x) (K : ℝ)
   have hrep : (144 : ℝ) * m * superWidth x ≤ 144 * x * superWidth x := by gcongr
   exact (add_le_add (add_le_add (add_le_add (add_le_add hmain hpad) hsample)
     (le_refl (K * x))) hrep).trans_eq (by ring)
+
+theorem gridBudget_le_real {m : ℕ} {x : ℝ} (hmx : (m : ℝ) ≤ x) (K : ℝ) :
+    gridBudget m (widthUnit x) (superWidth x) + K * x + 144 * m * superWidth x ≤
+      realGridBudget (K + sampleWordBound) x := by
+  exact gridBudgetOf_le_real hmx K (2118643350945574951 / 38149543369828800) (by norm_num)
 
 /-- The unconditional bound for reachable even cubes. -/
 theorem even_cube_upper (ε : ℝ) (hε : 0 < ε) :

@@ -1,6 +1,6 @@
 module
 
-public import Rubik.Slotnet61Execution
+public import Rubik.Slotnet61DepthSupport
 public import Rubik.Slotnet61LookaheadParameters
 public import Rubik.Slotnet61LookaheadPolicy
 import Mathlib.Tactic
@@ -132,5 +132,57 @@ theorem emitGrid_action {m : ℕ} (hm : 2 ≤ m) {u : ℕ} (hu : 0 < u) (W : ℕ
   exact emitStrip_action hm hu _ _ (depthList_nodup S) (depthList_nodup (D \ S))
     (depthList_nonzero S) (depthList_nonzero (D \ S))
     (OneTurnSchedule.disjoint_depths S (D \ S) disjoint_sdiff) choice
+
+/-- The compiled grid reads and changes each orbit independently. -/
+theorem emitGrid_cell {m : ℕ} (hm : 2 ≤ m) {u : ℕ} (hu : 0 < u) (W : ℕ)
+    (D : Finset (Fin m)) (choice : OneTurnStage → Fin (m + 1) → Fin (m + 1) → Bool)
+    (q : State m) (i j : Fin m) (hne : i ≠ j) :
+    faceIndex ∘ orbitColor j.succ i.succ (execute (emitGrid u W D choice) q) =
+      if i ∈ D ∧ j ∈ D ∧ i.val / W ≠ j.val / W then
+        eval id (schedule.stages.map fun t => colorOption t (choice t j.succ i.succ))
+          (faceIndex ∘ orbitColor j.succ i.succ q)
+      else faceIndex ∘ orbitColor j.succ i.succ q := by
+  have h := Slotnet61.compileGrid_cell hm hu W D choice q i j hne
+  simpa only [execute, emitGrid_action hm hu W D choice] using h
+
+set_option maxRecDepth 4096 in
+theorem emitGrid_sorts {m : ℕ} (hm : 2 ≤ m) {u : ℕ} (hu : 0 < u) (W : ℕ)
+    (D : Finset (Fin m)) (scramble : List (Move m)) (i j : Fin m)
+    (hi : i ∈ D) (hj : j ∈ D) (hdiff : i.val / W ≠ j.val / W) :
+    orbitColor j.succ i.succ
+      (execute (emitGrid u W D (choicesFor scramble)) (execute scramble solved)) =
+      orbitColor j.succ i.succ solved := by
+  have hne : i ≠ j := fun h => hdiff (congrArg (fun k : Fin m => k.val / W) h)
+  have h := emitGrid_cell hm hu W D (choicesFor scramble) (execute scramble solved) i j hne
+  rw [ite_eq_left ⟨hi, hj, hdiff⟩] at h
+  have hs := bitAt_sorts (reachableColoring j.succ i.succ scramble)
+  have hc : (reachableColoring j.succ i.succ scramble).val =
+      faceIndex ∘ orbitColor j.succ i.succ (execute scramble solved) := rfl
+  have hbits (t : OneTurnStage) : bitAt (reachableColoring j.succ i.succ scramble) t =
+      choicesFor scramble t j.succ i.succ := rfl
+  simp only [hbits, hc] at hs
+  rw [show schedule.stages = physicalStages from rfl, hs,
+    ← labeled_solved_orbit j.succ i.succ] at h
+  funext k
+  exact faceIndex_injective (congrFun h k)
+
+theorem emitGrid_fixes_oneDepth {m : ℕ} (hm : 2 ≤ m) {u : ℕ} (hu : 0 < u) (W : ℕ)
+    (D : Finset (Fin m)) (choice : OneTurnStage → Fin (m + 1) → Fin (m + 1) → Bool)
+    (i : Fin m) (s : Sticker m) (hs : OneDepth i.succ s) :
+    eval permutation (emitGrid u W D choice) s = s := by
+  rw [emitGrid_action hm hu W D choice]
+  exact compileGrid_fixes_oneDepth hm hu W D choice i s hs
+
+
+theorem emitGrid_avoids {m : ℕ} (u W : ℕ) (D : Finset (Fin m))
+    (choice : OneTurnStage → Fin (m + 1) → Fin (m + 1) → Bool)
+    (i : Fin m) (hi : i ∉ D) : ∀ v ∈ emitGrid u W D choice, v.2.1.1 ≠ i.succ := by
+  intro v hv
+  obtain ⟨pair, hp, hv⟩ := List.mem_flatMap.mp hv
+  obtain ⟨k, _, rfl⟩ := List.mem_map.mp hp
+  obtain ⟨t, _, hv⟩ := List.mem_flatMap.mp hv
+  exact substripWord_avoids i.succ i.succ_ne_zero _ _
+    (fun h => hi (mem_inter.mp ((mem_depthList _ i).mp h)).2)
+    (fun h => hi (mem_sdiff.mp ((mem_depthList _ i).mp h)).1) _ _ _ _ v hv
 
 end Rubik.Cube.Slotnet61.Lookahead

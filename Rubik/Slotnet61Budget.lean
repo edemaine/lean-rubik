@@ -11,29 +11,29 @@ namespace Rubik.Cube.Slotnet61
 
 open Finset Slotnet59
 
-private noncomputable def mean {A : Type*} [Fintype A] (f : A → ℝ) : ℝ :=
+noncomputable def mean {A : Type*} [Fintype A] (f : A → ℝ) : ℝ :=
   (∑ a, f a) / Fintype.card A
 
-private theorem mean_mono {A : Type*} [Fintype A] {f g : A → ℝ} (h : ∀ a, f a ≤ g a) :
+theorem mean_mono {A : Type*} [Fintype A] {f g : A → ℝ} (h : ∀ a, f a ≤ g a) :
     mean f ≤ mean g :=
   div_le_div_of_nonneg_right (sum_le_sum fun a _ => h a) (by positivity)
 
-private theorem mean_add {A : Type*} [Fintype A] (f g : A → ℝ) :
+theorem mean_add {A : Type*} [Fintype A] (f g : A → ℝ) :
     mean (fun a => f a + g a) = mean f + mean g := by
   simp only [mean, sum_add_distrib, add_div]
 
-private theorem mean_mul {A : Type*} [Fintype A] (c : ℝ) (f : A → ℝ) :
+theorem mean_mul {A : Type*} [Fintype A] (c : ℝ) (f : A → ℝ) :
     mean (fun a => c * f a) = c * mean f := by
   rw [mean, ← mul_sum, mul_div_assoc, mean]
 
-private theorem mean_const {A : Type*} [Fintype A] [Nonempty A] (c : ℝ) :
+theorem mean_const {A : Type*} [Fintype A] [Nonempty A] (c : ℝ) :
     mean (fun _ : A => c) = c := by
   have hp : 0 < (Fintype.card A : ℝ) := by
     exact_mod_cast (Fintype.card_pos : 0 < Fintype.card A)
   simp only [mean, sum_const, card_univ, nsmul_eq_mul]
   field_simp
 
-private theorem mean_list_le {A T : Type*} [Fintype A] (xs : List T)
+theorem mean_list_le {A T : Type*} [Fintype A] (xs : List T)
     (cost : A → T → ℝ) (bound : T → ℝ) (h : ∀ t ∈ xs, mean (fun a => cost a t) ≤ bound t) :
     mean (fun a => (xs.map (cost a)).sum) ≤ (xs.map bound).sum := by
   induction xs with
@@ -42,7 +42,7 @@ private theorem mean_list_le {A T : Type*} [Fintype A] (xs : List T)
     simp only [List.map_cons, List.sum_cons, mean_add]
     exact add_le_add (h t List.mem_cons_self) (ih (fun t ht => h t (List.mem_cons_of_mem _ ht)))
 
-private theorem exists_le_mean {A : Type*} [Fintype A] [Nonempty A] (f : A → ℝ) :
+theorem exists_le_mean {A : Type*} [Fintype A] [Nonempty A] (f : A → ℝ) :
     ∃ a, f a ≤ mean f := by
   by_contra! h
   have hp : 0 < (Fintype.card A : ℝ) := by
@@ -55,7 +55,7 @@ private theorem exists_le_mean {A : Type*} [Fintype A] [Nonempty A] (f : A → �
   rw [he] at hh
   exact (lt_irrefl _) hh
 
-private theorem length_heavyColumns {m : ℕ} (rows cols : List (Fin (m + 1))) (k : ℕ)
+theorem length_heavyColumns {m : ℕ} (rows cols : List (Fin (m + 1))) (k : ℕ)
     (choice : Fin (m + 1) → Fin (m + 1) → Bool) :
     ((OneTurnStage.heavyColumns rows cols k choice).length : ℝ) =
       (cols.map fun col => if k < (OneTurnStage.columnSetting rows choice col).card
@@ -166,7 +166,7 @@ private theorem mean_stage_length {m : ℕ} (i : Fin 61) {u : ℕ} (hu : 0 < u)
       gcongr
     _ = _ := by dsimp [rho]; ring
 
-private theorem map_stageNumber : physicalStages.map stageNumber = List.finRange 61 := by
+theorem map_stageNumber : physicalStages.map stageNumber = List.finRange 61 := by
   apply List.ext_getElem
   · simp [physicalStages_length]
   · intro i hl hr
@@ -232,7 +232,7 @@ theorem partition_row_count {m W : ℕ} (D : Finset (Fin m)) :
     (t := range (m / W + 1)) (s := D) (fun i _ =>
       mem_range.mpr (Nat.lt_succ_of_le (Nat.div_le_div_right i.isLt.le)))).symm
 
-private theorem list_sum_affine {A : Type*} (xs : List A) (n : A → ℕ) (a b : ℝ) :
+theorem list_sum_affine {A : Type*} (xs : List A) (n : A → ℕ) (a b : ℝ) :
     (xs.map fun x => (n x : ℝ) * a + b).sum = (xs.map n).sum * a + xs.length * b := by
   induction xs with
   | nil => simp

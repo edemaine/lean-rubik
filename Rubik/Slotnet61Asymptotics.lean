@@ -212,16 +212,16 @@ private theorem repair_overhead_tendsto :
     gcongr
 
 /-- A real upper bound including the linear work and within-strip repairs. -/
-noncomputable def realGridBudget (linear x : ℝ) : ℝ :=
-  x * ((2118643350945574951 / 38149543369828800) * (x / (denseWidth x : ℝ)) +
+noncomputable def realGridBudgetOf (coefficient linear x : ℝ) : ℝ :=
+  x * (coefficient * (x / (denseWidth x : ℝ)) +
     61 * (808 + 208 * (2 : ℝ) ^ denseWidth x + 208 * x * (4095 / 4096 : ℝ) ^ widthUnit x)) +
     (x / (superWidth x : ℝ) + 1) * (61 * (4 * x + 404)) +
     linear * x + 144 * x * superWidth x
 
 /-- The normalized budget tends to one fourth of the sum of reciprocal relative stage widths. -/
-theorem realGridBudget_normalized_tendsto (linear : ℝ) :
-    Tendsto (fun x => realGridBudget linear x * lg (2 * x) / (2 * x) ^ 2)
-      atTop (𝓝 (2118643350945574951 / 152598173479315200)) := by
+theorem realGridBudgetOf_normalized_tendsto (coefficient linear : ℝ) :
+    Tendsto (fun x => realGridBudgetOf coefficient linear x * lg (2 * x) / (2 * x) ^ 2)
+      atTop (𝓝 (coefficient / 4)) := by
   have hw : Tendsto (fun x => lg x / (denseWidth x : ℝ)) atTop (𝓝 1) := by
     simpa using width_ratio_tendsto.inv₀ one_ne_zero
   have hW : Tendsto (fun x => lg x / (superWidth x : ℝ)) atTop (𝓝 0) := by
@@ -239,7 +239,7 @@ theorem realGridBudget_normalized_tendsto (linear : ℝ) :
       (tendsto_inv_atTop_zero.const_mul (404 : ℝ)).const_add (4 : ℝ)
   have hlogFactor : Tendsto (fun x => 1 + (lg x)⁻¹) atTop (𝓝 1) := by
     simpa using inv_log_tendsto.const_add (1 : ℝ)
-  have hmain := hw.const_mul (2118643350945574951 / 152598173479315200 : ℝ)
+  have hmain := hw.const_mul (coefficient / 4 : ℝ)
   have hrow := (((log_div_tendsto.const_mul (808 : ℝ)).add
     (pow_overhead_tendsto.const_mul (208 : ℝ))).add
       (tail_overhead_tendsto.const_mul (208 : ℝ))).const_mul (61 / 4 : ℝ)
@@ -258,9 +258,17 @@ theorem realGridBudget_normalized_tendsto (linear : ℝ) :
   have hlog : lg (2 * x) = lg x + 1 := by
     unfold lg
     rw [Real.logb_mul (by norm_num) hx.ne', Real.logb_self_eq_one (by norm_num), add_comm]
-  dsimp [realGridBudget]
+  dsimp [realGridBudgetOf]
   rw [hlog]
   field_simp
   ring
+
+noncomputable def realGridBudget (linear x : ℝ) : ℝ :=
+  realGridBudgetOf (2118643350945574951 / 38149543369828800) linear x
+
+theorem realGridBudget_normalized_tendsto (linear : ℝ) :
+    Tendsto (fun x => realGridBudget linear x * lg (2 * x) / (2 * x) ^ 2)
+      atTop (𝓝 (2118643350945574951 / 152598173479315200)) := by
+  convert realGridBudgetOf_normalized_tendsto (2118643350945574951 / 38149543369828800) linear using 1 <;> norm_num [realGridBudget]
 
 end Rubik.Cube.Slotnet61

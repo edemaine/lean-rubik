@@ -47,12 +47,13 @@ private theorem sparseStripWord_avoids {m : ℕ} (d : Fin (m + 1)) (hd : d ≠ 0
   · obtain ⟨v, hv, rfl⟩ := List.mem_map.mp hi
     exact inv (batch_avoids d hd rows hr t.baseline v (List.mem_reverse.mp hv))
 
-private theorem compileStage_avoids {m : ℕ} (d : Fin (m + 1)) (hd : d ≠ 0)
+theorem substripWord_avoids {m : ℕ} (d : Fin (m + 1)) (hd : d ≠ 0)
     (rows cols : List (Fin (m + 1))) (hr : d ∉ rows) (hc : d ∉ cols)
-    (i : Fin 61) (u : ℕ) (choice : Fin (m + 1) → Fin (m + 1) → Bool) :
-    ∀ v ∈ compileStage i u rows cols choice, v.2.1.1 ≠ d := by
-  let blocks := RowChunks.chunks (substripWidth i u) rows
-  let patterns b := sparsePatterns b cols (substripLimit i u) choice
+    (i : Fin 61) (width : ℕ) (choice : Fin (m + 1) → Fin (m + 1) → Bool)
+    (patterns : List (Fin (m + 1)) → List (Finset (Fin (m + 1)))) :
+    ∀ v ∈ (stageAt i).substripWord cols choice patterns (RowChunks.chunks width rows),
+      v.2.1.1 ≠ d := by
+  let blocks := RowChunks.chunks width rows
   have hb (bs : List (List (Fin (m + 1)))) (hbs : ∀ b ∈ bs, b ∈ blocks) (j : ℕ) :
       ∀ v ∈ framedBlocks (stageAt i) cols choice patterns j bs, v.2.1.1 ≠ d := by
     induction bs generalizing j with
@@ -80,8 +81,8 @@ theorem compileGrid_avoids {m : ℕ} (u W : ℕ) (D : Finset (Fin m))
   obtain ⟨pair, hp, hv⟩ := List.mem_flatMap.mp hv
   obtain ⟨k, _, rfl⟩ := List.mem_map.mp hp
   obtain ⟨t, _, hv⟩ := List.mem_flatMap.mp hv
-  exact compileStage_avoids i.succ i.succ_ne_zero _ _
+  exact substripWord_avoids i.succ i.succ_ne_zero _ _
     (fun h => hi (mem_inter.mp ((mem_depthList _ i).mp h)).2)
-    (fun h => hi (mem_sdiff.mp ((mem_depthList _ i).mp h)).1) _ _ _ v hv
+    (fun h => hi (mem_sdiff.mp ((mem_depthList _ i).mp h)).1) _ _ _ _ v hv
 
 end Rubik.Cube.Slotnet61
