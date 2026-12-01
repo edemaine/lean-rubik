@@ -30,11 +30,11 @@ def parameters (stage : Fin 61) : BlockParameters :=
   | 2 => ⟨390, 36, 9⟩
   | 3 => ⟨228, 51, 3⟩
   | 4 => ⟨189, 65, 2⟩
-  | 24 => ⟨340, 39, 7⟩
+  | 24 => ⟨410, 36, 10⟩
   | 31 => ⟨550, 31, 16⟩
   | 32 => ⟨251, 47, 4⟩
   | 33 => ⟨186, 67, 2⟩
-  | 47 => ⟨340, 39, 7⟩
+  | 47 => ⟨410, 36, 10⟩
   | 54 => ⟨410, 36, 10⟩
   | _ => ⟨176, 176, 1⟩
 
@@ -91,7 +91,7 @@ theorem block_patterns_le (stage : Fin 61) (unit rows : ℕ)
 
 /-- The sum of the dense width divided by each stage's width. -/
 theorem stage_width_cost :
-    (∑ i : Fin 61, 176 / (substripWidth i 1 : ℚ)) = 36131571691517771927 / 648542237287089600 := by
+    (∑ i : Fin 61, 176 / (substripWidth i 1 : ℚ)) = 2118643350945574951 / 38149543369828800 := by
   decide +kernel
 
 end Rubik.Cube.Slotnet61

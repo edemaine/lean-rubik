@@ -58,9 +58,9 @@ theorem solve_even {m u W : ℕ} (hm : 2 ≤ m) (hu : 0 < u) (hW : 0 < W)
 
 theorem realGridBudget_eventually (linear ε : ℝ) (hε : 0 < ε) :
     ∀ᶠ x : ℝ in atTop, realGridBudget linear x ≤
-      (13928 / 1000 + ε) * (2 * x) ^ 2 / lg (2 * x) := by
+      (13884 / 1000 + ε) * (2 * x) ^ 2 / lg (2 * x) := by
   have hh := (tendsto_order.mp (realGridBudget_normalized_tendsto linear)).2
-    (13928 / 1000 + ε) (by norm_num; linarith)
+    (13884 / 1000 + ε) (by norm_num; linarith)
   filter_upwards [hh, eventually_gt_atTop (1 : ℝ)] with x hb hx
   have hlog : 0 < lg (2 * x) := Real.logb_pos (by norm_num) (by linarith)
   have hx' : 0 < (2 * x) ^ 2 := by positivity
@@ -76,9 +76,9 @@ theorem gridBudget_le_real {m : ℕ} {x : ℝ} (hmx : (m : ℝ) ≤ x) (K : ℝ)
   unfold gridBudget realGridBudget
   simp only [denseWidth, Nat.cast_mul, Nat.cast_ofNat]
   have hmain :
-      (m : ℝ) * ((36131571691517771927 / 648542237287089600) * ((m : ℝ) / (176 * widthUnit x)) +
+      (m : ℝ) * ((2118643350945574951 / 38149543369828800) * ((m : ℝ) / (176 * widthUnit x)) +
           61 * (808 + 208 * (2 : ℝ) ^ (176 * widthUnit x) + 208 * m * (4095 / 4096 : ℝ) ^ widthUnit x)) ≤
-        x * ((36131571691517771927 / 648542237287089600) * (x / (176 * widthUnit x)) +
+        x * ((2118643350945574951 / 38149543369828800) * (x / (176 * widthUnit x)) +
           61 * (808 + 208 * (2 : ℝ) ^ (176 * widthUnit x) + 208 * x * (4095 / 4096 : ℝ) ^ widthUnit x)) := by
     gcongr
   have hpad : ((m : ℝ) / superWidth x + 1) * (61 * (4 * m + 404)) ≤
@@ -91,7 +91,7 @@ theorem gridBudget_le_real {m : ℕ} {x : ℝ} (hmx : (m : ℝ) ≤ x) (K : ℝ)
 theorem even_cube_upper (ε : ℝ) (hε : 0 < ε) :
     ∀ᶠ m : ℕ in atTop, ∀ scramble : List (Move m),
       ∃ word : List (Move m), Solves word (execute scramble solved) ∧
-        (word.length : ℝ) ≤ (13928 / 1000 + ε) *
+        (word.length : ℝ) ≤ (13884 / 1000 + ε) *
           (2 * ((m : ℝ) + 1)) ^ 2 / lg (2 * ((m : ℝ) + 1)) := by
   let K : ℝ := (exceptionalConstant : ℝ) + sampleWordBound
   have hx : Tendsto (fun m : ℕ => (m : ℝ) + 1) atTop atTop :=

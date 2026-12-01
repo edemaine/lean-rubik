@@ -48,7 +48,7 @@ theorem solve_eventually {n bound : ℕ} (e : Sticker 1 ≃ Fin n) (hb : excepti
         z.regs (EvenRAM.solveBank CoreRAM.dest) = l.output + suffix.length ∧
         let word := EvenRAM.decodePrefix m n bound z ++ sampleRows (EvenRAM.samples m n bound rank z) ++ suffix
         Solves word q ∧ (word.length : ℝ) ≤
-          (13928 / 1000 + ε) * (2 * ((m : ℝ) + 1)) ^ 2 / lg (2 * ((m : ℝ) + 1)) := by
+          (13884 / 1000 + ε) * (2 * ((m : ℝ) + 1)) ^ 2 / lg (2 * ((m : ℝ) + 1)) := by
   filter_upwards [EvenRAM.bounds_eventually n bound ε hε, eventually_ge_atTop (87 : ℕ)] with m hbnd hm
   intro scramble
   obtain ⟨hside, hu, htime, hw, hmoves⟩ := hbnd

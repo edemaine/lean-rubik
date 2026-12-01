@@ -21,8 +21,8 @@ def rareNumerator (stage : Fin 61) : ℕ :=
   if stage = 31 then 722 else
   if stage = 32 then 2396 else
   if stage = 33 then 4592 else
-  if stage = 24 then 8 else
-  if stage = 47 then 8 else
+  if stage = 24 then 6 else
+  if stage = 47 then 6 else
   if stage = 54 then 6 else
   0
 
@@ -149,16 +149,16 @@ theorem rareBit_rate (stage : Fin 61) :
   · have hbit : rareBit stage = fun q => (finisherOn 0).testBit (finisherInput 0 q).val.toNat := by
       funext q
       simp only [rareBit, ite_eq_right h0, ite_eq_right h1, ite_eq_right h2, ite_eq_right h3, ite_eq_right h4, ite_eq_right h31, ite_eq_right h32, ite_eq_right h33, ite_eq_left h24]
-    have hrate : rareRate stage = 8 / 70 := by subst stage; rfl
+    have hrate : rareRate stage = 6 / 70 := by subst stage; rfl
     rw [hbit, hrate]
-    exact finisher_mask_rate 0 8 (by decide +kernel)
+    exact finisher_mask_rate 0 6 (by decide +kernel)
   by_cases h47 : stage = 47
   · have hbit : rareBit stage = fun q => (finisherOn 1).testBit (finisherInput 1 q).val.toNat := by
       funext q
       simp only [rareBit, ite_eq_right h0, ite_eq_right h1, ite_eq_right h2, ite_eq_right h3, ite_eq_right h4, ite_eq_right h31, ite_eq_right h32, ite_eq_right h33, ite_eq_right h24, ite_eq_left h47]
-    have hrate : rareRate stage = 8 / 70 := by subst stage; rfl
+    have hrate : rareRate stage = 6 / 70 := by subst stage; rfl
     rw [hbit, hrate]
-    exact finisher_mask_rate 1 8 (by decide +kernel)
+    exact finisher_mask_rate 1 6 (by decide +kernel)
   by_cases h54 : stage = 54
   · have hbit : rareBit stage = fun q => (finisherOn 2).testBit (finisherInput 2 q).val.toNat := by
       funext q
