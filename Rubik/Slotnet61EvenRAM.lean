@@ -210,7 +210,7 @@ theorem bounds_eventually (n bound : ℕ) (ε : ℝ) (hε : 0 < ε) :
         wordWidth m n bound ≤ (RawSolverRAM.constantWords n bound + 2).log2 + CoreRAM.extraWords.log2 +
           2950 * ((m + 1).log2 + 1) + 67 ∧
         gridBudget m l.unit l.width + ((bound : ℝ) + 3904) * (m + 1) + 144 * m * l.width ≤
-          (1827 / 125 + ε) * (2 * ((m : ℝ) + 1)) ^ 2 / lg (2 * ((m : ℝ) + 1)) := by
+          (14333 / 1000 + ε) * (2 * ((m : ℝ) + 1)) ^ 2 / lg (2 * ((m : ℝ) + 1)) := by
   let K : ℝ := (bound : ℝ) + 3904
   have hx : Tendsto (fun m : ℕ => (m : ℝ) + 1) atTop atTop :=
     tendsto_atTop_mono (fun _ => le_add_of_nonneg_right (by norm_num)) tendsto_natCast_atTop_atTop
@@ -259,7 +259,7 @@ theorem solve_eventually {n bound : ℕ} (e : Sticker 1 ≃ Fin n) (hb : excepti
         y.regs (solveBank CoreRAM.dest) = l.output + suffix.length ∧
         let word := decodePrefix m n bound y ++ sampleRows (samples m n bound rank y) ++ suffix
         Solves word q ∧ (word.length : ℝ) ≤
-          (1827 / 125 + ε) * (2 * ((m : ℝ) + 1)) ^ 2 / lg (2 * ((m : ℝ) + 1)) := by
+          (14333 / 1000 + ε) * (2 * ((m : ℝ) + 1)) ^ 2 / lg (2 * ((m : ℝ) + 1)) := by
   filter_upwards [bounds_eventually n bound ε hε] with m h
   intro scramble
   obtain ⟨hm, hu, htime, hw, hmoves⟩ := h

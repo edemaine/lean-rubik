@@ -24,7 +24,7 @@ theorem gridTime_le {m d raw floor : ℕ} (hd : d ≤ m) (hu : 0 < integerWidthU
   exact (h.trans (Nat.add_le_add_right hSort _)).trans_eq (by ring)
 
 def extraWords : ℕ := OrbitLookup.tableLength + OrbitLookup.tableLength + RepairRAM.templateWords +
-  (letters + 612) + (6 * letters ^ 2) * SelectorInit.registers.length + 1972801 * 100 + 7 +
+  (letters + 612) + (16 * letters ^ 2) * SelectorInit.registers.length + 1972801 * 100 + 7 +
   DepthPass.layoutWordsConstant +
   8 + 1972801 + 144 + 18 + 246
 
@@ -51,10 +51,10 @@ theorem wordLimit_le {m d raw floor : ℕ} (hd : d ≤ m) (hu : 0 < integerWidth
     change (176 * integerWidthUnit (m + 1)) ^ 2 ≠ 0
     positivity
   have hS : selectorRoom m d l.unit l.width * SelectorInit.registers.length ≤
-      ((6 * letters ^ 2) * SelectorInit.registers.length) * sq := by
+      ((16 * letters ^ 2) * SelectorInit.registers.length) * sq := by
     rw [selectorRoom, ite_eq_right hu', pow_two m]
     calc
-      _ = ((6 * letters ^ 2) * SelectorInit.registers.length) * (m * m) := by ring
+      _ = ((16 * letters ^ 2) * SelectorInit.registers.length) * (m * m) := by ring
       _ ≤ _ := Nat.mul_le_mul_left _ hms
   have hG : gridRoom hd l.unit l.width * GridHeaders.registers.length ≤ (1972801 * 100) * sq := by
     rw [gridRoom, ite_eq_right hW]
@@ -71,7 +71,7 @@ theorem wordLimit_le {m d raw floor : ℕ} (hd : d ≤ m) (hu : 0 < integerWidth
     have hLetters := Nat.le_mul_of_pos_right letters hp
     omega
   have hO : l.origin ≤ floor + (OrbitLookup.tableLength + OrbitLookup.tableLength + RepairRAM.templateWords +
-      (letters + 612) + (6 * letters ^ 2) * SelectorInit.registers.length + 1972801 * 100 + 7) * sq := by
+      (letters + 612) + (16 * letters ^ 2) * SelectorInit.registers.length + 1972801 * 100 + 7) * sq := by
     change floor + OrbitLookup.tableLength + OrbitLookup.tableLength + RepairRAM.templateWords +
       setupScratchWords m + selectorRoom m d l.unit l.width * SelectorInit.registers.length +
       gridRoom hd l.unit l.width * GridHeaders.registers.length +

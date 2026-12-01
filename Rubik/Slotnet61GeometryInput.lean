@@ -97,7 +97,7 @@ def stageValues (l : Layout) (s : Fin 61) : StageValues :=
 
 def stageRegisters (l : Layout) (s : Fin 61) : Fin 39 → ℕ := stageRegistersOf (stageValues l s)
 
-def cacheRegisters (l : Layout) (r : Fin 117) : ℕ :=
+def cacheRegisters (l : Layout) (r : Fin 312) : ℕ :=
   stageRegisters l (CacheSetup.stageID ⟨r.val / 39, by have := r.isLt; omega⟩)
     ⟨r.val % 39, Nat.mod_lt _ (by decide)⟩
 
@@ -111,12 +111,12 @@ noncomputable def selectorRegisters (l : Layout) : Fin 204 → ℕ :=
       | 203 => 1
       | _ => 0)
 
-noncomputable def registers (l : Layout) : Fin 415 → ℕ :=
+noncomputable def registers (l : Layout) : Fin 610 → ℕ :=
   Fin.append (Fin.append (Fin.append (Fin.append (Fin.append (gridRegisters l) (cacheRegisters l))
     (selectorRegisters l)) (RepairSetup.registers l)) (RankSetup.registers l.origin l.side))
     ![l.gridDesc, GridHeaders.registers.length, 0]
 
-private theorem stage_slots (l : Layout) (i : Fin 3) (r : Fin 39) :
+private theorem stage_slots (l : Layout) (i : Fin 8) (r : Fin 39) :
     cacheRegisters l (CacheSetup.bank i r) = stageRegisters l (CacheSetup.stageID i) r := by
   unfold cacheRegisters
   congr 2
@@ -207,14 +207,14 @@ private theorem cache_ready (l : Layout) (s : Fin 61) (x : Data 39)
   exact ⟨⟨h1, h2, h4, h5, h6⟩, h0, h3, ⟨h8, h9, h12, h13, h14, h15⟩, h7, h10,
     ⟨h20, h22, h23, h24, h25, h26, h27, h28⟩, h19, h21⟩
 
-theorem ready (l : Layout) (x : Data 415) (h : x.regs = registers l) : Registers l x := by
+theorem ready (l : Layout) (x : Data 610) (h : x.regs = registers l) : Registers l x := by
   have hg (i : Fin 64) : (x.comap gridBank).regs i = gridRegisters l i := by
     change x.regs (gridBank i) = _
     rw [h]
     rw [show gridBank i = Fin.castAdd 3 (Fin.castAdd 10 (Fin.castAdd 17 (Fin.castAdd 204
-      (Fin.castAdd 117 i)))) from Fin.ext (Nat.zero_add i.val)]
+      (Fin.castAdd 312 i)))) from Fin.ext (Nat.zero_add i.val)]
     simp only [registers, Fin.append_left]
-  have hc (i : Fin 117) : (x.comap cacheBank).regs i = cacheRegisters l i := by
+  have hc (i : Fin 312) : (x.comap cacheBank).regs i = cacheRegisters l i := by
     change x.regs (cacheBank i) = _
     rw [h]
     change registers l (Fin.castAdd 3 (Fin.castAdd 10 (Fin.castAdd 17 (Fin.castAdd 204 (Fin.natAdd 64 i))))) = _
@@ -222,23 +222,23 @@ theorem ready (l : Layout) (x : Data 415) (h : x.regs = registers l) : Registers
   have hs (i : Fin 204) : (x.comap selectorBank).regs i = selectorRegisters l i := by
     change x.regs (selectorBank i) = _
     rw [h]
-    change registers l (Fin.castAdd 3 (Fin.castAdd 10 (Fin.castAdd 17 (Fin.natAdd 181 i)))) = _
+    change registers l (Fin.castAdd 3 (Fin.castAdd 10 (Fin.castAdd 17 (Fin.natAdd 376 i)))) = _
     simp only [registers, Fin.append_left, Fin.append_right]
   have hr (i : Fin 17) : (x.comap repairBank).regs i = RepairSetup.registers l i := by
     change x.regs (repairBank i) = _
     rw [h]
-    change registers l (Fin.castAdd 3 (Fin.castAdd 10 (Fin.natAdd 385 i))) = _
+    change registers l (Fin.castAdd 3 (Fin.castAdd 10 (Fin.natAdd 580 i))) = _
     simp only [registers, Fin.append_left, Fin.append_right]
   have hk (i : Fin 10) : (x.comap rankBank).regs i = RankSetup.registers l.origin l.side i := by
     change x.regs (rankBank i) = _
     rw [h]
-    change registers l (Fin.castAdd 3 (Fin.natAdd 402 i)) = _
+    change registers l (Fin.castAdd 3 (Fin.natAdd 597 i)) = _
     simp only [registers, Fin.append_left, Fin.append_right]
   have hsh (i : Fin 22) : ((x.comap gridBank).comap GridSetup.shapeBank).regs i = shapeRegisters l i :=
     (hg (Fin.castAdd 42 i)).trans (Fin.append_left ..)
   have hsc (i : Fin 42) : ((x.comap gridBank).comap GridSetup.scheduleBank).regs i = scheduleRegisters l i :=
     (hg (Fin.natAdd 22 i)).trans (Fin.append_right ..)
-  have hca (k : Fin 3) (i : Fin 39) :
+  have hca (k : Fin 8) (i : Fin 39) :
       ((x.comap cacheBank).comap (CacheSetup.bank k)).regs i = stageRegisters l (CacheSetup.stageID k) i :=
     (hc (CacheSetup.bank k i)).trans (stage_slots l k i)
   have hS : (x.comap selectorBank).regs ∘ SelectorSetup.frozen =
@@ -303,7 +303,7 @@ theorem input_tables {m d raw floor : ℕ} (hd : d ≤ m) (rank : EvenWires ≃ 
     exact congrArg GridStep.padTag (Fin.ext (Nat.mod_eq_of_lt i.isLt))
 
 
-theorem setup_width {m d raw floor prior : ℕ} (hd : d ≤ m) (hm : 24 ≤ m + 1)
+theorem setup_width {m d raw floor prior : ℕ} (hd : d ≤ m) (hm : 64 ≤ m + 1)
     (hraw : raw + 24 * (m * m) ≤ floor) :
     let l := allocate m d raw floor hd
     Width l (CoreRAM.wordWidth l hd prior) := by

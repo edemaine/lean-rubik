@@ -118,7 +118,7 @@ theorem value_routeBit {m : ℕ} (alphabet : Fin letters → EvenWires)
 
 theorem value_pairBit {m : ℕ} (alphabet : Fin letters → EvenWires)
     (scramble : List (Move m)) (r c : Fin m) (hrc : r ≠ c)
-    (column row : Fin letters) (i : Fin 61) (hi : i = 0 ∨ i = 1 ∨ i = 31) :
+    (column row : Fin letters) (i : Fin 61) (hi : i ∈ sparseStageList) :
     (value alphabet (query (decide (r < c)) column row
       (reachableColoring c.succ r.succ scramble).val)).testBit i.val =
     pairBit i scramble r c (alphabet column) (alphabet row) := by

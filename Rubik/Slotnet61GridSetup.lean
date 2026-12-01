@@ -44,7 +44,7 @@ theorem exec {w base out tags : ℕ} (l : GridStep.Layout) (hd : l.active ≤ l.
     (hspace : ∀ i, GridStageHeaders.Space w l i)
     (hbits : ∀ i, Fits w (GridJobs.bits l.side l.unit i)) :
     let jobs := GridJobs.jobs hd l.unit l.superWidth
-    ∃ y, ExecWithin w code x y (62564 * (l.side + 1) ^ 2) ∧
+    ∃ y, ExecWithin w code x y (63662 * (l.side + 1) ^ 2) ∧
       (y.comap scheduleBank).regs GridSchedule.dest = out + jobs.length * GridHeaders.registers.length ∧
       (∀ i : Fin jobs.length, Block.HoldsList (out + i.val * GridHeaders.registers.length)
         ((GridHeaders.fields l (jobs.get i)).map Prod.snd) y.mem) ∧
@@ -83,7 +83,7 @@ theorem exec {w base out tags : ℕ} (l : GridStep.Layout) (hd : l.active ≤ l.
   have hq : l.side + 1 ≤ (l.side + 1) ^ 2 := by
     rw [pow_two]
     exact Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
-  have he : 42 * n + 2 + 60000 * (l.side + 1) ^ 2 ≤ 62564 * (l.side + 1) ^ 2 := by omega
+  have he : 60 * n + 2 + 60000 * (l.side + 1) ^ 2 ≤ 63662 * (l.side + 1) ^ 2 := by omega
   refine ⟨y, (ha.seq hy).mono he, hdest, (RAMDescriptorWriter.holds_records_iff f hlen).mp hwords, ?_⟩
   intro addr haddr
   have hlen' : (jobs.flatMap f).length = jobs.length * s := RAMDescriptorWriter.records_length jobs f hlen

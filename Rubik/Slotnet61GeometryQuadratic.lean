@@ -28,7 +28,7 @@ theorem even_raw_quadratic_with_geometry (ε : ℝ) (hε : 0 < ε) :
         z.regs (EvenRAM.solveBank CoreRAM.dest) = l.output + suffix.length ∧
         let word := EvenRAM.decodePrefix m n bound z ++ sampleRows (EvenRAM.samples m n bound sampleRanking z) ++ suffix
         Solves word q ∧ (word.length : ℝ) ≤
-          (1827 / 125 + ε) * (2 * ((m : ℝ) + 1)) ^ 2 / lg (2 * ((m : ℝ) + 1)) :=
+          (14333 / 1000 + ε) * (2 * ((m : ℝ) + 1)) ^ 2 / lg (2 * ((m : ℝ) + 1)) :=
   EvenGeometryRAM.solve_eventually (bound := exceptionalConstant)
     (Fintype.equivFin (Sticker 1)) le_rfl sampleRanking ε hε
 
@@ -40,7 +40,7 @@ theorem odd_raw_quadratic_with_geometry (ε : ℝ) (hε : 0 < ε) :
     ∀ᶠ m : ℕ in atTop, ∀ scramble : List (Odd.Move m),
       let l := OddRAM.layout m n bound
       let q := Odd.execute scramble Odd.solved
-      ∃ (y : Data 837) (suffix : List (Move (m + 1))),
+      ∃ (y : Data 1032) (suffix : List (Move (m + 1))),
         ExecWithin (OddGeometryRAM.wordWidth m n bound) OddGeometryRAM.code
           (OddGeometryRAM.prepare bound e sampleRanking q) y ((PrependGeometry.timeCoeff + 410 + OddRAM.timeCoeff bound) * (m + 2) ^ 2) ∧
         Block.HoldsList l.output (suffix.map ColumnTurnsRAM.encodeMove) y.mem ∧
@@ -48,7 +48,7 @@ theorem odd_raw_quadratic_with_geometry (ε : ℝ) (hε : 0 < ε) :
         z.regs (OddRAM.solveBank CoreRAM.dest) = l.output + suffix.length ∧
         let word := OddRAM.decodePrefix m n bound z ++ sampleOddRows (OddRAM.samples m n bound sampleRanking z) ++
           suffix.map Odd.collapseMove
-        Odd.execute word q = Odd.solved ∧ (word.length : ℝ) ≤ (1827 / 125 + ε) *
+        Odd.execute word q = Odd.solved ∧ (word.length : ℝ) ≤ (14333 / 1000 + ε) *
           (2 * ((m : ℝ) + 1) + 1) ^ 2 / lg (2 * ((m : ℝ) + 1) + 1) :=
   OddGeometryRAM.solve_eventually (bound := Odd.exceptionalConstant)
     (Fintype.equivFin (Odd.Sticker 1)) le_rfl sampleRanking ε hε

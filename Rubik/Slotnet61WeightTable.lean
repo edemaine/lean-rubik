@@ -174,9 +174,7 @@ theorem exec_weight_table {m u W out : ℕ} (i : Fin 61) (x : Data 12)
       block_exponent_le i u (Finset.univ : Finset (Fin h))
         (by rw [Finset.card_univ, Fintype.card_fin]
             exact min_le_right m (substripWidth i u))
-  have hu : unset i ≤ 2 * den := by
-    unfold unset
-    split_ifs <;> norm_num [den]
+  have hu := unset_le i
   have hd : 2 * den ≤ 2 ^ 44 := by norm_num [den]
   have hprod : Fits W (unset i ^ (h + 1)) := by
     apply (Nat.pow_le_pow_left (hu.trans hd) _).trans_lt

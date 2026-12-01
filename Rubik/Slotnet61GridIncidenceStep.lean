@@ -2,6 +2,7 @@ module
 
 public import Rubik.Slotnet61GridIncidenceRead
 import CslibFrontier.Computability.WordRAM.Call
+import CslibFrontier.Computability.WordRAM.SymbolicExec
 import Mathlib.Tactic
 
 /-! Skip padding, empty blocks, and dense stages while scanning grid jobs. -/
@@ -17,10 +18,17 @@ def emitBlock : Code .standard 24 :=
 
 def skip : Code .standard 24 := ram[dest ← dest]
 
-def emit : Code .standard 24 := .branch (.eq height zero) skip
-  (.branch (.eq stage zero) emitBlock
-    (.branch (.eq stage one) emitBlock
-      (.branch (.eq stage thirtyone) emitBlock skip)))
+def sparseIndex (s : ℕ) : Prop := s < 5 ∨ (31 ≤ s ∧ s < 34)
+
+instance (s : ℕ) : Decidable (sparseIndex s) := by unfold sparseIndex; infer_instance
+
+def classify : Code .standard 24 :=
+  .seq (ram[tmp ← #5]) (.branch (.lt stage tmp) (ram[tmp ← one])
+    (.branch (.lt stage thirtyone) (ram[tmp ← zero])
+      (.seq (ram[tmp ← #34]) (.branch (.lt stage tmp) (ram[tmp ← one]) (ram[tmp ← zero])))))
+
+def emit : Code .standard 24 := .seq classify
+  (.branch (.eq height zero) skip (.branch (.eq tmp zero) skip emitBlock))
 
 def words {m : ℕ} (d W : ℕ) (j : Fin m) (job : GridJobs.Job m) : List ℕ :=
   ((selectorBlock job).toList).flatMap (IncidenceVisit.words d W j)
@@ -28,7 +36,7 @@ def words {m : ℕ} (d W : ℕ) (j : Fin m) (job : GridJobs.Job m) : List ℕ :=
 def columns {m : ℕ} (d W : ℕ) (j : Fin m) (job : GridJobs.Job m) : ℕ :=
   (((selectorBlock job).toList).flatMap (Block.columnsAt d W j)).length
 
-def Kept (i : Fin 24) : Prop := i = active ∨ i = depth ∨ i = width ∨ 16 ≤ i.val
+def Kept (i : Fin 24) : Prop := i = active ∨ i = depth ∨ i = width ∨ (16 ≤ i.val ∧ i ≠ tmp)
 
 structure Result (x y : Data 24) (ws : List ℕ) : Prop where
   destVal : y.regs dest = x.regs dest + ws.length
@@ -81,37 +89,66 @@ private theorem emitBlock_exec {w m d W : ℕ} (x : Data 24) (j : Fin m) (b : Bl
       have hk' := k.isLt
       have he' := congrArg Fin.val he
       change k.val = i.val at he'
+      have := hi.1
       omega)
 
-private theorem dispatch {w T s h : ℕ} (x : Data 24) (P : Data 24 → Prop)
+private theorem classify_exec {w s : ℕ} (x : Data 24) (hs : x.regs stage = s)
+    (hz : x.regs zero = 0) (ho : x.regs one = 1) (ht : x.regs thirtyone = 31)
+    (hf : Fits w 34) :
+    ExecWithin w classify x (x.set tmp (if sparseIndex s then 1 else 0)) 9 := by
+  have h5 := hf.of_le (by decide : 5 ≤ 34)
+  by_cases h₁ : s < 5
+  · have h : sparseIndex s := .inl h₁
+    ram_eval [classify, hs, ho, hz, ht, h5, hf, h₁, h, Data.set_set]
+  by_cases h₂ : s < 31
+  · have h : ¬sparseIndex s := by unfold sparseIndex; omega
+    ram_eval [classify, hs, ho, hz, ht, h5, hf, h₁, h₂, h, Data.set_set]
+  by_cases h₃ : s < 34
+  · have h : sparseIndex s := .inr ⟨by omega, h₃⟩
+    ram_eval [classify, hs, ho, hz, ht, h5, hf, h₁, h₂, h₃, h, Data.set_set]
+  · have h : ¬sparseIndex s := by unfold sparseIndex; omega
+    ram_eval [classify, hs, ho, hz, ht, h5, hf, h₁, h₂, h₃, h, Data.set_set]
+
+private theorem kept_not_tmp {i : Fin 24} (h : Kept i) : i ≠ tmp := by
+  rcases h with rfl | rfl | rfl | h <;> first | decide | exact h.2
+
+private theorem result_before_classify {x y : Data 24} {v : ℕ} {ws : List ℕ}
+    (h : Result (x.set tmp v) y ws) : Result x y ws := by
+  have hd : (x.set tmp v).regs dest = x.regs dest := Data.set_regs_of_ne (by decide) _
+  refine ⟨by simpa only [hd] using h.destVal, by simpa only [hd] using h.data,
+    fun a ha => h.memory a (by simpa only [hd] using ha), fun i hi => ?_⟩
+  exact (h.regs i hi).trans (Data.set_regs_of_ne (kept_not_tmp hi) _)
+
+private theorem dispatch {w T s h : ℕ} (x : Data 24) (ws : List ℕ)
     (hs : x.regs stage = s) (hh : x.regs height = h)
     (hz : x.regs zero = 0) (ho : x.regs one = 1) (ht : x.regs thirtyone = 31)
-    (hn : (h = 0 ∨ ¬ (s = 0 ∨ s = 1 ∨ s = 31)) → P x)
-    (hy : 0 < h → (s = 0 ∨ s = 1 ∨ s = 31) →
-      ∃ y, ExecWithin w emitBlock x y T ∧ P y) :
-    ∃ y, ExecWithin w emit x y (T + 9) ∧ P y := by
-  have h₀ : (Cond.eq height zero).Holds x ↔ h = 0 := by simp [Cond.holds_eq, hh, hz]
-  have h₁ : (Cond.eq stage zero).Holds x ↔ s = 0 := by simp [Cond.holds_eq, hs, hz]
-  have h₂ : (Cond.eq stage one).Holds x ↔ s = 1 := by simp [Cond.holds_eq, hs, ho]
-  have h₃ : (Cond.eq stage thirtyone).Holds x ↔ s = 31 := by simp [Cond.holds_eq, hs, ht]
+    (hf : Fits w 34)
+    (hn : (h = 0 ∨ ¬sparseIndex s) → ws = [])
+    (hy : 0 < h → sparseIndex s →
+      ∃ y, ExecWithin w emitBlock (x.set tmp 1) y T ∧ Result (x.set tmp 1) y ws) :
+    ∃ y, ExecWithin w emit x y (T + 14) ∧ Result x y ws := by
+  let a := x.set tmp (if sparseIndex s then 1 else 0)
+  have ha := classify_exec x hs hz ho ht hf
+  have h₀ : (Cond.eq height zero).Holds a ↔ h = 0 := by
+    simp only [Cond.holds_eq, a, Data.set_regs_of_ne (by decide : height ≠ tmp),
+      Data.set_regs_of_ne (by decide : zero ≠ tmp), hh, hz]
   by_cases he : h = 0
-  · exact ⟨x, (ExecWithin.branch_pos (h₀.mpr he) (skip_exec x)).mono (by omega), hn (.inl he)⟩
-  · have hp := Nat.pos_of_ne_zero he
-    by_cases h1 : s = 0
-    · obtain ⟨y, hy', hP⟩ := hy hp (.inl h1)
-      exact ⟨y, (ExecWithin.branch_neg (mt h₀.mp he)
-        (ExecWithin.branch_pos (h₁.mpr h1) hy')).mono (by omega), hP⟩
-    · by_cases h2 : s = 1
-      · obtain ⟨y, hy', hP⟩ := hy hp (.inr (.inl h2))
-        exact ⟨y, (ExecWithin.branch_neg (mt h₀.mp he) (ExecWithin.branch_neg (mt h₁.mp h1)
-          (ExecWithin.branch_pos (h₂.mpr h2) hy'))).mono (by omega), hP⟩
-      · by_cases h3 : s = 31
-        · obtain ⟨y, hy', hP⟩ := hy hp (.inr (.inr h3))
-          exact ⟨y, (ExecWithin.branch_neg (mt h₀.mp he) (ExecWithin.branch_neg (mt h₁.mp h1)
-            (ExecWithin.branch_neg (mt h₂.mp h2) (ExecWithin.branch_pos (h₃.mpr h3) hy')))).mono (by omega), hP⟩
-        · exact ⟨x, (ExecWithin.branch_neg (mt h₀.mp he) (ExecWithin.branch_neg (mt h₁.mp h1)
-            (ExecWithin.branch_neg (mt h₂.mp h2) (ExecWithin.branch_neg (mt h₃.mp h3) (skip_exec x))))).mono
-              (by omega), hn (.inr (by tauto))⟩
+  · rw [hn (.inl he)]
+    exact ⟨a, (ha.seq (ExecWithin.branch_pos (h₀.mpr he) (skip_exec a))).mono (by omega),
+      result_before_classify (skipped a)⟩
+  have h₁ : (Cond.eq tmp zero).Holds a ↔ ¬sparseIndex s := by
+    simp only [Cond.holds_eq, a, Data.set_regs_self, Data.set_regs_of_ne (by decide : zero ≠ tmp), hz]
+    by_cases h : sparseIndex s <;> simp [h]
+  by_cases h' : sparseIndex s
+  · obtain ⟨y, hy', hP⟩ := hy (by omega) h'
+    rw [← show a = x.set tmp 1 by simp only [a, ite_eq_left h']] at hy' hP
+    exact ⟨y, (ha.seq (ExecWithin.branch_neg (mt h₀.mp he)
+      (ExecWithin.branch_neg (fun h => h₁.mp h h') hy'))).mono (by omega),
+      result_before_classify hP⟩
+  · rw [hn (.inr h')]
+    exact ⟨a, (ha.seq (ExecWithin.branch_neg (mt h₀.mp he)
+      (ExecWithin.branch_pos (h₁.mpr h') (skip_exec a)))).mono (by omega),
+      result_before_classify (skipped a)⟩
 
 /-- Expand a loaded grid header using its own row and strip fields. -/
 theorem emit_exec {w p : ℕ} (l : GridStep.Layout) (j : Fin l.side) (job : GridJobs.Job l.side)
@@ -122,28 +159,26 @@ theorem emit_exec {w p : ℕ} (l : GridStep.Layout) (j : Fin l.side) (job : Grid
     (ho : x.regs one = 1) (hz : x.regs zero = 0) (ht : x.regs thirtyone = 31)
     (hh : x.regs height = x.mem (p + heightOffset))
     (hs : x.regs stage = x.mem (p + stageOffset))
+    (hconst : Fits w 34)
     (hfirst : x.regs first = x.mem (p + firstOffset))
     (hstrip : x.regs strip = x.mem (p + stripOffset))
     (hf : Fits w (x.regs dest + (words l.active l.superWidth j job).length)) :
-    ∃ y, ExecWithin w emit x y (39 + 15 * columns l.active l.superWidth j job) ∧
+    ∃ y, ExecWithin w emit x y (44 + 15 * columns l.active l.superWidth j job) ∧
       Result x y (words l.active l.superWidth j job) := by
   rcases job with ⟨k, i, task⟩
   cases task with
   | pad =>
     have hv := hh.trans (pad_height hdata)
-    obtain ⟨y, hy, hr⟩ := dispatch (T := 30) x (fun y => Result x y []) rfl hv hz ho ht
-      (fun _ => skipped x) (fun h _ => (Nat.not_lt_zero _ h).elim)
-    exact ⟨y, hy, hr⟩
+    exact dispatch (T := 30) x [] rfl hv hz ho ht hconst
+      (fun _ => rfl) (fun h _ => (Nat.not_lt_zero _ h).elim)
   | block b frame =>
     obtain ⟨hv, hsv, hfv, hkv⟩ := block_words hdata
     let blk : Block l.side := ⟨k, i, b⟩
     let job : GridJobs.Job l.side := ⟨k, i, .block b frame⟩
     let d := l.active
     let W := l.superWidth
-    have isSparse : i ∈ sparseStages ↔ i.val = 0 ∨ i.val = 1 ∨ i.val = 31 := by
-      rw [mem_sparseStages]
-      simp only [Fin.ext_iff]
-      rfl
+    have isSparse : i ∈ sparseStages ↔ sparseIndex i.val := by
+      fin_cases i <;> decide
     have hsel (hp : i ∈ sparseStages ∧ 0 < b.height) : selectorBlock job = some blk :=
       ite_eq_left hp
     have he (hp : i ∈ sparseStages ∧ 0 < b.height) :
@@ -151,26 +186,34 @@ theorem emit_exec {w p : ℕ} (l : GridStep.Layout) (j : Fin l.side) (job : Grid
           columns d W j job = (blk.columnsAt d W j).length := by
       simp only [words, columns, hsel hp, Option.toList_some, List.flatMap_singleton, and_self]
     obtain ⟨y, hy, hr⟩ := dispatch (T := 30 + 15 * columns d W j job) x
-      (fun y => Result x y (words d W j job)) (hs.trans hsv) (hh.trans hv) hz ho ht (by
+      (words d W j job) (hs.trans hsv) (hh.trans hv) hz ho ht hconst (by
         intro h
         have hn : ¬ (i ∈ sparseStages ∧ 0 < b.height) := by
           rw [isSparse]
+          unfold sparseIndex at h ⊢
           omega
         have hn' : selectorBlock job = none := ite_eq_right hn
-        simpa only [words, hn', Option.toList_none, List.flatMap_nil] using skipped x) (by
+        simp only [words, hn', Option.toList_none, List.flatMap_nil]) (by
         intro h h'
         have hp := he ⟨isSparse.mpr h', h⟩
         rw [hp.1] at hf ⊢
         rw [hp.2]
-        apply emitBlock_exec x j blk
-        · exact ⟨ho, hs.trans hsv, hfirst.trans hfv, hh.trans hv, hj, ha, hstrip.trans hkv, hw⟩
+        apply emitBlock_exec (x.set tmp 1) j blk
+        · exact ⟨(Data.set_regs_of_ne (by decide : one ≠ tmp) 1).trans ho,
+            (Data.set_regs_of_ne (by decide : stage ≠ tmp) 1).trans (hs.trans hsv),
+            (Data.set_regs_of_ne (by decide : first ≠ tmp) 1).trans (hfirst.trans hfv),
+            (Data.set_regs_of_ne (by decide : height ≠ tmp) 1).trans (hh.trans hv),
+            (Data.set_regs_of_ne (by decide : depth ≠ tmp) 1).trans hj,
+            (Data.set_regs_of_ne (by decide : active ≠ tmp) 1).trans ha,
+            (Data.set_regs_of_ne (by decide : strip ≠ tmp) 1).trans (hstrip.trans hkv),
+            (Data.set_regs_of_ne (by decide : width ≠ tmp) 1).trans hw⟩
         · exact hd
         · exact hW
         · exact hfit
         · exact hk
-        · exact hf)
+        · simpa only [Data.set_regs_of_ne (by decide : dest ≠ tmp)] using hf)
     refine ⟨y, ?_, hr⟩
-    change ExecWithin w emit x y (39 + 15 * columns d W j job)
+    change ExecWithin w emit x y (44 + 15 * columns d W j job)
     exact hy.mono (by omega)
 
 end Rubik.Cube.Slotnet61.GridIncidenceScan

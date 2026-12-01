@@ -4,7 +4,7 @@ public import Rubik.Slotnet61Budget
 public import Rubik.Slotnet61RowSelection
 import Mathlib.Tactic
 
-/-! Build the incidence lists for the three sparse stages of the cube grid. -/
+/-! Build the incidence lists for the eight sparse stages of the cube grid. -/
 
 @[expose] public section
 
@@ -12,10 +12,12 @@ namespace Rubik.Cube.Slotnet61
 
 open Finset Slotnet59 ColumnConditionalExpectation
 
-def sparseStages : List (Fin 61) := [0, 1, 31]
+abbrev sparseStages := sparseStageList
 
-theorem mem_sparseStages (i : Fin 61) : i ∈ sparseStages ↔ i = 0 ∨ i = 1 ∨ i = 31 := by
-  simp [sparseStages]
+theorem mem_sparseStages (i : Fin 61) : i ∈ sparseStages ↔
+    i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 31 ∨ i = 32 ∨ i = 33 :=
+  mem_sparseStageList i
+
 
 /-- Convert a list of nonzero move depths into row indices. -/
 def innerDepths {m : ℕ} (ds : List (Fin (m + 1))) : List (Fin m) :=
@@ -116,7 +118,7 @@ theorem chunkSelection_rows {m : ℕ} (i : Fin 61) {u : ℕ} (hu : 0 < u)
   exact innerDepths_card b (fun h => h0 (hsub.subset h)) (hsub.nodup hn)
 
 theorem gridSelection_rows {m u W : ℕ} (hu : 0 < u) (D : Finset (Fin m)) :
-    ((gridSelection u W D).map fun b => b.rows.card).sum = 3 * D.card := by
+    ((gridSelection u W D).map fun b => b.rows.card).sum = 8 * D.card := by
   simp only [gridSelection, List.flatMap_def, List.map_flatten, List.sum_flatten, List.map_map,
     Function.comp_def]
   rw [← partition_row_count (W := W) D, ← List.sum_map_mul_left]
@@ -127,15 +129,15 @@ theorem gridSelection_rows {m u W : ℕ} (hu : 0 < u) (D : Finset (Fin m)) :
   let S := stripRowsWithin D W k
   have h (i : Fin 61) := chunkSelection_rows i hu (depthList S) (depthList (D \ S))
     (depthList_nonzero S) (depthList_nodup S)
-  simp [h, sparseStages, S]
+  simp [h, sparseStages, sparseStageList, S]
   omega
 
-/-- The actual cube incidence lists give at most six visits per ordered pair
+/-- The actual cube incidence lists give at most sixteen visits per ordered pair
 of interior depths, before the constant work per permutation candidate. -/
 theorem gridSelection_visits_le {m u W : ℕ} (hu : 0 < u) (D : Finset (Fin m))
     (scramble : List (Move m)) :
-    visits (SelectionBlock.events u scramble (gridSelection u W D)) ≤ 6 * m ^ 2 := by
-  apply SelectionBlock.visits_events_le _ _ _ 3
+    visits (SelectionBlock.events u scramble (gridSelection u W D)) ≤ 16 * m ^ 2 := by
+  apply SelectionBlock.visits_events_le _ _ _ 8
   · exact fun _ h => (gridSelection_valid D h).1
   · exact fun _ h => (gridSelection_valid D h).2
   · rw [gridSelection_rows hu D]
@@ -174,7 +176,7 @@ private theorem block_overweight {m : ℕ} (i : Fin 61) (hi : i ∈ sparseStages
     unfold SelectionBlock.overweight
     have he' (r : Fin m) : choice c.succ r.succ =
         rareBit i (reachableColoring c.succ r.succ (scramble ++ sampleRows p)) :=
-      routeBit_rare _ i ((mem_sparseStages i).mp hi)
+      routeBit_rare _ i hi
     simp only [← he', setting_card rows hr0, R, K, innerDepths_card rows hr0 hr]
   have hfun : SelectionBlock.overweight u scramble ⟨i, R, innerDepths cols⟩ p =
       fun c => if K < (OneTurnStage.columnSetting rows choice c.succ).card then (rows.length : ℚ) else 0 :=
@@ -230,12 +232,7 @@ theorem chunkSelection_overweight {m : ℕ} (i : Fin 61) (hi : i ∈ sparseStage
 private theorem overweight_dense_eq_zero {m u : ℕ} (i : Fin 61) (hi : i ∉ sparseStages)
     (rows cols : List (Fin (m + 1))) (choice : Fin (m + 1) → Fin (m + 1) → Bool) :
     overweightCost i u cols choice (RowChunks.chunks (substripWidth i u) rows) = 0 := by
-  have hne (h : i = 0 ∨ i = 1 ∨ i = 31) := hi ((mem_sparseStages i).mpr h)
-  have h0 : i ≠ 0 := fun h => hne (.inl h)
-  have h1 : i ≠ 1 := fun h => hne (.inr (.inl h))
-  have h31 : i ≠ 31 := fun h => hne (.inr (.inr h))
-  have hlimit : substripLimit i u = substripWidth i u := by
-    simp [substripWidth, substripLimit, h0, h1, h31]
+  have hlimit := (dense_width_eq_limit i u hi).symm
   unfold overweightCost
   let bs := RowChunks.chunks (substripWidth i u) rows
   change (bs.map _).sum = 0
@@ -314,7 +311,7 @@ theorem gridSelection_overweight_chooseRows {m u W : ℕ} (hu : 0 < u)
   rw [← SelectionBlock.visits_events_eq u scramble bs hb] at hsum'
   have hv : (visits (SelectionBlock.events u scramble bs) : ℚ) ≤ 61 * m ^ 2 := by
     exact_mod_cast (gridSelection_visits_le hu D scramble).trans
-      (Nat.mul_le_mul_right (m ^ 2) (by decide : 6 ≤ 61))
+      (Nat.mul_le_mul_right (m ^ 2) (by decide : 16 ≤ 61))
   have hq := h.trans (mul_le_mul_of_nonneg_right (hsum'.trans hv) (by positivity))
   have hR := (Rat.cast_le (K := ℝ)).mpr hq
   push_cast at hR

@@ -1,26 +1,33 @@
 module
 
-public import Rubik.Slotnet61SplitMasks
-public import Rubik.Slotnet61Widths
+public import Rubik.Slotnet61SparseChoices
+public import Rubik.Slotnet61ExtraRareRates
 import Mathlib.Tactic
 import Mathlib.Data.Rat.Cast.Order
 
-/-! The three nondefault choices have the certified proportions when
+/-! The nondefault choices have the certified proportions when
 the input coloring is uniform. -/
 
 @[expose] public section
 
 namespace Rubik.Cube.Slotnet61
 
-noncomputable def rareBit (stage : Fin 61) (q : BalancedColoring) : Bool :=
-  if stage = 0 then split24FirstOn.testBit (firstInput q).val.toNat else
-  if stage = 1 then split24SecondOn.testBit (firstInput q).val.toNat else
-  if stage = 31 then split16FirstOn.testBit (secondInput q).val.toNat else false
+def rareNumerator (stage : Fin 61) : ℕ :=
+  if stage = 0 then 10511 else
+  if stage = 1 then 483 else
+  if stage = 2 then 67571 else
+  if stage = 3 then 163950 else
+  if stage = 4 then 248636 else
+  if stage = 31 then 722 else
+  if stage = 32 then 2396 else
+  if stage = 33 then 4592 else
+  0
+
+def rareDenominator (stage : Fin 61) : ℕ :=
+  if stage.val < 5 then 735471 else 12870
 
 noncomputable def rareRate (stage : Fin 61) : ℝ :=
-  if stage = 0 then 10511 / 735471 else
-  if stage = 1 then 483 / 735471 else
-  if stage = 31 then 722 / 12870 else 0
+  (rareNumerator stage : ℝ) / rareDenominator stage
 
 private theorem transfer_rate {a b A B : ℕ} {p : ℝ}
     (heq : a * B = b * A) (hsmall : (b : ℝ) ≤ p * B) (hpos : 0 < B) :
@@ -49,33 +56,84 @@ private theorem second_mask_rate (test : EightMask 16 → Bool) (p : ℝ)
 theorem rareBit_rate (stage : Fin 61) :
     ((Finset.univ.filter fun q => rareBit stage q).card : ℝ) ≤
       rareRate stage * Fintype.card BalancedColoring := by
-  by_cases h₀ : stage = 0
+  by_cases h0 : stage = 0
   · have hbit : rareBit stage = fun q => split24FirstOn.testBit (firstInput q).val.toNat := by
       funext q
-      simp only [rareBit, ite_eq_left h₀]
-    rw [hbit, rareRate, ite_eq_left h₀]
+      simp only [rareBit, ite_eq_left h0]
+    have hrate : rareRate stage = 10511 / 735471 := by subst stage; rfl
+    rw [hbit, hrate]
     exact first_mask_rate (fun b => split24FirstOn.testBit b.val.toNat) _ (by
-      simpa only [markedMasks] using split24_first_rate)
-  by_cases h₁ : stage = 1
+      simpa only [markedMasks, Nat.cast_ofNat, show (24 : ℕ).choose 8 = 735471 by decide] using
+        rate_of_bitmap_card 24 _ 10511 split24_first_on_card (by decide))
+  by_cases h1 : stage = 1
   · have hbit : rareBit stage = fun q => split24SecondOn.testBit (firstInput q).val.toNat := by
       funext q
-      simp only [rareBit, ite_eq_right h₀, ite_eq_left h₁]
-    rw [hbit, rareRate, ite_eq_right h₀, ite_eq_left h₁]
+      simp only [rareBit, ite_eq_right h0, ite_eq_left h1]
+    have hrate : rareRate stage = 483 / 735471 := by subst stage; rfl
+    rw [hbit, hrate]
     exact first_mask_rate (fun b => split24SecondOn.testBit b.val.toNat) _ (by
-      simpa only [markedMasks] using split24_second_rate)
-  by_cases h₃₁ : stage = 31
+      simpa only [markedMasks, Nat.cast_ofNat, show (24 : ℕ).choose 8 = 735471 by decide] using
+        rate_of_bitmap_card 24 _ 483 split24_second_on_card (by decide))
+  by_cases h2 : stage = 2
+  · have hbit : rareBit stage = fun q => split24ThirdOn.testBit (firstInput q).val.toNat := by
+      funext q
+      simp only [rareBit, ite_eq_right h0, ite_eq_right h1, ite_eq_left h2]
+    have hrate : rareRate stage = 67571 / 735471 := by subst stage; rfl
+    rw [hbit, hrate]
+    exact first_mask_rate (fun b => split24ThirdOn.testBit b.val.toNat) _ (by
+      simpa only [markedMasks, Nat.cast_ofNat, show (24 : ℕ).choose 8 = 735471 by decide] using
+        rate_of_bitmap_card 24 _ 67571 split24_third_on_card (by decide))
+  by_cases h3 : stage = 3
+  · have hbit : rareBit stage = fun q => split24FourthOn.testBit (firstInput q).val.toNat := by
+      funext q
+      simp only [rareBit, ite_eq_right h0, ite_eq_right h1, ite_eq_right h2, ite_eq_left h3]
+    have hrate : rareRate stage = 163950 / 735471 := by subst stage; rfl
+    rw [hbit, hrate]
+    exact first_mask_rate (fun b => split24FourthOn.testBit b.val.toNat) _ (by
+      simpa only [markedMasks, Nat.cast_ofNat, show (24 : ℕ).choose 8 = 735471 by decide] using
+        rate_of_bitmap_card 24 _ 163950 split24_fourth_on_card (by decide))
+  by_cases h4 : stage = 4
+  · have hbit : rareBit stage = fun q => split24FifthOn.testBit (firstInput q).val.toNat := by
+      funext q
+      simp only [rareBit, ite_eq_right h0, ite_eq_right h1, ite_eq_right h2, ite_eq_right h3, ite_eq_left h4]
+    have hrate : rareRate stage = 248636 / 735471 := by subst stage; rfl
+    rw [hbit, hrate]
+    exact first_mask_rate (fun b => split24FifthOn.testBit b.val.toNat) _ (by
+      simpa only [markedMasks, Nat.cast_ofNat, show (24 : ℕ).choose 8 = 735471 by decide] using
+        rate_of_bitmap_card 24 _ 248636 split24_fifth_on_card (by decide))
+  by_cases h31 : stage = 31
   · have hbit : rareBit stage = fun q => split16FirstOn.testBit (secondInput q).val.toNat := by
       funext q
-      simp only [rareBit, ite_eq_right h₀, ite_eq_right h₁, ite_eq_left h₃₁]
-    rw [hbit, rareRate, ite_eq_right h₀, ite_eq_right h₁, ite_eq_left h₃₁]
+      simp only [rareBit, ite_eq_right h0, ite_eq_right h1, ite_eq_right h2, ite_eq_right h3, ite_eq_right h4, ite_eq_left h31]
+    have hrate : rareRate stage = 722 / 12870 := by subst stage; rfl
+    rw [hbit, hrate]
     exact second_mask_rate (fun b => split16FirstOn.testBit b.val.toNat) _ (by
-      simpa only [markedMasks] using split16_first_rate)
+      simpa only [markedMasks, Nat.cast_ofNat, show (16 : ℕ).choose 8 = 12870 by decide] using
+        rate_of_bitmap_card 16 _ 722 split16_first_on_card (by decide))
+  by_cases h32 : stage = 32
+  · have hbit : rareBit stage = fun q => split16SecondOn.testBit (secondInput q).val.toNat := by
+      funext q
+      simp only [rareBit, ite_eq_right h0, ite_eq_right h1, ite_eq_right h2, ite_eq_right h3, ite_eq_right h4, ite_eq_right h31, ite_eq_left h32]
+    have hrate : rareRate stage = 2396 / 12870 := by subst stage; rfl
+    rw [hbit, hrate]
+    exact second_mask_rate (fun b => split16SecondOn.testBit b.val.toNat) _ (by
+      simpa only [markedMasks, Nat.cast_ofNat, show (16 : ℕ).choose 8 = 12870 by decide] using
+        rate_of_bitmap_card 16 _ 2396 split16_second_on_card (by decide))
+  by_cases h33 : stage = 33
+  · have hbit : rareBit stage = fun q => split16ThirdOn.testBit (secondInput q).val.toNat := by
+      funext q
+      simp only [rareBit, ite_eq_right h0, ite_eq_right h1, ite_eq_right h2, ite_eq_right h3, ite_eq_right h4, ite_eq_right h31, ite_eq_right h32, ite_eq_left h33]
+    have hrate : rareRate stage = 4592 / 12870 := by subst stage; rfl
+    rw [hbit, hrate]
+    exact second_mask_rate (fun b => split16ThirdOn.testBit b.val.toNat) _ (by
+      simpa only [markedMasks, Nat.cast_ofNat, show (16 : ℕ).choose 8 = 12870 by decide] using
+        rate_of_bitmap_card 16 _ 4592 split16_third_on_card (by decide))
   have hbit : rareBit stage = fun _ => false := by
     funext q
-    simp only [rareBit, ite_eq_right h₀, ite_eq_right h₁, ite_eq_right h₃₁]
+    simp only [rareBit, ite_eq_right h0, ite_eq_right h1, ite_eq_right h2, ite_eq_right h3, ite_eq_right h4, ite_eq_right h31, ite_eq_right h32, ite_eq_right h33]
   rw [hbit]
-  simp only [rareRate, ite_eq_right h₀, ite_eq_right h₁, ite_eq_right h₃₁,
-    Bool.false_eq_true, Finset.filter_false, Finset.card_empty, Nat.cast_zero, zero_mul, le_refl]
+  simp only [rareRate, rareNumerator, ite_eq_right h0, ite_eq_right h1, ite_eq_right h2, ite_eq_right h3, ite_eq_right h4, ite_eq_right h31, ite_eq_right h32, ite_eq_right h33,
+    Nat.cast_zero, zero_div, Bool.false_eq_true, Finset.filter_false, Finset.card_empty, zero_mul, le_refl]
 
 /-- A change of coordinates in a finite sample space preserves event counts. -/
 theorem filter_card_equiv {A B : Type*} [Fintype A] [Fintype B] (e : A ≃ B) (test : B → Bool) :
@@ -141,20 +199,34 @@ private theorem one_block_decay_of_counts (a b w k : ℕ) (hb : 0 < b)
 private theorem one_block_decay (stage : Fin 61) :
     (1 + rareRate stage / 16) ^ substripWidth stage 1 /
       (17 / 16 : ℝ) ^ substripLimit stage 1 ≤ 15 / 16 := by
-  unfold rareRate substripWidth substripLimit
-  by_cases h₀ : stage = 0
-  · simp only [ite_eq_left h₀, mul_one]
+  by_cases h0 : stage = 0
+  · subst stage
     exact one_block_decay_of_counts 10511 735471 1489 23 (by decide) (by decide +kernel)
-  simp only [ite_eq_right h₀]
-  by_cases h₁ : stage = 1
-  · simp only [ite_eq_left h₁, mul_one]
+  by_cases h1 : stage = 1
+  · subst stage
+    rw [show rareRate 1 = (483 : ℝ) / 735471 from rfl]
     exact grouped_decay _ (127 / 128) 1024 1 11 (by norm_num) (by norm_num)
       (by norm_num) (by norm_num)
-  simp only [ite_eq_right h₁]
-  by_cases h₃₁ : stage = 31
-  · simp only [ite_eq_left h₃₁, mul_one]
+  by_cases h2 : stage = 2
+  · subst stage
+    exact one_block_decay_of_counts 67571 735471 380 37 (by decide) (by decide +kernel)
+  by_cases h3 : stage = 3
+  · subst stage
+    exact one_block_decay_of_counts 163950 735471 223 52 (by decide) (by decide +kernel)
+  by_cases h4 : stage = 4
+  · subst stage
+    exact one_block_decay_of_counts 248636 735471 188 66 (by decide) (by decide +kernel)
+  by_cases h31 : stage = 31
+  · subst stage
     exact one_block_decay_of_counts 722 12870 535 32 (by decide) (by decide +kernel)
-  simp only [ite_eq_right h₃₁, mul_one, zero_div, add_zero, one_pow]
+  by_cases h32 : stage = 32
+  · subst stage
+    exact one_block_decay_of_counts 2396 12870 245 48 (by decide) (by decide +kernel)
+  by_cases h33 : stage = 33
+  · subst stage
+    exact one_block_decay_of_counts 4592 12870 183 68 (by decide) (by decide +kernel)
+  simp only [rareRate, rareNumerator, substripWidth, substripLimit, ite_eq_right h0, ite_eq_right h1, ite_eq_right h2, ite_eq_right h3, ite_eq_right h4, ite_eq_right h31, ite_eq_right h32, ite_eq_right h33,
+    Nat.cast_zero, zero_div, add_zero, one_pow, mul_one]
   calc
     _ ≤ 1 / (17 / 16 : ℝ) ^ 2 :=
       div_le_div_of_nonneg_left zero_le_one (by positivity) (pow_le_pow_right₀ (by norm_num) (by decide))
@@ -163,19 +235,13 @@ private theorem one_block_decay (stage : Fin 61) :
 theorem rarity_decay (stage : Fin 61) (u rows : ℕ) (h : rows ≤ substripWidth stage u) :
     (1 + ((17 / 16 : ℝ) - 1) * rareRate stage) ^ rows /
       (17 / 16 : ℝ) ^ substripLimit stage u ≤ (15 / 16 : ℝ) ^ u := by
-  have hp : 0 ≤ rareRate stage := by
-    unfold rareRate
-    split
-    · norm_num
-    split
-    · norm_num
-    split <;> norm_num
+  have hp : 0 ≤ rareRate stage := by unfold rareRate; positivity
   have hw : substripWidth stage u = substripWidth stage 1 * u := by
     unfold substripWidth
-    split <;> simp_all
+    split_ifs <;> simp_all
   have hk : substripLimit stage u = substripLimit stage 1 * u := by
     unfold substripLimit
-    split <;> simp_all
+    split_ifs <;> simp_all
   have hbase : 1 + ((17 / 16 : ℝ) - 1) * rareRate stage = 1 + rareRate stage / 16 := by ring
   rw [hbase]
   calc

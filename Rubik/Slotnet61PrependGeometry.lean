@@ -14,17 +14,17 @@ namespace Rubik.Cube.Slotnet61.PrependGeometry
 
 open Cslib.WordRAM IntegerScores IntegerScores.DepthPass CoreRAM
 
-abbrev geometryBank {r : ℕ} (i : Fin 415) : Fin (415 + r) := Fin.castAdd r i
-abbrev solverBank {r : ℕ} (i : Fin r) : Fin (415 + r) := Fin.natAdd 415 i
+abbrev geometryBank {r : ℕ} (i : Fin 610) : Fin (610 + r) := Fin.castAdd r i
+abbrev solverBank {r : ℕ} (i : Fin r) : Fin (610 + r) := Fin.natAdd 610 i
 
-private theorem separate {r : ℕ} (i : Fin 415) (j : Fin r) : geometryBank i ≠ solverBank j := by
+private theorem separate {r : ℕ} (i : Fin 610) (j : Fin r) : geometryBank i ≠ solverBank j := by
   intro h
   have hv := congrArg Fin.val h
-  change i.val = 415 + j.val at hv
+  change i.val = 610 + j.val at hv
   have := i.isLt
   omega
 
-def install {r : ℕ} (coreBank : Fin 265 → Fin r) : Code .standard (415 + r) :=
+def install {r : ℕ} (coreBank : Fin 265 → Fin r) : Code .standard (610 + r) :=
   let s := solverBank (coreBank (initialSlots 1))
   let g := solverBank (coreBank (initialSlots 25))
   let p := solverBank (coreBank (initialSlots 40))
@@ -33,14 +33,14 @@ def install {r : ℕ} (coreBank : Fin 265 → Fin r) : Code .standard (415 + r) 
   let pe := geometryBank GeometrySetup.repairEnd
   ram[s ← se; g ← ge; p ← pe]
 
-def setup {r : ℕ} (coreBank : Fin 265 → Fin r) : Code .standard (415 + r) :=
+def setup {r : ℕ} (coreBank : Fin 265 → Fin r) : Code .standard (610 + r) :=
   .seq (GeometrySetup.code.rename geometryBank) (install coreBank)
 
-def code {r : ℕ} (coreBank : Fin 265 → Fin r) (solver : Code .standard r) : Code .standard (415 + r) :=
+def code {r : ℕ} (coreBank : Fin 265 → Fin r) (solver : Code .standard r) : Code .standard (610 + r) :=
   .seq (setup coreBank) (solver.rename solverBank)
 
 noncomputable def prepare {m d raw floor r : ℕ} (hd : d ≤ m) (rank : EvenWires ≃ Fin letters) (p : Data r) :
-    Data (415 + r) :=
+    Data (610 + r) :=
   ⟨Fin.append (GeometrySetup.registers (allocate m d raw floor hd)) p.regs,
     GeometrySetup.inputMemory (raw := raw) (floor := floor) hd rank p.mem⟩
 
@@ -54,7 +54,7 @@ private theorem geometry_width_mono {l : Layout} {w v : ℕ}
     fun i => (h.bits i).mono hw⟩
 
 set_option maxHeartbeats 1000000 in
-theorem exec {m d raw floor prior r w : ℕ} (hd : d ≤ m) (hm : 24 ≤ m + 1) (hu : 0 < integerWidthUnit (m + 1))
+theorem exec {m d raw floor prior r w : ℕ} (hd : d ≤ m) (hm : 64 ≤ m + 1) (hu : 0 < integerWidthUnit (m + 1))
     (rank : EvenWires ≃ Fin letters) (coreBank : Fin 265 → Fin r) (hi : Function.Injective coreBank)
     (p : Data r) (hRegs : (p.comap coreBank).regs = waitingRegs (allocate m d raw floor hd))
     (hRaw : raw + 24 * (m * m) ≤ floor)
@@ -72,10 +72,10 @@ theorem exec {m d raw floor prior r w : ℕ} (hd : d ≤ m) (hm : 24 ≤ m + 1) 
   have hxP : (x.comap solverBank).regs = p.regs :=
     append_registers_right (GeometrySetup.registers l) p.regs x.mem
   obtain ⟨z, hz, ⟨hG, hg, hs, hp, hframe⟩, hzReg⟩ :=
-    ExecWithin.rename_post (Fin.castAdd_injective 415 r)
+    ExecWithin.rename_post (Fin.castAdd_injective 610 r)
       (GeometrySetup.exec hd hm hu rank (x.comap geometryBank) (GeometrySetup.ready l _ hx)
         (GeometrySetup.input_tables hd rank p.mem) (geometry_width_mono (GeometrySetup.setup_width hd hm hRaw) hw) hRaw)
-  let c : Fin 265 → Fin (415 + r) := solverBank ∘ coreBank
+  let c : Fin 265 → Fin (610 + r) := solverBank ∘ coreBank
   let s := l.selectorDesc + (SelectorInit.indices (blocks l)).length * SelectorInit.registers.length
   let g := l.gridDesc + (jobs l hd).length * GridHeaders.registers.length
   let t := l.repairDesc + (packets l).length * TablePacketStream.registers.length
@@ -83,7 +83,7 @@ theorem exec {m d raw floor prior r w : ℕ} (hd : d ≤ m) (hm : 24 ≤ m + 1) 
   let g' := c (initialSlots 25)
   let t' := c (initialSlots 40)
   let y := ((z.set s' s).set g' g).set t' t
-  have hC : c.Injective := (Fin.natAdd_injective r 415).comp hi
+  have hC : c.Injective := (Fin.natAdd_injective r 610).comp hi
   have hzS : z.regs (geometryBank GeometrySetup.selectorEnd) = s := hs
   have hzG : z.regs (geometryBank GeometrySetup.gridEnd) = g := hg
   have hzT : z.regs (geometryBank GeometrySetup.repairEnd) = t := hp
@@ -111,7 +111,7 @@ theorem exec {m d raw floor prior r w : ℕ} (hd : d ≤ m) (hm : 24 ≤ m + 1) 
     omega
   · intro j hj
     have hne (i : Fin 265) : solverBank j ≠ c i :=
-      fun he => hj i ((Fin.natAdd_injective r 415 he).symm)
+      fun he => hj i ((Fin.natAdd_injective r 610 he).symm)
     exact (Data.set_regs_of_ne (hne _) _).trans ((Data.set_regs_of_ne (hne _) _).trans
       ((Data.set_regs_of_ne (hne _) _).trans
         ((hzReg _ (fun i => separate i j)).trans (congrFun hxP j))))

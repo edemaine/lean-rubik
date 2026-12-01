@@ -110,14 +110,14 @@ def scanAndCommitTime (blocks : List (SelectionBlock m)) : ℕ :=
 theorem gridScanAndCommitTime_le {u W : ℕ} (hu : 0 < u) (D : Finset (Fin m))
     (scramble : List (Move m)) :
     scanAndCommitTime (gridSelection u W D) ≤
-      (186 * letters ^ 2 + 11 * letters + 8) * m ^ 2 := by
+      (496 * letters ^ 2 + 11 * letters + 8) * m ^ 2 := by
   let blocks := gridSelection u W D
   have hq : 1 ≤ letters := by rw [letters_eq]; exact Fintype.card_pos
   have hlen (j : Fin m) : (trialList blocks j).length ≤
       letters * (trialList blocks j).length := by
     simpa only [Nat.one_mul] using Nat.mul_le_mul_right (trialList blocks j).length hq
   have hterms : (∑ j : Fin m, letters * (trialList blocks j).length) ≤
-      6 * letters ^ 2 * m ^ 2 := by
+      16 * letters ^ 2 * m ^ 2 := by
     simpa only [trialList_length, trialTerms] using gridTrialTerms_le hu D scramble
   have hm : m ≤ m ^ 2 := by cases m <;> nlinarith
   calc
@@ -131,7 +131,7 @@ theorem gridScanAndCommitTime_le {u W : ℕ} (hu : 0 < u) (D : Finset (Fin m))
       rw [Finset.sum_add_distrib, ← Finset.mul_sum, Finset.sum_const, Finset.card_univ,
         Fintype.card_fin, nsmul_eq_mul, Nat.cast_id]
       exact congrArg (_ + ·) (Nat.mul_comm _ _)
-    _ ≤ 31 * (6 * letters ^ 2 * m ^ 2) + (11 * letters + 8) * m ^ 2 :=
+    _ ≤ 31 * (16 * letters ^ 2 * m ^ 2) + (11 * letters + 8) * m ^ 2 :=
       Nat.add_le_add (Nat.mul_le_mul_left _ hterms) (Nat.mul_le_mul_left _ hm)
     _ = _ := by ring
 

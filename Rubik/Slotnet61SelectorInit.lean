@@ -36,7 +36,7 @@ theorem terms_fit_capacity {u W : ℕ} (hu : 0 < u) (D : Finset (Fin m)) (j : Fi
     termCount (gridSelection u W D) j * letters ≤ depthCapacity m := by
   rw [termCount, trialList_length]
   calc
-    _ ≤ letters * (6 * m) * letters :=
+    _ ≤ letters * (16 * m) * letters :=
       Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (gridAdjacent_length_le hu D j))
     _ = _ := by unfold depthCapacity; ring
 
@@ -48,7 +48,7 @@ private theorem sum_constant {α : Type*} (xs : List α) (n : ℕ) :
       Nat.add_comm]
 
 theorem indices_length_le {u W : ℕ} (hu : 0 < u) (D : Finset (Fin m)) :
-    (indices (gridSelection u W D)).length ≤ 6 * letters ^ 2 * m ^ 2 := by
+    (indices (gridSelection u W D)).length ≤ 16 * letters ^ 2 * m ^ 2 := by
   rw [indices, List.length_flatMap]
   calc
     _ ≤ ((List.finRange m).map fun _ => depthCapacity m).sum := by
@@ -265,13 +265,13 @@ private theorem fieldsHold_frame {bs : List (SelectionBlock m)}
     (hs' 0 (by decide)).trans h₄, (hs' 1 (by decide)).trans h₅⟩
 
 private theorem stage_sparse {u W : ℕ} (D : Finset (Fin m)) {e : Entry m}
-    (he : e ∈ entries (gridSelection u W D)) : e.stage = 0 ∨ e.stage = 1 ∨ e.stage = 31 := by
+    (he : e ∈ entries (gridSelection u W D)) : e.stage ∈ sparseStageList := by
   obtain ⟨b, hb, he⟩ := List.mem_flatMap.mp he
   obtain ⟨c, _, rfl⟩ := List.mem_map.mp he
   obtain ⟨p, _, hb⟩ := List.mem_flatMap.mp hb
   obtain ⟨i, hi, hb⟩ := List.mem_flatMap.mp hb
   obtain ⟨a, _, rfl⟩ := List.mem_map.mp hb
-  exact (mem_sparseStages i).mp hi
+  exact hi
 
 set_option maxHeartbeats 800000 in
 theorem exec_step {u W w raw table origin : ℕ} (hu : 0 < u) (D : Finset (Fin m))
@@ -336,7 +336,7 @@ theorem exec_step {u W w raw table origin : ℕ} (hu : 0 < u) (D : Finset (Fin m
     omega
   exact ⟨y, hy, hval, hframe, hregs _ (by decide), hregs _ (by decide), hregs _ (by decide)⟩
 
-def initTime (m : ℕ) : ℕ := 1512 * letters ^ 2 * m ^ 2 + 2
+def initTime (m : ℕ) : ℕ := 4032 * letters ^ 2 * m ^ 2 + 2
 
 def Frame (origin m : ℕ) (initial final : ℕ → ℕ) : Prop :=
   ∀ a, a < selectorStart origin m ∨ wordLimit origin m ≤ a → final a = initial a
@@ -430,7 +430,7 @@ theorem exec {u W w raw table origin desc : ℕ} (hu : 0 < u) (D : Finset (Fin m
     ⟨fun _ hi => (List.not_mem_nil hi).elim, fun _ _ => rfl⟩ hc hn h1
   have hbound : remaining 0 + 2 ≤ initTime m := by
     have hl := indices_length_le (W := W) hu D
-    change 252 * (n - 0) + 2 ≤ 1512 * letters ^ 2 * m ^ 2 + 2
+    change 252 * (n - 0) + 2 ≤ 4032 * letters ^ 2 * m ^ 2 + 2
     rw [Nat.sub_zero]
     exact Nat.add_le_add_right ((Nat.mul_le_mul_left 252 hl).trans_eq (by ring)) _
   refine ⟨y, hy.mono hbound, ?_, hF⟩

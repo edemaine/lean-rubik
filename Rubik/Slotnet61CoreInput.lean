@@ -21,7 +21,7 @@ def setupScratchWords (m : ℕ) : ℕ := letters + 61 + 427 * (m + 1) + 122 * (m
 
 noncomputable def selectorRoom (m d u W : ℕ) : ℕ :=
   if u = 0 then (SelectorInit.indices (gridSelection u W (activeDepths m d))).length
-  else 6 * letters ^ 2 * m ^ 2
+  else 16 * letters ^ 2 * m ^ 2
 
 def gridRoom {m d : ℕ} (hd : d ≤ m) (u W : ℕ) : ℕ :=
   if W = 0 then (GridJobs.jobs hd u W).length else 305 * (m + 1)
@@ -134,13 +134,7 @@ theorem allocate_space {m d raw floor w : ℕ} (hd : d ≤ m)
   · intro i
     have hi : substripWidth i l.unit ≤ 11264 * l.unit := by
       unfold substripWidth
-      split <;> rename_i h
-      · exact Nat.mul_le_mul_right _ (by decide : 1489 ≤ 11264)
-      · split <;> rename_i h'
-        · exact le_rfl
-        · split
-          · exact Nat.mul_le_mul_right _ (by decide : 535 ≤ 11264)
-          · exact Nat.mul_le_mul_right _ (by decide : 176 ≤ 11264)
+      split_ifs <;> omega
     change GridJobs.bits l.side l.unit i < b
     apply lt_of_le_of_lt _ hscore
     unfold GridJobs.bits scoreWordWidth

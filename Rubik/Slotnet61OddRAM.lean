@@ -378,10 +378,10 @@ theorem bounds_eventually (n bound : ℕ) (ε : ℝ) (hε : 0 < ε) :
         wordWidth m n bound ≤ (Odd.RawSolverRAM.constantWords n bound + 3).log2 + CoreRAM.extraWords.log2 +
           2952 * ((m + 2).log2 + 1) + 75 ∧
         gridBudget (m + 1) l.unit l.width + ((bound : ℝ) + 3904 + oddSampleWordBound) * (m + 2) + 144 * (m + 1) * l.width ≤
-          (1827 / 125 + ε) *
+          (14333 / 1000 + ε) *
           (2 * ((m : ℝ) + 1) + 1) ^ 2 / lg (2 * ((m : ℝ) + 1) + 1) := by
   let K : ℝ := (bound : ℝ) + 3904 + oddSampleWordBound
-  let c : ℝ := 1827 / 125 + ε / 2
+  let c : ℝ := 14333 / 1000 + ε / 2
   let δ : ℝ := (ε / 2) / c
   have hc : 0 < c := by unfold c; positivity
   have hδ : 0 < δ := by unfold δ; positivity
@@ -420,7 +420,7 @@ theorem bounds_eventually (n bound : ℕ) (ε : ℝ) (hε : 0 < ε) :
   rw [show widthUnit x = l.unit by rw [hX, widthUnit_natCast]; rfl,
     show superWidth x = l.width by unfold superWidth denseWidth; rw [hX, widthUnit_natCast]; rfl] at hB
   let side : ℝ := 2 * ((m : ℝ) + 1) + 1
-  have hfactor : c * (1 + δ) = 1827 / 125 + ε := by
+  have hfactor : c * (1 + δ) = 14333 / 1000 + ε := by
     change c * (1 + (ε / 2) / c) = _
     rw [mul_add, mul_one, mul_comm c, div_mul_cancel₀ _ hc.ne']
     unfold c
@@ -444,7 +444,7 @@ theorem solve_eventually {n bound : ℕ} (e : Odd.Sticker 1 ≃ Fin n) (hb : Odd
         Block.HoldsList l.output (suffix.map ColumnTurnsRAM.encodeMove) y.mem ∧
         y.regs (solveBank CoreRAM.dest) = l.output + suffix.length ∧
         let word := decodePrefix m n bound y ++ sampleOddRows (samples m n bound rank y) ++ suffix.map collapseMove
-        Odd.execute word q = Odd.solved ∧ (word.length : ℝ) ≤ (1827 / 125 + ε) *
+        Odd.execute word q = Odd.solved ∧ (word.length : ℝ) ≤ (14333 / 1000 + ε) *
           (2 * ((m : ℝ) + 1) + 1) ^ 2 / lg (2 * ((m : ℝ) + 1) + 1) := by
   filter_upwards [bounds_eventually n bound ε hε] with m h
   intro scramble

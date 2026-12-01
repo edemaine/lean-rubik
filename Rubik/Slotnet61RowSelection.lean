@@ -4,7 +4,7 @@ public import Rubik.ColumnConditionalExpectation
 public import Rubik.Slotnet61HeavyColumns
 import Mathlib.Tactic
 
-/-! Derandomize the three sparse stages. Each column event reads only its own
+/-! Derandomize the eight sparse stages. Each column event reads only its own
 permutation and those of the rows in its block. -/
 
 @[expose] public section
@@ -14,17 +14,14 @@ namespace Rubik.Cube.Slotnet61
 open Finset ColumnConditionalExpectation
 
 def rareRateRat (stage : Fin 61) : ℚ :=
-  if stage = 0 then 10511 / 735471 else
-  if stage = 1 then 483 / 735471 else
-  if stage = 31 then 722 / 12870 else 0
+  (rareNumerator stage : ℚ) / rareDenominator stage
 
 theorem rareRateRat_cast (stage : Fin 61) : (rareRateRat stage : ℝ) = rareRate stage := by
-  unfold rareRateRat rareRate
-  split_ifs <;> norm_num
+  simp only [rareRateRat, rareRate, Rat.cast_div, Rat.cast_natCast]
 
 theorem rareRateRat_nonneg (stage : Fin 61) : 0 ≤ rareRateRat stage := by
   unfold rareRateRat
-  split_ifs <;> norm_num
+  positivity
 
 def pairChoices {m : ℕ} (r c : Fin m) (a b : EvenWires) : Fin m → EvenWires :=
   Function.update (Function.update (fun _ => 1) c b) r a

@@ -1,9 +1,9 @@
 module
 
-public import Rubik.Slotnet61SplitMasks
+public import Rubik.Slotnet61SparseChoices
 import Mathlib.Tactic
 
-/-! Assemble a choice word whose three measured bits are the choices
+/-! Assemble a choice word whose measured bits come
 from the two binary masks. -/
 
 @[expose] public section
@@ -105,13 +105,10 @@ private theorem second_split_reorders (q : BalancedColoring) :
   have hr (i : Fin 8) : secondFlag (pairTarget 4 5 i) = false := by fin_cases i <;> decide
   exact hs.restrict secondFlag hl hr hf
 
-/-- The full route uses the checked rare bits in stages 1, 2 and 32
-of the physical table. -/
+/-- The full route uses the checked rare bits at the sparse stages. -/
 theorem exists_plan (q : BalancedColoring) : ∃ bits : List Bool,
     bits.length = 61 ∧ evalOptions stages bits q.val = orbitTarget ∧
-    bits[0]? = some (split24FirstOn.testBit (firstInput q).val.toNat) ∧
-    bits[1]? = some (split24SecondOn.testBit (firstInput q).val.toNat) ∧
-    bits[31]? = some (split16FirstOn.testBit (secondInput q).val.toNat) := by
+    ∀ i ∈ sparseStageList, bits[i.val]? = some (rareBit i q) := by
   let p24 := split24ChoiceWord (firstInput q)
   let p16 := split16ChoiceWord (secondInput q)
   let x := colorStages (finish 0)
@@ -171,19 +168,50 @@ theorem exists_plan (q : BalancedColoring) : ∃ bits : List Bool,
   have hlenC : c.length = 7 := hc.trans (by decide)
   have hlen24 : p24.length = 24 := h24.trans (by decide)
   have hlen16 : p16.length = 16 := h16.trans (by decide)
-  refine ⟨p24 ++ a ++ (p16 ++ b ++ c), ?_, hall, ?_, ?_, ?_⟩
+  refine ⟨p24 ++ a ++ (p16 ++ b ++ c), ?_, hall, ?_⟩
   · simp only [List.length_append, hlen24, hlenA, hlen16, hlenB, hlenC]
-  · rw [List.getElem?_append_left (by simp [hlen24, hlenA]),
-      List.getElem?_append_left (by simp [hlen24])]
-    rfl
-  · rw [List.getElem?_append_left (by simp [hlen24, hlenA]),
-      List.getElem?_append_left (by simp [hlen24])]
-    rfl
-  · rw [List.getElem?_append_right (by simp [hlen24, hlenA])]
-    simp only [List.length_append, hlen24, hlenA]
-    rw [List.getElem?_append_left (by simp [hlen16, hlenB]),
-      List.getElem?_append_left (by simp [hlen16])]
-    rfl
+  · intro i hi
+    have h24bits := split24ChoiceWord_bits (firstInput q)
+    have h16bits := split16ChoiceWord_bits (secondInput q)
+    rcases (mem_sparseStageList i).mp hi with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    · change ((p24 ++ a) ++ (p16 ++ b ++ c))[0]? = _
+      rw [List.getElem?_append_left (by simp [hlen24, hlenA]),
+          List.getElem?_append_left (by simp [hlen24])]
+      exact (split24ChoiceWord_prefix (firstInput q)).1
+    · change ((p24 ++ a) ++ (p16 ++ b ++ c))[1]? = _
+      rw [List.getElem?_append_left (by simp [hlen24, hlenA]),
+          List.getElem?_append_left (by simp [hlen24])]
+      exact (split24ChoiceWord_prefix (firstInput q)).2
+    · change ((p24 ++ a) ++ (p16 ++ b ++ c))[2]? = _
+      rw [List.getElem?_append_left (by simp [hlen24, hlenA]),
+          List.getElem?_append_left (by simp [hlen24])]
+      exact h24bits.1
+    · change ((p24 ++ a) ++ (p16 ++ b ++ c))[3]? = _
+      rw [List.getElem?_append_left (by simp [hlen24, hlenA]),
+          List.getElem?_append_left (by simp [hlen24])]
+      exact h24bits.2.1
+    · change ((p24 ++ a) ++ (p16 ++ b ++ c))[4]? = _
+      rw [List.getElem?_append_left (by simp [hlen24, hlenA]),
+          List.getElem?_append_left (by simp [hlen24])]
+      exact h24bits.2.2
+    · change ((p24 ++ a) ++ (p16 ++ b ++ c))[31]? = _
+      rw [List.getElem?_append_right (by simp [hlen24, hlenA])]
+      simp only [List.length_append, hlen24, hlenA, Nat.reduceAdd, Nat.reduceSub]
+      rw [List.getElem?_append_left (by simp [hlen16, hlenB]),
+          List.getElem?_append_left (by simp [hlen16])]
+      exact h16bits.1
+    · change ((p24 ++ a) ++ (p16 ++ b ++ c))[32]? = _
+      rw [List.getElem?_append_right (by simp [hlen24, hlenA])]
+      simp only [List.length_append, hlen24, hlenA, Nat.reduceAdd, Nat.reduceSub]
+      rw [List.getElem?_append_left (by simp [hlen16, hlenB]),
+          List.getElem?_append_left (by simp [hlen16])]
+      exact h16bits.2.1
+    · change ((p24 ++ a) ++ (p16 ++ b ++ c))[33]? = _
+      rw [List.getElem?_append_right (by simp [hlen24, hlenA])]
+      simp only [List.length_append, hlen24, hlenA, Nat.reduceAdd, Nat.reduceSub]
+      rw [List.getElem?_append_left (by simp [hlen16, hlenB]),
+          List.getElem?_append_left (by simp [hlen16])]
+      exact h16bits.2.2
 
 end
 

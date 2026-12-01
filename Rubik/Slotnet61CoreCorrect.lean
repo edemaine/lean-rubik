@@ -57,7 +57,7 @@ theorem moves (l : GridStep.Layout) (hd : l.active ≤ l.side) (hm : 2 ≤ l.sid
   simp only [List.length_append, Nat.cast_add]
   linarith
 
-def timeCoeff : ℕ := 1512 * letters ^ 2 + DepthPass.sweepTimeConstant + 1975550
+def timeCoeff : ℕ := 4032 * letters ^ 2 + DepthPass.sweepTimeConstant + 1975550
 
 theorem time_le (l : Layout) (hd : l.active ≤ l.side) (hu : 0 < l.unit) (hW : 0 < l.width)
     (hSort : gridSortTime l.unit l.width (activeDepths l.side l.active) ≤ 447801 * (l.side + 1) ^ 2) :

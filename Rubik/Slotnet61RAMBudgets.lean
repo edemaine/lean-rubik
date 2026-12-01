@@ -21,10 +21,10 @@ def depthSelectionTime {m : ℕ} (blocks : List (SelectionBlock m)) : ℕ :=
 theorem gridDepthSelectionTime_le {m u W : ℕ} (hu : 0 < u) (D : Finset (Fin m))
     (scramble : List (Move m)) :
     depthSelectionTime (gridSelection u W D) ≤
-      (306 * letters ^ 2 + 11 * letters + 11) * m ^ 2 := by
+      (816 * letters ^ 2 + 11 * letters + 11) * m ^ 2 := by
   have hm : m ≤ m ^ 2 := by cases m <;> nlinarith
   calc
-    _ ≤ 20 * (6 * letters ^ 2 * m ^ 2) + ((186 * letters ^ 2 + 11 * letters + 8) * m ^ 2) +
+    _ ≤ 20 * (16 * letters ^ 2 * m ^ 2) + ((496 * letters ^ 2 + 11 * letters + 8) * m ^ 2) +
           3 * m ^ 2 :=
       Nat.add_le_add (Nat.add_le_add (Nat.mul_le_mul_left _ (gridTrialTerms_le hu D scramble))
         (gridScanAndCommitTime_le hu D scramble)) (Nat.mul_le_mul_left _ hm)

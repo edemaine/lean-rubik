@@ -35,7 +35,7 @@ theorem heavy_column_rate {m : ℕ} (stage : Fin 61) (u : ℕ) (scramble : List 
         col.succ).card).card : ℝ) ≤
       (15 / 16 : ℝ) ^ u * Fintype.card (Fin m → EvenWires) := by
   classical
-  by_cases hs : stage = 0 ∨ stage = 1 ∨ stage = 31
+  by_cases hs : stage ∈ sparseStageList
   · let getRow (i : Fin rows.length) : Fin m := (rows.get i).pred (fun h => hr0 (h ▸ List.get_mem _ _))
     have hsucc (i : Fin rows.length) : (getRow i).succ = rows.get i := Fin.succ_pred _ _
     let embed : Fin rows.length ↪ Fin m := ⟨getRow, fun i j h =>
@@ -74,9 +74,7 @@ theorem heavy_column_rate {m : ℕ} (stage : Fin 61) (u : ℕ) (scramble : List 
       exact_mod_cast (Fintype.card_pos : 0 < Fintype.card (Fin m → EvenWires)))).mp
     exact (proportion_heavy_rows_le embed col hout test _ _ _ (by norm_num) htest).trans
       (rarity_decay stage u rows.length hlen)
-  · push Not at hs
-    have hlimit : substripWidth stage u = substripLimit stage u := by
-      simp [substripWidth, substripLimit, hs.1, hs.2.1, hs.2.2]
+  · have hlimit := dense_width_eq_limit stage u hs
     have hn (pick : Fin m → EvenWires) :
         (OneTurnStage.columnSetting rows (choicesFor (scramble ++ sampleRows pick) (stageAt stage))
           col.succ).card ≤ substripLimit stage u := by

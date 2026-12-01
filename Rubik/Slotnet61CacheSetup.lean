@@ -4,7 +4,7 @@ public import Rubik.Slotnet61CacheStage
 import CslibFrontier.Computability.WordRAM.Call
 import Mathlib.Tactic
 
-/-! Initialize the three cache stages and retain their score tables for the
+/-! Initialize the sparse cache stages and retain their score tables for the
 selector descriptor writer. -/
 
 @[expose] public section
@@ -15,27 +15,29 @@ open Cslib.WordRAM IntegerScores IntegerScores.DepthPass
 
 attribute [local irreducible] letters
 
-def stageID (i : Fin 3) : Fin 61 := ![0, 1, 31] i
+def stageID (i : Fin 8) : Fin 61 := ![0, 1, 2, 3, 4, 31, 32, 33] i
 
 theorem stageID_inj : Function.Injective stageID := by decide
 
-theorem stageID_range (i : Fin 61) : i ∈ sparseStages ↔ ∃ k, stageID k = i := by fin_cases i <;> decide
+theorem stageID_range (i : Fin 61) : i ∈ sparseStageList ↔ ∃ k, stageID k = i := by fin_cases i <;> decide
 
-def bank (i : Fin 3) (r : Fin 39) : Fin 117 := ⟨i.val * 39 + r.val, by omega⟩
+def bank (i : Fin 8) (r : Fin 39) : Fin 312 := ⟨i.val * 39 + r.val, by omega⟩
 
-private theorem bank_inj (i : Fin 3) : Function.Injective (bank i) := by
+private theorem bank_inj (i : Fin 8) : Function.Injective (bank i) := by
   intro a b h
   exact Fin.ext (Nat.add_left_cancel (congrArg Fin.val h))
 
-private theorem bank_sep {i j : Fin 3} (h : i ≠ j) (a b : Fin 39) : bank i a ≠ bank j b := by
+private theorem bank_sep {i j : Fin 8} (h : i ≠ j) (a b : Fin 39) : bank i a ≠ bank j b := by
   intro h'
   have he := congrArg Fin.val h'
   change i.val * 39 + a.val = j.val * 39 + b.val at he
   exact h (Fin.ext (by have := a.isLt; have := b.isLt; omega))
 
-def code : Code .standard 117 :=
-  .seq (CacheStage.code.rename (bank 0))
-    (.seq (CacheStage.code.rename (bank 1)) (CacheStage.code.rename (bank 2)))
+def stagesCode : List (Fin 8) → Code .standard 312
+  | [] => .op (.copy 0 0)
+  | i :: is => .seq (CacheStage.code.rename (bank i)) (stagesCode is)
+
+def code : Code .standard 312 := stagesCode (List.finRange 8)
 
 def weightBase (m base : ℕ) (i : Fin 61) : ℕ := base + i.val * (2 * (m + 1))
 
@@ -74,8 +76,8 @@ private theorem height_le (m u : ℕ) (i : Fin 61) : tableHeight m u i ≤ m := 
 def time (m u : ℕ) (i : Fin 61) : ℕ :=
   26 * DenseCacheSetup.length m + 68640 * u + 11 * (tableHeight m u i + 1) + 7
 
-private theorem exec_stage {w m d W u table origin : ℕ} (hd : d ≤ m) (i : Fin 3)
-    (x : Data 117)
+private theorem exec_stage {w m d W u table origin : ℕ} (hd : d ≤ m) (i : Fin 8)
+    (x : Data 312)
     (hr : Ready (x.comap (bank i)) m d W u (weightBase m table (stageID i))
       (stageBase m origin (stageID i)) (stageID i))
     (hwidth : scoreWordWidth m u ≤ w) (hfit : Fits w (cacheStart origin m + 61 * DenseCacheSetup.length m))
@@ -157,24 +159,20 @@ private theorem memory_frame {m d W u base origin : ℕ} {a b : Fin 61} {x y : �
     rw [← Nat.add_assoc] at he₂
     exact ⟨he₁.trans h₁, he₂.trans h₂⟩
 
-/-- The complete cache setup computes the relevant entries and the three
-score tables in quadratic time. -/
-theorem exec {w m d W u table origin : ℕ} (hd : d ≤ m) (x : Data 117)
-    (hr : ∀ i, Ready (x.comap (bank i)) m d W u (weightBase m table (stageID i))
+private theorem exec_stages {w m d W u table origin : ℕ} (hd : d ≤ m) (x : Data 312)
+    (is : List (Fin 8)) (hn : is.Nodup)
+    (hr : ∀ i ∈ is, Ready (x.comap (bank i)) m d W u (weightBase m table (stageID i))
       (stageBase m origin (stageID i)) (stageID i))
     (hwidth : scoreWordWidth m u ≤ w) (hfit : Fits w (cacheStart origin m + 61 * DenseCacheSetup.length m))
     (hcoords : Fits w (m + W)) (hgap : table + 122 * (m + 1) + 2 ≤ cacheStart origin m)
-    (hu : u ≤ m + 1) :
-    ∃ y, ExecWithin w code x y ((78 * letters + 205974) * (m + 1) ^ 2) ∧
-      (∀ s ∈ sparseStages, Memory m d W u (weightBase m table s) (stageBase m origin s) s y.mem) ∧
+    (hu : u ≤ m + 1)
+    (hdone : ∀ i ∉ is, Memory m d W u (weightBase m table (stageID i))
+      (stageBase m origin (stageID i)) (stageID i) x.mem) :
+    ∃ y, ExecWithin w (stagesCode is) x y ((26 * letters + 68658) * (m + 1)^2 * is.length + 1) ∧
+      (∀ i, Memory m d W u (weightBase m table (stageID i)) (stageBase m origin (stageID i)) (stageID i) y.mem) ∧
       ∀ a, (a < table ∨ table + 122 * (m + 1) ≤ a) →
         (a < cacheStart origin m ∨ cacheStart origin m + 61 * DenseCacheSetup.length m ≤ a) →
         y.mem a = x.mem a := by
-  obtain ⟨y0, hy0, hm0, hf0, hr0⟩ := exec_stage hd 0 x (hr 0) hwidth hfit hcoords hgap
-  obtain ⟨y1, hy1, hm1, hf1, hr1⟩ := exec_stage hd 1 y0
-    ((hr 1).frame (hr0 1 (by decide))) hwidth hfit hcoords hgap
-  obtain ⟨y2, hy2, hm2, hf2, _⟩ := exec_stage hd 2 y1
-    ((hr 2).frame ((hr1 2 (by decide)).trans (hr0 2 (by decide)))) hwidth hfit hcoords hgap
   have hcost (s : Fin 61) :
       time m u s ≤ (26 * letters + 68658) * (m + 1) ^ 2 := by
     have hsq : m + 1 ≤ (m + 1) ^ 2 := by rw [pow_two]; exact Nat.le_mul_of_pos_right _ (by omega)
@@ -188,31 +186,68 @@ theorem exec {w m d W u table origin : ℕ} (hd : d ≤ m) (x : Data 117)
       _ ≤ 26 * (letters * (m + 1) ^ 2) + 68640 * (m + 1) + 11 * (m + 1) + 7 := by omega
       _ ≤ 26 * (letters * (m + 1) ^ 2) + 68658 * (m + 1) ^ 2 := by omega
       _ = _ := by ring
-  refine ⟨y2, (hy0.seq (hy1.seq hy2)).mono ?_, ?_, ?_⟩
-  · calc
-      _ ≤ 3 * ((26 * letters + 68658) * (m + 1) ^ 2) := by
-        have h₀ := hcost (stageID 0)
-        have h₁ := hcost (stageID 1)
-        have h₂ := hcost (stageID 2)
+  induction is generalizing x with
+  | nil =>
+    have he : x.set 0 (x.regs 0) = x := by cases x; simp [Data.set]
+    have h : ExecWithin w (stagesCode []) x x 1 := by
+      simpa only [stagesCode, he] using (ExecWithin.copy (w := w) (B := .standard) (x := x) (d := 0) (s := 0))
+    exact ⟨x, by simpa only [List.length_nil, Nat.mul_zero, Nat.zero_add] using h,
+      fun i => hdone i (by simp), fun _ _ _ => rfl⟩
+  | cons i is ih =>
+    obtain ⟨hni, hn'⟩ := List.nodup_cons.mp hn
+    obtain ⟨z, hz, hm, hf, hzregs⟩ := exec_stage hd i x (hr i List.mem_cons_self) hwidth hfit hcoords hgap
+    have hNext (j : Fin 8) (hj : j ∈ is) : Ready (z.comap (bank j)) m d W u
+        (weightBase m table (stageID j)) (stageBase m origin (stageID j)) (stageID j) :=
+      (hr j (List.mem_cons_of_mem i hj)).frame (hzregs j (by intro he; subst j; exact hni hj))
+    have hDone (j : Fin 8) (hj : j ∉ is) : Memory m d W u
+        (weightBase m table (stageID j)) (stageBase m origin (stageID j)) (stageID j) z.mem := by
+      by_cases he : j = i
+      · subst j
+        exact hm
+      · exact memory_frame (fun h => he (stageID_inj h)) hgap
+          (hdone j (fun hp => (List.mem_cons.mp hp).elim he hj)) hf
+    obtain ⟨y, hy, hAll, hyFrame⟩ := ih z hn' hNext hDone
+    refine ⟨y, (hz.seq hy).mono ?_, hAll, ?_⟩
+    · rw [List.length_cons, Nat.mul_succ]
+      have := hcost (stageID i)
+      omega
+    · intro a ha hb
+      have h₀ (s : Fin 61) : a < weightBase m table s ∨ weightBase m table s + 2 * (m + 1) ≤ a := by
+        have h := Nat.mul_le_mul_right (2 * (m + 1)) s.isLt
+        rw [Nat.succ_mul, show 61 * (2 * (m + 1)) = 122 * (m + 1) by ring] at h
+        unfold weightBase
         omega
+      have h₁ (s : Fin 61) : a < stageBase m origin s ∨ stageBase m origin s + DenseCacheSetup.length m ≤ a := by
+        have h := Nat.mul_le_mul_right (DenseCacheSetup.length m) s.isLt
+        rw [Nat.succ_mul] at h
+        unfold stageBase
+        omega
+      exact (hyFrame a ha hb).trans (hf a (h₁ _) (h₀ _))
+
+/-- Compute the relevant caches and weight tables in quadratic time. -/
+theorem exec {w m d W u table origin : ℕ} (hd : d ≤ m) (x : Data 312)
+    (hr : ∀ i, Ready (x.comap (bank i)) m d W u (weightBase m table (stageID i))
+      (stageBase m origin (stageID i)) (stageID i))
+    (hwidth : scoreWordWidth m u ≤ w) (hfit : Fits w (cacheStart origin m + 61 * DenseCacheSetup.length m))
+    (hcoords : Fits w (m + W)) (hgap : table + 122 * (m + 1) + 2 ≤ cacheStart origin m)
+    (hu : u ≤ m + 1) :
+    ∃ y, ExecWithin w code x y ((208 * letters + 549265) * (m + 1) ^ 2) ∧
+      (∀ s ∈ sparseStageList, Memory m d W u (weightBase m table s) (stageBase m origin s) s y.mem) ∧
+      ∀ a, (a < table ∨ table + 122 * (m + 1) ≤ a) →
+        (a < cacheStart origin m ∨ cacheStart origin m + 61 * DenseCacheSetup.length m ≤ a) →
+        y.mem a = x.mem a := by
+  obtain ⟨y, hy, hm, hf⟩ := exec_stages hd x (List.finRange 8) (List.nodup_finRange 8)
+    (fun i _ => hr i) hwidth hfit hcoords hgap hu
+    (fun i hi => (hi (List.mem_finRange i)).elim)
+  refine ⟨y, hy.mono ?_, ?_, hf⟩
+  · rw [List.length_finRange]
+    have hs : 1 ≤ (m + 1)^2 := pow_pos (Nat.succ_pos m) _
+    calc
+      _ = (208 * letters + 549264) * (m + 1)^2 + 1 := by ring
+      _ ≤ (208 * letters + 549264) * (m + 1)^2 + (m + 1)^2 := Nat.add_le_add_left hs _
       _ = _ := by ring
   · intro s hs
-    obtain ⟨k, rfl⟩ := (stageID_range s).mp hs
-    fin_cases k
-    · exact memory_frame (by decide) hgap (memory_frame (by decide) hgap hm0 hf1) hf2
-    · exact memory_frame (by decide) hgap hm1 hf2
-    · exact hm2
-  · intro a ha hb
-    have h₀ (s : Fin 61) : a < weightBase m table s ∨ weightBase m table s + 2 * (m + 1) ≤ a := by
-      have h := Nat.mul_le_mul_right (2 * (m + 1)) s.isLt
-      rw [Nat.succ_mul, show 61 * (2 * (m + 1)) = 122 * (m + 1) by ring] at h
-      unfold weightBase
-      omega
-    have h₁ (s : Fin 61) : a < stageBase m origin s ∨ stageBase m origin s + DenseCacheSetup.length m ≤ a := by
-      have h := Nat.mul_le_mul_right (DenseCacheSetup.length m) s.isLt
-      rw [Nat.succ_mul] at h
-      unfold stageBase
-      omega
-    exact (hf2 a (h₁ _) (h₀ _)).trans ((hf1 a (h₁ _) (h₀ _)).trans (hf0 a (h₁ _) (h₀ _)))
+    obtain ⟨i, rfl⟩ := (stageID_range s).mp hs
+    exact hm i
 
 end Rubik.Cube.Slotnet61.CacheSetup

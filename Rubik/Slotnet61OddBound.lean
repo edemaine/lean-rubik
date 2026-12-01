@@ -158,10 +158,10 @@ theorem solve_odd {m u W : ℕ} (hm : 0 < m) (hu : 0 < u) (hW : 0 < W)
 theorem odd_cube_upper (ε : ℝ) (hε : 0 < ε) :
     ∀ᶠ m : ℕ in atTop, ∀ scramble : List (Odd.Move m),
       ∃ word : List (Odd.Move m), Odd.execute word (Odd.execute scramble Odd.solved) = Odd.solved ∧
-        (word.length : ℝ) ≤ (1827 / 125 + ε) *
+        (word.length : ℝ) ≤ (14333 / 1000 + ε) *
           (2 * ((m : ℝ) + 1) + 1) ^ 2 / lg (2 * ((m : ℝ) + 1) + 1) := by
   let K : ℝ := (Odd.exceptionalConstant : ℝ) + oddSampleWordBound
-  let c : ℝ := 1827 / 125 + ε / 2
+  let c : ℝ := 14333 / 1000 + ε / 2
   let δ : ℝ := (ε / 2) / c
   have hc : 0 < c := by unfold c; positivity
   have hδ : 0 < δ := by unfold δ; positivity
@@ -180,7 +180,7 @@ theorem odd_cube_upper (ε : ℝ) (hε : 0 < ε) :
   push_cast at hj
   have hlen' : (word.length : ℝ) ≤ realGridBudget (K + sampleWordBound) x := hlen.trans hj
   let n : ℝ := 2 * ((m : ℝ) + 1) + 1
-  have hfactor : c * (1 + δ) = 1827 / 125 + ε := by
+  have hfactor : c * (1 + δ) = 14333 / 1000 + ε := by
     change c * (1 + (ε / 2) / c) = _
     rw [mul_add, mul_one, mul_comm c, div_mul_cancel₀ _ hc.ne']
     unfold c

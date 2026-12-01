@@ -21,7 +21,7 @@ noncomputable def Entry.queryMask {m : ℕ} (e : Entry m) (scramble : List (Move
 
 theorem Entry.trial_fields {m : ℕ} (e : Entry m) (u : ℕ) (scramble : List (Move m))
     (j : Fin m) (p : Fin m → Option EvenWires) (rank : EvenWires ≃ Fin letters)
-    (a c : Fin letters) (hi : e.stage = 0 ∨ e.stage = 1 ∨ e.stage = 31) :
+    (a c : Fin letters) (hi : e.stage ∈ sparseStageList) :
     let term := e.trial u scramble j p (rank.symm a) (rank.symm c)
     (if e.column ≠ j then unset e.stage else 1) = term.divisor ∧
       (if e.column ≠ j then
@@ -54,7 +54,7 @@ structure TrialRecordRegisters {m : ℕ} (e : Entry m) (u base sel ptr choice : 
 theorem exec_trial_record {m u W base sel ptr choice : ℕ} (e : Entry m)
     (scramble : List (Move m)) (j : Fin m) (p : Fin m → Option EvenWires)
     (rank : EvenWires ≃ Fin letters) (a c : Fin letters) (x : Data 18)
-    (hi : e.stage = 0 ∨ e.stage = 1 ∨ e.stage = 31)
+    (hi : e.stage ∈ sparseStageList)
     (hr : TrialRecordRegisters e u base sel ptr choice j c x)
     (hquery : e.column ≠ j → x.regs ColumnTrialRecordRAM.mask = e.queryMask scramble j rank a c)
     (hspace : Fits W (base + 4)) (hmask : Fits W (x.regs ColumnTrialRecordRAM.mask))

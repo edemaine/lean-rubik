@@ -1,7 +1,6 @@
 module
 
 public import Rubik.Slotnet61Plan
-public import Rubik.Slotnet61ChoiceDistribution
 public import Rubik.Slotnet61Layout
 import Mathlib.Tactic
 
@@ -36,15 +35,10 @@ theorem routeBit_sorts (q : BalancedColoring) :
   rw [hword, physicalStages_color]
   exact h.2.1
 
-theorem routeBit_rare (q : BalancedColoring) (i : Fin 61) (hi : i = 0 ∨ i = 1 ∨ i = 31) :
+theorem routeBit_rare (q : BalancedColoring) (i : Fin 61) (hi : i ∈ sparseStageList) :
     routeBit q (stageAt i) = rareBit i q := by
-  have h := (Classical.choose_spec (exists_plan q)).2.2
-  rcases hi with rfl | rfl | rfl
-  · simpa [routeBit, stageNumber_stageAt, rareBit] using
-      congrArg (fun b : Option Bool => b.getD false) h.1
-  · simpa [routeBit, stageNumber_stageAt, rareBit] using
-      congrArg (fun b : Option Bool => b.getD false) h.2.1
-  · simpa [routeBit, stageNumber_stageAt, rareBit] using
-      congrArg (fun b : Option Bool => b.getD false) h.2.2
+  have h := (Classical.choose_spec (exists_plan q)).2.2 i hi
+  simpa only [routeBit, stageNumber_stageAt, Option.getD_some] using
+    congrArg (fun b : Option Bool => b.getD false) h
 
 end Rubik.Cube.Slotnet61

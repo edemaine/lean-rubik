@@ -22,19 +22,21 @@ def on : ℕ := 17 * (den / 16)
 def inverse : ℕ := 16 * (den / 17)
 
 def unset (stage : Fin 61) : ℕ :=
-  den + if stage = 0 then (den / (16 * 735471)) * 10511 else
-    if stage = 1 then (den / (16 * 735471)) * 483 else
-    if stage = 31 then (den / (16 * 12870)) * 722 else 0
+  den + (den / (16 * rareDenominator stage)) * rareNumerator stage
 
 theorem den_pos : 0 < den := by decide
 
 theorem unset_pos (stage : Fin 61) : 0 < unset stage :=
   den_pos.trans_le (Nat.le_add_right ..)
 
+theorem unset_le (stage : Fin 61) : unset stage ≤ 2 * den := by
+  unfold unset rareDenominator rareNumerator
+  split_ifs <;> norm_num [den] <;> omega
+
 theorem unset_cast (stage : Fin 61) :
     (unset stage : ℚ) = den * (1 + rareRateRat stage / 16) := by
-  unfold unset rareRateRat
-  split_ifs <;> norm_num [den]
+  unfold unset rareRateRat rareDenominator
+  split_ifs <;> push_cast <;> norm_num [den] <;> ring
 
 private theorem on_cast : (on : ℚ) = den * (17 / 16) := by norm_num [on, den]
 
@@ -184,7 +186,7 @@ private theorem factor_le (stage : Fin 61) (scramble : List (Move m))
     (r c : Fin m) (b : EvenWires) (a : Option EvenWires) :
     factor stage scramble r c b a ≤ 2 * den := by
   cases a with
-  | none => unfold factor unset; split_ifs <;> norm_num [den]
+  | none => exact unset_le stage
   | some a => unfold factor; simp only [Option.elim_some]; split <;> norm_num [on, off, den]
 
 theorem product_le (stage : Fin 61) (scramble : List (Move m))

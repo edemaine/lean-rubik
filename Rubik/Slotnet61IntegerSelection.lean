@@ -138,7 +138,7 @@ def trialTerms (blocks : List (SelectionBlock m)) : ℕ :=
 
 theorem gridTrialTerms_le {u W : ℕ} (hu : 0 < u) (D : Finset (Fin m))
     (scramble : List (Move m)) :
-    trialTerms (gridSelection u W D) ≤ 6 * letters ^ 2 * m ^ 2 := by
+    trialTerms (gridSelection u W D) ≤ 16 * letters ^ 2 * m ^ 2 := by
   simp only [trialTerms, adjacent_length u scramble, ← Finset.mul_sum]
   change letters * (letters * visits (SelectionBlock.events u scramble (gridSelection u W D))) ≤ _
   refine (Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ (gridSelection_visits_le hu D scramble))).trans_eq ?_
@@ -147,10 +147,10 @@ theorem gridTrialTerms_le {u W : ℕ} (hu : 0 < u) (D : Finset (Fin m))
 theorem incidentScore_le {u W : ℕ} (hu : 0 < u) (D : Finset (Fin m))
     (scramble : List (Move m)) (j : Fin m) (p : Fin m → Option EvenWires) :
     incidentScore u scramble (gridSelection u W D) j p ≤
-      6 * m ^ 3 * letters * (2 * den) ^ (11440 * u) := by
+      16 * m ^ 3 * letters * (2 * den) ^ (11440 * u) := by
   let blocks := gridSelection u W D
   let maxScore := m * letters * (2 * den) ^ (11440 * u)
-  have hlen : (adjacent blocks j).length ≤ 6 * m ^ 2 := by
+  have hlen : (adjacent blocks j).length ≤ 16 * m ^ 2 := by
     rw [adjacent_length u scramble]
     refine (Finset.single_le_sum (f := fun k =>
       (incident (SelectionBlock.events u scramble blocks) k).length)
@@ -167,7 +167,7 @@ theorem incidentScore_le {u W : ℕ} (hu : 0 < u) (D : Finset (Fin m))
     _ = (adjacent blocks j).length * maxScore := by
       change (List.map (Function.const _ maxScore) (adjacent blocks j)).sum = _
       rw [List.map_const, List.sum_replicate, nsmul_eq_mul, Nat.cast_id]
-    _ ≤ (6 * m ^ 2) * maxScore := Nat.mul_le_mul_right _ hlen
+    _ ≤ (16 * m ^ 2) * maxScore := Nat.mul_le_mul_right _ hlen
     _ = _ := by dsimp [maxScore]; ring
 
 /-- A single word holds a complete trial score. Its width is logarithmic when
@@ -178,7 +178,7 @@ def scoreWordWidth (m u : ℕ) : ℕ :=
 theorem incidentScore_fits {u W : ℕ} (hu : 0 < u) (D : Finset (Fin m))
     (scramble : List (Move m)) (j : Fin m) (p : Fin m → Option EvenWires) :
     Cslib.WordRAM.Fits (scoreWordWidth m u) (incidentScore u scramble (gridSelection u W D) j p) := by
-  have ha : 6 * letters < 2 ^ 84 := by norm_num [letters]
+  have ha : 16 * letters < 2 ^ 84 := by norm_num [letters]
   let l := Nat.log2 (m + 1) + 1
   have hm : m ≤ 2 ^ l :=
     le_of_lt ((Nat.lt_succ_self m).trans ((Nat.log2_lt (by omega)).mp (Nat.lt_succ_self _)))
@@ -186,8 +186,8 @@ theorem incidentScore_fits {u W : ℕ} (hu : 0 < u) (D : Finset (Fin m))
   change incidentScore u scramble (gridSelection u W D) j p < 2 ^ scoreWordWidth m u
   apply (incidentScore_le hu D scramble j p).trans_lt
   calc
-    _ = (6 * letters) * m ^ 3 * (2 * den) ^ (11440 * u) := by ring
-    _ ≤ (6 * letters) * (2 ^ l) ^ 3 * (2 ^ 44) ^ (11440 * u) :=
+    _ = (16 * letters) * m ^ 3 * (2 * den) ^ (11440 * u) := by ring
+    _ ≤ (16 * letters) * (2 ^ l) ^ 3 * (2 ^ 44) ^ (11440 * u) :=
       Nat.mul_le_mul (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hm _)) (Nat.pow_le_pow_left hd _)
     _ < 2 ^ 84 * (2 ^ l) ^ 3 * (2 ^ 44) ^ (11440 * u) :=
       Nat.mul_lt_mul_of_pos_right (Nat.mul_lt_mul_of_pos_right ha (by positivity)) (by positivity)
