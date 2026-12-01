@@ -70,7 +70,7 @@ def secondInput (q : BalancedColoring) : EightMask 16 :=
 
 def inputPair (q : BalancedColoring) : EightMask 24 × EightMask 16 := (firstInput q, secondInput q)
 
-private def fullMask : EightMask 24 := ⟨255#24, by decide⟩
+def fullMask : EightMask 24 := ⟨255#24, by decide⟩
 
 private def tailMask (q : BalancedColoring) : BitVec 16 :=
   pack (secondFlag ∘ q.val ∘ Fin.natAdd 8)
@@ -81,10 +81,10 @@ def permuteColoring (p : Equiv.Perm (Fin 24)) : Equiv.Perm BalancedColoring wher
   left_inv q := Subtype.ext (by funext i; simp)
   right_inv q := Subtype.ext (by funext i; simp)
 
-private def swapColoring (swaps : List (Fin 24 × Fin 24)) : Equiv.Perm BalancedColoring :=
+def swapColoring (swaps : List (Fin 24 × Fin 24)) : Equiv.Perm BalancedColoring :=
   permuteColoring (wirePermutation swaps).symm
 
-private theorem swapColoring_val (swaps : List (Fin 24 × Fin 24)) (q : BalancedColoring) :
+theorem swapColoring_val (swaps : List (Fin 24 × Fin 24)) (q : BalancedColoring) :
     (swapColoring swaps q).val = eval colorSwap swaps q.val :=
   (colorSwap_word swaps q.val).symm
 
@@ -94,7 +94,7 @@ private theorem firstInput_swapColoring (swaps : List (Fin 24 × Fin 24)) (q : B
   rw [swapColoring_val, packing_commutes]
   rfl
 
-private theorem firstInput_iff_canonical (x : EightMask 24) (q : BalancedColoring) :
+theorem firstInput_iff_canonical (x : EightMask 24) (q : BalancedColoring) :
     firstInput q = x ↔ firstInput (swapColoring (firstSplitSwaps x) q) = fullMask := by
   have hroute := split24ChoiceWord_routes x
   change eval bitSwap (firstSplitSwaps x) x.val = fullMask.val at hroute
@@ -107,7 +107,7 @@ private theorem firstInput_iff_canonical (x : EightMask 24) (q : BalancedColorin
     apply (eval bitSwap (firstSplitSwaps x)).injective
     rw [← firstInput_swapColoring, he, hroute]
 
-private theorem splitColoring_eq (q : BalancedColoring) (x : EightMask 24)
+theorem splitColoring_eq (q : BalancedColoring) (x : EightMask 24)
     (h : firstInput q = x) :
     splitColoring q = swapColoring (firstSplitSwaps x) q := by
   apply Subtype.ext
@@ -305,7 +305,7 @@ private theorem normalized_values (q : BalancedColoring) :
   exact congrArg (fun p : Equiv.Perm (Fin 24 → Color) => p (splitColoring q).val)
     (lift_right_word (n := 8) (C := Color) (secondSplitSwaps (secondInput q))).symm
 
-private theorem reorders_join {n m : ℕ} {a x : Fin n → Color} {b y : Fin m → Color}
+theorem reorders_join {n m : ℕ} {a x : Fin n → Color} {b y : Fin m → Color}
     (hl : Reorders a x) (hr : Reorders b y) :
     Reorders (Fin.addCases a b) (Fin.addCases x y) := by
   obtain ⟨p, rfl⟩ := hl
@@ -519,6 +519,10 @@ private def pairMaskEquiv {a b : Color} (hab : a ≠ b) : PairColoring a b ≃ F
     ⟨fun q r h => Subtype.ext (pairFlag_inj q.property r.property (congrArg Subtype.val h)),
       pairMask_surjective hab⟩
 
+theorem pairColoring_card {a b : Color} (hab : a ≠ b) [Fintype (PairColoring a b)] :
+    Fintype.card (PairColoring a b) = 70 :=
+  (Fintype.card_congr (pairMaskEquiv hab)).trans (weightMask_card 8 4)
+
 private def finisherMasks : BalancedColoring ≃
     (EightMask 24 × EightMask 16) × (FourMask × FourMask × FourMask) :=
   finisherColorings.trans ((Equiv.refl _).prodCongr
@@ -540,7 +544,7 @@ private theorem finisherMasks_values (q : BalancedColoring) :
   rw [finisherColorings_values]
   rfl
 
-private theorem filter_first_card {A B C : Type*} [Fintype A] [Fintype B] [Fintype C]
+theorem filter_first_card {A B C : Type*} [Fintype A] [Fintype B] [Fintype C]
     (e : A ≃ B × C) (test : B → Bool) :
     (Finset.univ.filter fun q : A => test (e q).1).card * Fintype.card B =
       (Finset.univ.filter fun x : B => test x).card * Fintype.card A := by

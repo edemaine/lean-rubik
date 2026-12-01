@@ -87,10 +87,15 @@ noncomputable def finishThirdAfter (q : RightColoring)
   (finisher 2 (pairMask (by decide)
     (⟨secondRight q r, (secondSplit_reorders q r).2⟩ : PairColoring 4 5))).word
 
+noncomputable def firstRouteAt (x : EightMask 24) (q : BalancedColoring) (h : firstInput q = x) :
+    Route split24 x.val 255#24 :=
+  select (fun r => score firstWeights r.word +
+    score (finisherWeights 0) (finishFirstAfter q (h.symm ▸ r)))
+    (firstCandidates x)
+    ⟨split24ChoiceWord x, split24ChoiceWord_length _, split24ChoiceWord_routes _⟩
+
 noncomputable def firstRoute (q : BalancedColoring) : Route split24 (firstInput q).val 255#24 :=
-  select (fun r => score firstWeights r.word + score (finisherWeights 0) (finishFirstAfter q r))
-    (firstCandidates (firstInput q))
-    ⟨split24ChoiceWord (firstInput q), split24ChoiceWord_length _, split24ChoiceWord_routes _⟩
+  firstRouteAt (firstInput q) q rfl
 
 noncomputable def rightInput (q : BalancedColoring) : RightColoring :=
   ⟨firstRight q (firstRoute q), (firstSplit_reorders q (firstRoute q)).2⟩
