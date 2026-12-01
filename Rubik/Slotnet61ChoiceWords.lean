@@ -7,14 +7,14 @@ import Mathlib.Tactic
 /-! Select a route from the binary mask alone. This keeps the other colors
 available for the smaller split without biasing the choice word. -/
 
-@[expose] public section
+public section
 
 namespace Rubik.Cube.Slotnet61
 
 open Network TwoOptionNetwork
 
 /-- The wire swaps selected by a stagewise choice word. -/
-def chosenSwaps {n : ℕ} (stages : List (SwapOptions n)) (bits : List Bool) :
+@[expose] def chosenSwaps {n : ℕ} (stages : List (SwapOptions n)) (bits : List Bool) :
     List (Fin n × Fin n) :=
   (stages.zipWith (fun t b => t b) bits).flatten
 
@@ -140,6 +140,11 @@ private theorem seededWord_bits {n : ℕ} (s t t₀ t₁ t₂ : SwapOptions n) (
   dsimp only
   simp only [seededWord, List.getElem?_cons_succ, controlledPrefixPreimage_bit valid first second s t _ x hx]
   exact greedyWord_bits t₀ t₁ t₂ tail target _ h
+
+theorem split24ChoiceWord_prefix (x : EightMask 24) :
+    (split24ChoiceWord x)[0]? = some (split24FirstOn.testBit x.val.toNat) ∧
+    (split24ChoiceWord x)[1]? = some (split24SecondOn.testBit x.val.toNat) :=
+  ⟨rfl, rfl⟩
 
 theorem split24ChoiceWord_bits (x : EightMask 24) :
     (split24ChoiceWord x)[2]? = some (split24ThirdOn.testBit x.val.toNat) ∧

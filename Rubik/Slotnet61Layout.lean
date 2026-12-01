@@ -90,9 +90,57 @@ theorem compileStage_action {m : ℕ} (hm : 2 ≤ m) (i : Fin 61) {u : ℕ} (hu 
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 0 in
+private theorem batch0_word_limits :
+    physicalBatch0.all (fun t => decide (t.baseline.length ≤ 64 ∧ t.switch.length ≤ 16)) = true := by
+  decide +kernel
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 0 in
+private theorem batch1_word_limits :
+    physicalBatch1.all (fun t => decide (t.baseline.length ≤ 64 ∧ t.switch.length ≤ 16)) = true := by
+  decide +kernel
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 0 in
+private theorem batch2_word_limits :
+    physicalBatch2.all (fun t => decide (t.baseline.length ≤ 64 ∧ t.switch.length ≤ 16)) = true := by
+  decide +kernel
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 0 in
+private theorem batch3_word_limits :
+    physicalBatch3.all (fun t => decide (t.baseline.length ≤ 64 ∧ t.switch.length ≤ 16)) = true := by
+  decide +kernel
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 0 in
+private theorem batch4_word_limits :
+    physicalBatch4.all (fun t => decide (t.baseline.length ≤ 64 ∧ t.switch.length ≤ 16)) = true := by
+  decide +kernel
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 0 in
+private theorem batch5_word_limits :
+    physicalBatch5.all (fun t => decide (t.baseline.length ≤ 64 ∧ t.switch.length ≤ 16)) = true := by
+  decide +kernel
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 0 in
+private theorem batch6_word_limits :
+    physicalBatch6.all (fun t => decide (t.baseline.length ≤ 64 ∧ t.switch.length ≤ 16)) = true := by
+  decide +kernel
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 0 in
+private theorem batch7_word_limits :
+    physicalBatch7.all (fun t => decide (t.baseline.length ≤ 64 ∧ t.switch.length ≤ 16)) = true := by
+  decide +kernel
+
 private theorem physical_word_limits :
     physicalStages.all (fun t => decide (t.baseline.length ≤ 64 ∧ t.switch.length ≤ 16)) = true := by
-  decide +kernel
+  simp only [physicalStages, List.all_append, batch0_word_limits, batch1_word_limits,
+    batch2_word_limits, batch3_word_limits, batch4_word_limits, batch5_word_limits,
+    batch6_word_limits, batch7_word_limits, Bool.and_self]
 
 theorem stageWord_limits (i : Fin 61) : (stageAt i).baseline.length ≤ 64 ∧ (stageAt i).switch.length ≤ 16 :=
   of_decide_eq_true (List.all_eq_true.mp physical_word_limits _ (stageAt_mem i))
