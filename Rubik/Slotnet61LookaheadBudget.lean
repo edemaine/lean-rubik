@@ -12,29 +12,29 @@ namespace Rubik.Cube.Slotnet61.Lookahead
 
 open Finset Slotnet59
 
-noncomputable def rareEvent (i : Fin 61) (q : BalancedColoring) : Bool :=
-  rareChoice i (bitAt q (stageAt i))
+noncomputable def rareEvent (policy : RoutingPolicy) (i : Fin 61) (q : BalancedColoring) : Bool :=
+  rareChoice i (bitAt policy q (stageAt i))
 
-def CertifiedRates : Prop :=
+def CertifiedRates (policy : RoutingPolicy) : Prop :=
   ∀ i : Fin 61, (parameters i).limit < (parameters i).width →
-    ((univ.filter fun q : BalancedColoring => rareEvent i q).card : ℝ) ≤
+    ((univ.filter fun q : BalancedColoring => rareEvent policy i q).card : ℝ) ≤
       rate i * Fintype.card BalancedColoring
 
-private theorem heavy_column_rate {m : ℕ} (rates : CertifiedRates) (i : Fin 61) (u : ℕ)
+private theorem heavy_column_rate {m : ℕ} {policy : RoutingPolicy} (rates : CertifiedRates policy) (i : Fin 61) (u : ℕ)
     (scramble : List (Move m)) (rows : List (Fin (m + 1))) (hr : rows.Nodup)
     (hr0 : 0 ∉ rows) (hlen : rows.length ≤ blockWidth i u) (col : Fin m) (hcol : col.succ ∉ rows) :
     ((univ.filter fun pick : Fin m → EvenWires => blockLimit i u <
       (OneTurnStage.columnSetting rows
-        (fun c r => rareChoice i (choicesFor (scramble ++ sampleRows pick) (stageAt i) c r))
+        (fun c r => rareChoice i (choicesFor policy (scramble ++ sampleRows pick) (stageAt i) c r))
         col.succ).card).card : ℝ) ≤
       (4095 / 4096 : ℝ) ^ u * Fintype.card (Fin m → EvenWires) := by
   classical
   by_cases hs : (parameters i).limit < (parameters i).width
-  · exact heavy_event_column_rate (rareEvent i) (rate i) _ (rates i hs)
+  · exact heavy_event_column_rate (rareEvent policy i) (rate i) _ (rates i hs)
       scramble rows hr hr0 col hcol (rarity_decay i u rows.length hlen)
   · let bad := univ.filter fun pick : Fin m → EvenWires => blockLimit i u <
       (OneTurnStage.columnSetting rows
-        (fun c r => rareChoice i (choicesFor (scramble ++ sampleRows pick) (stageAt i) c r))
+        (fun c r => rareChoice i (choicesFor policy (scramble ++ sampleRows pick) (stageAt i) c r))
         col.succ).card
     have hempty : bad = ∅ := by
       apply eq_empty_iff_forall_notMem.mpr
@@ -50,16 +50,16 @@ def overweightCost {m : ℕ} (i : Fin 61) (u : ℕ) (cols : List (Fin (m + 1)))
     (choices : Fin (m + 1) → Fin (m + 1) → Bool) (blocks : List (List (Fin (m + 1)))) : ℕ :=
   (blocks.map fun b => b.length * (heavies i u b cols choices).length).sum
 
-private theorem mean_overweight {m : ℕ} (i : Fin 61) {u : ℕ} (rates : CertifiedRates) (hu : 0 < u)
+private theorem mean_overweight {m : ℕ} (i : Fin 61) {u : ℕ} {policy : RoutingPolicy} (rates : CertifiedRates policy) (hu : 0 < u)
     (scramble : List (Move m)) (rows cols : List (Fin (m + 1))) (hr : rows.Nodup)
     (hr0 : 0 ∉ rows) (hc0 : 0 ∉ cols) (hdis : List.Disjoint rows cols) :
     mean (fun pick : Fin m → EvenWires => (overweightCost i u cols
-      (choicesFor (scramble ++ sampleRows pick) (stageAt i))
+      (choicesFor policy (scramble ++ sampleRows pick) (stageAt i))
       (RowChunks.chunks (blockWidth i u) rows) : ℝ)) ≤
       rows.length * cols.length * (4095 / 4096 : ℝ) ^ u := by
   let blocks := RowChunks.chunks (blockWidth i u) rows
   let choices (a : Fin m → EvenWires) c r :=
-    rareChoice i (choicesFor (scramble ++ sampleRows a) (stageAt i) c r)
+    rareChoice i (choicesFor policy (scramble ++ sampleRows a) (stageAt i) c r)
   let ρ : ℝ := (4095 / 4096) ^ u
   let bound (block : List (Fin (m + 1))) : ℝ := block.length * (cols.length * ρ)
   have hcol (block : List (Fin (m + 1))) (hb : block ∈ blocks) (col : Fin (m + 1)) (hc : col ∈ cols) :
@@ -100,15 +100,15 @@ private theorem mean_overweight {m : ℕ} (i : Fin 61) {u : ℕ} (rates : Certif
   simpa only [overweightCost, heavies, Nat.cast_list_sum, List.map_map, Function.comp_def, Nat.cast_mul,
     ← mul_assoc] using h
 
-private theorem mean_stage_length {m : ℕ} (i : Fin 61) {u : ℕ} (rates : CertifiedRates) (hu : 0 < u)
+private theorem mean_stage_length {m : ℕ} (i : Fin 61) {u : ℕ} {policy : RoutingPolicy} (rates : CertifiedRates policy) (hu : 0 < u)
     (scramble : List (Move m)) (rows cols : List (Fin (m + 1))) (hr : rows.Nodup)
     (hr0 : 0 ∉ rows) (hc0 : 0 ∉ cols) (hdis : List.Disjoint rows cols) (hcols : cols.length ≤ m) :
     mean (fun a : Fin m → EvenWires =>
-      ((emitStage i u rows cols (choicesFor (scramble ++ sampleRows a) (stageAt i))).length : ℝ)) ≤
+      ((emitStage i u rows cols (choicesFor policy (scramble ++ sampleRows a) (stageAt i))).length : ℝ)) ≤
       rows.length * ((m : ℝ) / blockWidth i u + 808 + 208 * (2 : ℝ) ^ (176 * u) +
         208 * m * (4095 / 4096 : ℝ) ^ u) + (4 * m + 404) := by
   let blocks := RowChunks.chunks (blockWidth i u) rows
-  let choices (a : Fin m → EvenWires) := choicesFor (scramble ++ sampleRows a) (stageAt i)
+  let choices (a : Fin m → EvenWires) := choicesFor policy (scramble ++ sampleRows a) (stageAt i)
   let rho : ℝ := (4095 / 4096 : ℝ) ^ u
   have hmean := mean_overweight i rates hu scramble rows cols hr hr0 hc0 hdis
   have hlen : blocks.length = rows.length / blockWidth i u + 1 := RowChunks.chunks_length _ _
@@ -162,11 +162,11 @@ private theorem column_rate_sum (m : ℝ) {u : ℕ} (hu : 0 < u) :
   rw [he, Nat.cast_mul]
   field_simp
 
-private theorem mean_strip_length {m : ℕ} {u : ℕ} (rates : CertifiedRates) (hu : 0 < u) (scramble : List (Move m))
+private theorem mean_strip_length {m : ℕ} {u : ℕ} {policy : RoutingPolicy} (rates : CertifiedRates policy) (hu : 0 < u) (scramble : List (Move m))
     (rows cols : List (Fin (m + 1))) (hr : rows.Nodup) (hr0 : 0 ∉ rows)
     (hc0 : 0 ∉ cols) (hdis : List.Disjoint rows cols) (hcols : cols.length ≤ m) :
     mean (fun a : Fin m → EvenWires =>
-      ((emitStrip u rows cols (choicesFor (scramble ++ sampleRows a))).length : ℝ)) ≤
+      ((emitStrip u rows cols (choicesFor policy (scramble ++ sampleRows a))).length : ℝ)) ≤
       rows.length * ((58935591997202100105310603 / 1077168701425558178634080) * ((m : ℝ) / (176 * u)) +
         61 * (808 + 208 * (2 : ℝ) ^ (176 * u) + 208 * m * (4095 / 4096 : ℝ) ^ u)) +
         61 * (4 * m + 404) := by
@@ -175,7 +175,7 @@ private theorem mean_strip_length {m : ℕ} {u : ℕ} (rates : CertifiedRates) (
       208 * m * (4095 / 4096 : ℝ) ^ u) + (4 * m + 404)
   have hs := mean_list_le physicalStages
     (fun (a : Fin m → EvenWires) t => ((emitStage (stageNumber t) u rows cols
-      (choicesFor (scramble ++ sampleRows a) t)).length : ℝ))
+      (choicesFor policy (scramble ++ sampleRows a) t)).length : ℝ))
     (fun t => bound (stageNumber t)) (fun t ht => by
       simpa only [stageAt_stageNumber t ht] using
         mean_stage_length (stageNumber t) rates hu scramble rows cols hr hr0 hc0 hdis hcols)
@@ -198,20 +198,20 @@ noncomputable def gridBudget (m u W : ℕ) : ℝ :=
     61 * (808 + 208 * (2 : ℝ) ^ (176 * u) + 208 * m * (4095 / 4096 : ℝ) ^ u)) +
     ((m : ℝ) / W + 1) * (61 * (4 * m + 404)) + m * sampleWordBound
 
-theorem exists_grid_budget {m : ℕ} {u W : ℕ} (rates : CertifiedRates) (hu : 0 < u) (hW : 0 < W)
+theorem exists_grid_budget {m : ℕ} {u W : ℕ} {policy : RoutingPolicy} (rates : CertifiedRates policy) (hu : 0 < u) (hW : 0 < W)
     (D : Finset (Fin m)) (scramble : List (Move m)) :
     ∃ a : Fin m → EvenWires,
       ((sampleRows a).length : ℝ) +
-        (emitGrid u W D (choicesFor (scramble ++ sampleRows a))).length ≤ gridBudget m u W := by
+        (emitGrid u W D (choicesFor policy (scramble ++ sampleRows a))).length ≤ gridBudget m u W := by
   let coefficient : ℝ := (58935591997202100105310603 / 1077168701425558178634080) * ((m : ℝ) / (176 * u)) +
     61 * (808 + 208 * (2 : ℝ) ^ (176 * u) + 208 * m * (4095 / 4096 : ℝ) ^ u)
   let fixed : ℝ := 61 * (4 * m + 404)
   let strips := partitionStrips D W
   let cost (a : Fin m → EvenWires) : ℝ :=
-    (emitGrid u W D (choicesFor (scramble ++ sampleRows a))).length
+    (emitGrid u W D (choicesFor policy (scramble ++ sampleRows a))).length
   have hs := mean_list_le strips
     (fun (a : Fin m → EvenWires) pair => ((emitStrip u pair.1 pair.2
-      (choicesFor (scramble ++ sampleRows a))).length : ℝ))
+      (choicesFor policy (scramble ++ sampleRows a))).length : ℝ))
     (fun pair => pair.1.length * coefficient + fixed) (fun pair hp => by
       obtain ⟨k, _, rfl⟩ := List.mem_map.mp hp
       let S := stripRowsWithin D W k

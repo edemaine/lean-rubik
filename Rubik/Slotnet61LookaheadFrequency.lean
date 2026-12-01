@@ -33,26 +33,26 @@ noncomputable def secondLocalEvent (i : Fin 61) (a : SecondCoordinates) : Bool :
   rareChoice i ((secondLocalWord a)[i.val - 31]?.getD false)
 
 theorem rareEvent_first (i : Fin 61) (hi : i.val < 31) (q : BalancedColoring) :
-    rareEvent i q = firstLocalEvent i (referenceFirst q).1 := by
-  simp only [rareEvent, bitAt, stageNumber_stageAt, firstLocalEvent, routeWord_append]
+    rareEvent weightedPolicy i q = firstLocalEvent i (referenceFirst q).1 := by
+  simp only [rareEvent, bitAt, stageNumber_stageAt, weightedPolicy, firstLocalEvent, routeWord_append]
   rw [List.getElem?_append_left (hi.trans_eq (firstWord_length q).symm),
     firstWord_coordinates q _ rfl]
 
 theorem rareEvent_second (i : Fin 61) (hi : 31 ≤ i.val) (q : BalancedColoring) :
-    rareEvent i q = secondLocalEvent i (referenceSecond (rightInput q)) := by
-  simp only [rareEvent, bitAt, stageNumber_stageAt, secondLocalEvent, routeWord_append,
+    rareEvent weightedPolicy i q = secondLocalEvent i (referenceSecond (rightInput q)) := by
+  simp only [rareEvent, bitAt, stageNumber_stageAt, weightedPolicy, secondLocalEvent, routeWord_append,
     List.getElem?_append_right ((firstWord_length q).trans_le hi), firstWord_length,
     secondWord_coordinates]
 
 theorem firstEvent_card_mul (i : Fin 61) (hi : i.val < 31) :
-    (univ.filter fun q : BalancedColoring => rareEvent i q).card * 51482970 =
+    (univ.filter fun q : BalancedColoring => rareEvent weightedPolicy i q).card * 51482970 =
       (univ.filter fun a : FirstCoordinates => firstLocalEvent i a).card *
         Fintype.card BalancedColoring := by
   rw [← firstCoordinates_card]
   simpa only [← rareEvent_first i hi] using filter_first_card referenceFirst (firstLocalEvent i)
 
 theorem secondEvent_card_mul (i : Fin 61) (hi : 31 ≤ i.val) :
-    (univ.filter fun q : BalancedColoring => rareEvent i q).card * 63063000 =
+    (univ.filter fun q : BalancedColoring => rareEvent weightedPolicy i q).card * 63063000 =
       (univ.filter fun a : SecondCoordinates => secondLocalEvent i a).card *
         Fintype.card BalancedColoring := by
   let e := lookaheadCoordinates.trans ((Equiv.prodComm FirstCoordinates RightColoring).trans
@@ -69,18 +69,18 @@ theorem rates_of_local_counts
       (univ.filter fun a : FirstCoordinates => firstLocalEvent i a).card ≤ (parameters i).numerator)
     (hsecond : ∀ i : Fin 61, 31 ≤ i.val → (parameters i).limit < (parameters i).width →
       (univ.filter fun a : SecondCoordinates => secondLocalEvent i a).card ≤ (parameters i).numerator) :
-    CertifiedRates := by
+    CertifiedRates weightedPolicy := by
   intro i hs
   have arith {d : ℕ} (hd : (parameters i).denominator = d)
       (c : ℕ)
       (hc : c ≤ (parameters i).numerator)
-      (h : (univ.filter fun a : BalancedColoring => rareEvent i a).card * d =
+      (h : (univ.filter fun a : BalancedColoring => rareEvent weightedPolicy i a).card * d =
         c * Fintype.card BalancedColoring) :
-      ((univ.filter fun a : BalancedColoring => rareEvent i a).card : ℝ) ≤
+      ((univ.filter fun a : BalancedColoring => rareEvent weightedPolicy i a).card : ℝ) ≤
         rate i * Fintype.card BalancedColoring := by
     have hpos : (0 : ℝ) < d := by
       exact_mod_cast (hd ▸ denominator_positive i)
-    have hreal : ((univ.filter fun a : BalancedColoring => rareEvent i a).card : ℝ) * d =
+    have hreal : ((univ.filter fun a : BalancedColoring => rareEvent weightedPolicy i a).card : ℝ) * d =
         (c : ℝ) * Fintype.card BalancedColoring := by exact_mod_cast h
     unfold rate
     rw [hd, div_mul_eq_mul_div]

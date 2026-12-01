@@ -4,7 +4,7 @@ public import Rubik.Slotnet61OddBound
 public import Rubik.Slotnet61LookaheadBudget
 import Mathlib.Tactic
 
-/-! Transfer the lookahead grid budget to whole-cube slice turns. -/
+/-! Transfer certified lookahead frequencies to whole-cube slice-turn bounds. -/
 
 @[expose] public section
 
@@ -13,14 +13,14 @@ namespace Rubik.Cube.Slotnet61.Lookahead
 open Filter Finset Slotnet59
 open scoped Topology
 
-theorem solve_even {m u W : ℕ} (rates : CertifiedRates) (hm : 2 ≤ m) (hu : 0 < u) (hW : 0 < W)
+theorem solve_even {m u W : ℕ} {policy : RoutingPolicy} (rates : CertifiedRates policy) (hm : 2 ≤ m) (hu : 0 < u) (hW : 0 < W)
     (scramble : List (Move m)) :
     ∃ word : List (Move m), Solves word (execute scramble solved) ∧
       (word.length : ℝ) ≤ gridBudget m u W + (exceptionalConstant : ℝ) * (m + 1) + 144 * m * W := by
   obtain ⟨pre, hpre, hpreSolve⟩ := exceptional_preprocess scramble
   obtain ⟨a, ha⟩ := exists_grid_budget rates hu hW (univ : Finset (Fin m)) (scramble ++ pre)
   let main := emitGrid u W (univ : Finset (Fin m))
-    (choicesFor (scramble ++ pre ++ sampleRows a))
+    (choicesFor policy (scramble ++ pre ++ sampleRows a))
   let prefixWord := pre ++ sampleRows a ++ main
   let pairs := sameStripPairs m W
   have hcat (v w : List (Move m)) (q : State m) : execute (v ++ w) q = execute w (execute v q) :=
@@ -40,7 +40,7 @@ theorem solve_even {m u W : ℕ} (rates : CertifiedRates) (hm : 2 ≤ m) (hu : 0
       exact hout (mem_filter.mpr ⟨mem_offDiag.mpr ⟨mem_univ i, mem_univ j, hij⟩, h.symm⟩)
     dsimp only [prefixWord]
     rw [hcat, ← hcat scramble (pre ++ sampleRows a), ← List.append_assoc]
-    exact emitGrid_sorts hm hu W univ (scramble ++ pre ++ sampleRows a) j i
+    exact emitGrid_sorts policy hm hu W univ (scramble ++ pre ++ sampleRows a) j i
       (mem_univ j) (mem_univ i) hdiff
   obtain ⟨word, hsolve, hlen⟩ := even_cube_finish_orbits (by omega) scramble prefixWord pairs
     (fun _ hp => (mem_offDiag.mp (mem_filter.mp hp).1).2.2) hex hdone
@@ -70,7 +70,8 @@ theorem gridBudget_le_real {m : ℕ} {x : ℝ} (hmx : (m : ℝ) ≤ x) (K : ℝ)
       realGridBudgetOf (58935591997202100105310603 / 1077168701425558178634080) (K + sampleWordBound) x :=
   gridBudgetOf_le_real hmx K (58935591997202100105310603 / 1077168701425558178634080) (by norm_num)
 
-theorem even_cube_upper (rates : CertifiedRates) (ε : ℝ) (hε : 0 < ε) :
+/-- The even-cube bound obtained from the local frequency certificate. -/
+theorem even_cube_upper_of_rates {policy : RoutingPolicy} (rates : CertifiedRates policy) (ε : ℝ) (hε : 0 < ε) :
     ∀ᶠ m : ℕ in atTop, ∀ scramble : List (Move m),
       ∃ word : List (Move m), Solves word (execute scramble solved) ∧
         (word.length : ℝ) ≤ (136784 / 10000 + ε) *
@@ -94,7 +95,7 @@ private theorem odd_execute_append {m : ℕ} (a b : List (Odd.Move m)) (q : Odd.
   rw [eval_append]
   rfl
 
-theorem solve_odd {m u W : ℕ} (rates : CertifiedRates) (hm : 0 < m) (hu : 0 < u) (hW : 0 < W)
+theorem solve_odd {m u W : ℕ} {policy : RoutingPolicy} (rates : CertifiedRates policy) (hm : 0 < m) (hu : 0 < u) (hW : 0 < W)
     (scramble : List (Odd.Move m)) :
     ∃ word : List (Odd.Move m), Odd.execute word (Odd.execute scramble Odd.solved) = Odd.solved ∧
       (word.length : ℝ) ≤ gridBudget (m + 1) u W +
@@ -108,7 +109,7 @@ theorem solve_odd {m u W : ℕ} (rates : CertifiedRates) (hm : 0 < m) (hu : 0 < 
   let paddedScramble := original ++ sampled.flatMap Odd.expandMove
   let prepared := Odd.execute (pre ++ sampled) (Odd.execute scramble Odd.solved)
   let padded := prepared ∘ Odd.collapseSticker
-  let main := emitGrid u W D (choicesFor probe)
+  let main := emitGrid u W D (choicesFor policy probe)
   let pairs := (sameStripPairs (m + 1) W).filter fun p => p.1 ∈ D ∧ p.2 ∈ D
   have hm' : 2 ≤ m + 1 := by omega
   have hcat (a b : List (Move (m + 1))) (q : State (m + 1)) :
@@ -138,7 +139,7 @@ theorem solve_odd {m u W : ℕ} (rates : CertifiedRates) (hm : 0 < m) (hu : 0 < 
   have hready (i j : Fin (m + 1)) (hij : i ≠ j) (hout : (i, j) ∉ pairs) :
       orbitColor i.succ j.succ (execute main (execute paddedScramble solved)) =
         orbitColor i.succ j.succ solved := by
-    have h := emitGrid_cell hm' hu W D (choicesFor probe) (execute paddedScramble solved) j i hij.symm
+    have h := emitGrid_cell hm' hu W D (choicesFor policy probe) (execute paddedScramble solved) j i hij.symm
     by_cases hin : i ∈ D ∧ j ∈ D
     · have hdiff : j.val / W ≠ i.val / W := fun h =>
         hout (mem_filter.mpr ⟨mem_filter.mpr
@@ -148,9 +149,9 @@ theorem solve_odd {m u W : ℕ} (rates : CertifiedRates) (hm : 0 < m) (hu : 0 < 
         unfold paddedScramble probe
         rw [hcat, hcat]
         exact sampleOddRows_color a j i (mem_erase.mp hin.2).1 (mem_erase.mp hin.1).1 hij.symm _
-      have hr := emitGrid_cell hm' hu W D (choicesFor probe) (execute probe solved) j i hij.symm
+      have hr := emitGrid_cell hm' hu W D (choicesFor policy probe) (execute probe solved) j i hij.symm
       rw [hcolor] at h
-      have hsort := emitGrid_sorts hm' hu W D probe j i hin.2 hin.1 hdiff
+      have hsort := emitGrid_sorts policy hm' hu W D probe j i hin.2 hin.1 hdiff
       funext k
       exact (faceIndex_injective (congrFun (h.trans hr.symm) k)).trans (congrFun hsort k)
     · rw [ite_eq_right (fun hh => hin ⟨hh.2.1, hh.1⟩), hreach] at h
@@ -188,7 +189,7 @@ theorem solve_odd {m u W : ℕ} (rates : CertifiedRates) (hm : 0 < m) (hu : 0 < 
         exact (mem_erase.mp hD.2).1 (Fin.succ_injective _ (he.symm.trans h)))
   let ordinary := main ++ repair
   have hmainMoves : ∀ v ∈ main, ordinaryMove v :=
-    emitGrid_avoids u W D (choicesFor probe) (Fin.last m) (notMem_erase _ _)
+    emitGrid_avoids u W D (choicesFor policy probe) (Fin.last m) (notMem_erase _ _)
   have hwords : ∀ v ∈ ordinary, ordinaryMove v :=
     fun v hv => (List.mem_append.mp hv).elim (hmainMoves v) (hrepairMoves v)
   let suffix := ordinary.map Odd.collapseMove
@@ -225,7 +226,8 @@ theorem solve_odd {m u W : ℕ} (rates : CertifiedRates) (hm : 0 < m) (hu : 0 < 
     simp only [List.length_append, suffix, ordinary, List.length_map, Nat.cast_add]
     linarith only [hlin, hmain, hrep]
 
-theorem odd_cube_upper (rates : CertifiedRates) (ε : ℝ) (hε : 0 < ε) :
+/-- The odd-cube bound obtained from the local frequency certificate. -/
+theorem odd_cube_upper_of_rates {policy : RoutingPolicy} (rates : CertifiedRates policy) (ε : ℝ) (hε : 0 < ε) :
     ∀ᶠ m : ℕ in atTop, ∀ scramble : List (Odd.Move m),
       ∃ word : List (Odd.Move m), Odd.execute word (Odd.execute scramble Odd.solved) = Odd.solved ∧
         (word.length : ℝ) ≤ (136784 / 10000 + ε) *

@@ -16,18 +16,27 @@ open Finset Slotnet59 Network
 
 def rareChoice (i : Fin 61) (bit : Bool) : Bool := bit ^^ (parameters i).complement
 
-noncomputable def bitAt (q : BalancedColoring) (t : OneTurnStage) : Bool :=
-  (routeWord q)[(stageNumber t).val]?.getD false
+/-- A word on the physical stages together with a proof of its action. -/
+structure RoutingPolicy where
+  word : BalancedColoring → List Bool
+  length_eq : ∀ q, (word q).length = 61
+  sorts : ∀ q, evalOptions stages (word q) q.val = orbitTarget
 
-theorem bitAt_sorts (q : BalancedColoring) :
-    eval id (physicalStages.map fun t => colorOption t (bitAt q t)) q.val = orbitTarget := by
+noncomputable def weightedPolicy : RoutingPolicy :=
+  ⟨routeWord, routeWord_length, routeWord_sorts⟩
+
+noncomputable def bitAt (policy : RoutingPolicy) (q : BalancedColoring) (t : OneTurnStage) : Bool :=
+  (policy.word q)[(stageNumber t).val]?.getD false
+
+theorem bitAt_sorts (policy : RoutingPolicy) (q : BalancedColoring) :
+    eval id (physicalStages.map fun t => colorOption t (bitAt policy q t)) q.val = orbitTarget := by
   unfold bitAt
-  rw [physical_route_eval _ (routeWord_length q)]
-  exact routeWord_sorts q
+  rw [physical_route_eval _ (policy.length_eq q)]
+  exact policy.sorts q
 
-noncomputable def choicesFor {m : ℕ} (scramble : List (Move m)) (t : OneTurnStage)
-    (e d : Fin (m + 1)) : Bool :=
-  bitAt (reachableColoring e d scramble) t
+noncomputable def choicesFor {m : ℕ} (policy : RoutingPolicy) (scramble : List (Move m))
+    (t : OneTurnStage) (e d : Fin (m + 1)) : Bool :=
+  bitAt policy (reachableColoring e d scramble) t
 
 private theorem restore_setting {m : ℕ} (i : Fin 61) (rows : List (Fin (m + 1)))
     (choice : Fin (m + 1) → Fin (m + 1) → Bool) (col : Fin (m + 1)) :
@@ -146,20 +155,20 @@ theorem emitGrid_cell {m : ℕ} (hm : 2 ≤ m) {u : ℕ} (hu : 0 < u) (W : ℕ)
   simpa only [execute, emitGrid_action hm hu W D choice] using h
 
 set_option maxRecDepth 4096 in
-theorem emitGrid_sorts {m : ℕ} (hm : 2 ≤ m) {u : ℕ} (hu : 0 < u) (W : ℕ)
+theorem emitGrid_sorts {m : ℕ} (policy : RoutingPolicy) (hm : 2 ≤ m) {u : ℕ} (hu : 0 < u) (W : ℕ)
     (D : Finset (Fin m)) (scramble : List (Move m)) (i j : Fin m)
     (hi : i ∈ D) (hj : j ∈ D) (hdiff : i.val / W ≠ j.val / W) :
     orbitColor j.succ i.succ
-      (execute (emitGrid u W D (choicesFor scramble)) (execute scramble solved)) =
+      (execute (emitGrid u W D (choicesFor policy scramble)) (execute scramble solved)) =
       orbitColor j.succ i.succ solved := by
   have hne : i ≠ j := fun h => hdiff (congrArg (fun k : Fin m => k.val / W) h)
-  have h := emitGrid_cell hm hu W D (choicesFor scramble) (execute scramble solved) i j hne
+  have h := emitGrid_cell hm hu W D (choicesFor policy scramble) (execute scramble solved) i j hne
   rw [ite_eq_left ⟨hi, hj, hdiff⟩] at h
-  have hs := bitAt_sorts (reachableColoring j.succ i.succ scramble)
+  have hs := bitAt_sorts policy (reachableColoring j.succ i.succ scramble)
   have hc : (reachableColoring j.succ i.succ scramble).val =
       faceIndex ∘ orbitColor j.succ i.succ (execute scramble solved) := rfl
-  have hbits (t : OneTurnStage) : bitAt (reachableColoring j.succ i.succ scramble) t =
-      choicesFor scramble t j.succ i.succ := rfl
+  have hbits (t : OneTurnStage) : bitAt policy (reachableColoring j.succ i.succ scramble) t =
+      choicesFor policy scramble t j.succ i.succ := rfl
   simp only [hbits, hc] at hs
   rw [show schedule.stages = physicalStages from rfl, hs,
     ← labeled_solved_orbit j.succ i.succ] at h
