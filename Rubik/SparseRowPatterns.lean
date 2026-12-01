@@ -47,36 +47,52 @@ theorem patterns_card (w k : ℕ) :
     (patterns w k).card = ∑ i ∈ range (k + 1), w.choose i := by
   simp [patterns, patternsOn_card]
 
-theorem weighted_card_le (w k h : ℕ) (hk : k ≤ w) (hh : 1 ≤ h) :
-    (patterns w k).card * h ^ (w - k) ≤ (h + 1) ^ w := by
+theorem weighted_card_le_ratio (w k a b : ℕ) (hk : k ≤ w) (hba : b ≤ a) :
+    (patterns w k).card * (a ^ (w - k) * b ^ k) ≤ (a + b) ^ w := by
   rw [patterns_card, sum_mul]
   calc
-    _ ≤ ∑ i ∈ range (k + 1), w.choose i * h ^ (w - i) := by
+    _ ≤ ∑ i ∈ range (k + 1), w.choose i * (a ^ (w - i) * b ^ i) := by
       apply sum_le_sum
       intro i hi
-      exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hh
-        (Nat.sub_le_sub_left (Nat.le_of_lt_succ (mem_range.mp hi)) w))
-    _ ≤ ∑ i ∈ range (w + 1), w.choose i * h ^ (w - i) := by
+      apply Nat.mul_le_mul_left
+      have hik : i ≤ k := Nat.le_of_lt_succ (mem_range.mp hi)
+      calc
+        a ^ (w - k) * b ^ k =
+            (a ^ (w - k) * b ^ i) * b ^ (k - i) := by
+          rw [mul_assoc, ← pow_add, Nat.add_sub_of_le hik]
+        _ ≤ (a ^ (w - k) * b ^ i) * a ^ (k - i) :=
+          Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hba _)
+        _ = a ^ (w - i) * b ^ i := by
+          rw [mul_right_comm, ← pow_add, show w - k + (k - i) = w - i by omega]
+    _ ≤ ∑ i ∈ range (w + 1), w.choose i * (a ^ (w - i) * b ^ i) := by
       apply sum_le_sum_of_subset_of_nonneg (range_mono (Nat.succ_le_succ hk))
       intro i _ _
       exact Nat.zero_le _
-    _ = (h + 1) ^ w := by
-      rw [add_comm h 1, add_pow 1 h]
-      simp only [one_pow, mul_one, Nat.cast_id, mul_comm]
+    _ = (a + b) ^ w := by
+      rw [add_comm a b, add_pow b a]
+      simp only [Nat.cast_id, mul_assoc, mul_comm]
+
+theorem weighted_card_le (w k h : ℕ) (hk : k ≤ w) (hh : 1 ≤ h) :
+    (patterns w k).card * h ^ (w - k) ≤ (h + 1) ^ w := by
+  simpa using weighted_card_le_ratio w k h 1 hk hh
+
+/-- Test one block with a positive rational weight ratio `a / b`. -/
+theorem card_le_of_ratio_block_bound (block limit rate a b t : ℕ)
+    (hl : limit ≤ block) (hba : b ≤ a) (hb : 0 < b)
+    (hblock : (a + b) ^ block ≤ 2 ^ rate * (a ^ (block - limit) * b ^ limit)) :
+    (patterns (block * t) (limit * t)).card ≤ 2 ^ (rate * t) := by
+  have h := weighted_card_le_ratio (block * t) (limit * t) a b (Nat.mul_le_mul_right t hl) hba
+  rw [← Nat.mul_sub_right_distrib, pow_mul a, pow_mul b, pow_mul (a + b), ← mul_pow] at h
+  have hscaled := Nat.pow_le_pow_left hblock t
+  rw [mul_pow, ← pow_mul 2 rate t] at hscaled
+  have ha : 0 < a := hb.trans_le hba
+  exact Nat.le_of_mul_le_mul_right (h.trans hscaled) (by positivity)
 
 /-- A finite inequality for one block gives a bound for any number of blocks. -/
 theorem card_le_of_block_bound (block limit rate h t : ℕ)
     (hl : limit ≤ block) (hh : 1 ≤ h) (hblock : (h + 1) ^ block ≤ 2 ^ rate * h ^ (block - limit)) :
     (patterns (block * t) (limit * t)).card ≤ 2 ^ (rate * t) := by
-  have ha := weighted_card_le (block * t) (limit * t) h (Nat.mul_le_mul_right t hl) hh
-  rw [← Nat.mul_sub_right_distrib, pow_mul h, pow_mul (h + 1)] at ha
-  have hb : ((h + 1) ^ block) ^ t ≤ (2 ^ rate) ^ t * (h ^ (block - limit)) ^ t := by
-    rw [← mul_pow]
-    exact Nat.pow_le_pow_left hblock t
-  rw [← pow_mul 2 rate t] at hb
-  have hc := ha.trans hb
-  have hpos : 0 < (h ^ (block - limit)) ^ t := pow_pos (pow_pos (by omega : 0 < h) _) _
-  exact Nat.le_of_mul_le_mul_right hc hpos
+  exact card_le_of_ratio_block_bound block limit rate h 1 t hl hh (by decide) (by simpa using hblock)
 
 theorem sparse64 (t : ℕ) : (patterns (64 * t) t).card ≤ 2 ^ (8 * t) := by
   simpa only [Nat.one_mul] using card_le_of_block_bound 64 1 8 63 t
