@@ -110,6 +110,39 @@ def code : Code .standard 9 := ram[
   vector ← base + vector;
   slot ← vector + rank ]
 
+private theorem exec_addresses {w i r c m b q j : ℕ} (x : Data 9)
+    (hi : x.regs stage = i) (hr : x.regs row = r)
+    (hc : x.regs column = c) (hm : x.regs side = m)
+    (hb : x.regs base = b) (hq : x.regs alphabet = q) (hj : x.regs rank = j)
+    (hmpos : 0 < m) (hqpos : 0 < q) (hf : Fits w (b + (((i * m + r) * m + c) * q) + j)) :
+    ∃ y, ExecWithin w code x y 7 ∧ y.mem = x.mem ∧
+      y.regs vector = b + (((i * m + r) * m + c) * q) ∧
+      y.regs slot = b + (((i * m + r) * m + c) * q) + j := by
+  let a := i * m
+  let rowIndex := a + r
+  let stride := rowIndex * m
+  let index := stride + c
+  let offset := index * q
+  let address := b + offset
+  let out := address + j
+  have hv : Fits w address := hf.of_le (Nat.le_add_right ..)
+  have hs : Fits w offset := hv.of_le (Nat.le_add_left ..)
+  have hindex : Fits w index := hs.of_le (Nat.le_mul_of_pos_right _ hqpos)
+  have hstride : Fits w stride := hindex.of_le (Nat.le_add_right ..)
+  have hrow : Fits w rowIndex := hstride.of_le (Nat.le_mul_of_pos_right _ hmpos)
+  have haa : Fits w a := hrow.of_le (Nat.le_add_right ..)
+  let y := (x.set vector a).set vector rowIndex |>.set vector stride |>.set vector index
+    |>.set vector offset |>.set vector address |>.set slot out
+  have he : ExecWithin w code x y 7 := by
+    unfold code
+    ram_eval [y, a, rowIndex, stride, index, offset, address, out,
+      hi, hr, hc, hm, hb, hq, hj, haa, hrow, hstride, hindex, hs, hv, hf]
+  refine ⟨y, he, rfl, ?_, ?_⟩
+  · simp only [y, Data.set_regs, Function.update_of_ne (by decide : vector ≠ slot), Function.update_self]
+    rfl
+  · simp only [y, Data.set_regs, Function.update_self]
+    rfl
+
 theorem exec {w origin : ℕ} (e : Entry m) (ranking : EvenWires ≃ Fin letters)
     (c : EvenWires) (x : Data 9)
     (hi : x.regs stage = e.stage.val) (hr : x.regs row = (firstRow e).val)
@@ -118,37 +151,12 @@ theorem exec {w origin : ℕ} (e : Entry m) (ranking : EvenWires ≃ Fin letters
     (hj : x.regs rank = (ranking c).val) (hf : Fits w (selectorStart origin m)) :
     ∃ y, ExecWithin w code x y 7 ∧ y.mem = x.mem ∧
       y.regs vector = vectorBase origin e ∧ y.regs slot = (layout origin ranking).cache (e, c) := by
-  let a := e.stage.val * m
-  let b := a + (firstRow e).val
-  let p := b * m
-  let q := p + e.column.val
-  let s := q * letters
-  let v := cacheStart origin m + s
-  let out := v + (ranking c).val
-  have hqpos : 0 < letters := by rw [letters_eq]; exact Fintype.card_pos
-  have h₀ : Fits w out := hf.of_le (by
-    have hh := cacheIndex_lt ranking e c
-    change (cacheStart origin m + s) + (ranking c).val ≤ cacheStart origin m + 61 * m * m * letters
-    rw [Nat.add_assoc]
-    change cacheStart origin m + cacheIndex ranking e c ≤ _
-    exact Nat.add_le_add_left hh.le _)
-  have hv : Fits w v := h₀.of_le (Nat.le_add_right ..)
-  have hs : Fits w s := hv.of_le (Nat.le_add_left ..)
-  have hqq : Fits w q := hs.of_le (Nat.le_mul_of_pos_right _ hqpos)
-  have hp : Fits w p := hqq.of_le (Nat.le_add_right ..)
-  have hbb : Fits w b := hp.of_le (Nat.le_mul_of_pos_right _ e.column.pos)
-  have haa : Fits w a := hbb.of_le (Nat.le_add_right ..)
-  let y := (x.set vector a).set vector b |>.set vector p |>.set vector q
-    |>.set vector s |>.set vector v |>.set slot out
-  have he : ExecWithin w code x y 7 := by
-    unfold code
-    ram_eval [y, a, b, p, q, s, v, out, hi, hr, hc, hm, hb, hq, hj, haa, hbb, hp, hqq, hs, hv, h₀]
-  refine ⟨y, he, rfl, ?_, ?_⟩
-  · simp only [y, Data.set_regs, Function.update_of_ne (by decide : vector ≠ slot), Function.update_self]
-    rfl
-  · rw [cache_eq]
-    simp only [y, Data.set_regs, Function.update_self]
-    rfl
+  have hv : Fits w (vectorBase origin e + (ranking c).val) := hf.of_le (by
+    rw [← cache_eq origin e ranking c]
+    exact Nat.add_le_add_left (cacheIndex_lt ranking e c).le _)
+  have hqpos : 0 < letters := by decide
+  obtain ⟨y, hy, hmem, hvector, hslot⟩ := exec_addresses x hi hr hc hm hb hq hj e.column.pos hqpos hv
+  exact ⟨y, hy, hmem, hvector, hslot.trans (cache_eq origin e ranking c).symm⟩
 
 end AddressRAM
 
