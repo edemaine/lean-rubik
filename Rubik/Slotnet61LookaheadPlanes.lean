@@ -113,10 +113,36 @@ theorem planesCheck_sound {n : Nat} (stages : List (SwapOptions n)) (activations
   cases hw : target wire <;> simpa only [hw, Bool.false_eq_true, ite_true, ite_false, Nat.zero_testBit,
     Nat.testBit_two_pow_sub_one, decide_eq_true i.isLt] using he
 
-/-- The selected branch at a fixed stage can be counted by a bitmap count,
-without replaying a separate word for every input. -/
-theorem count_plane {k data : Nat} :
-    bitmapCard k data = (Finset.univ.filter fun i : Fin (2 ^ k) => data.testBit i.val).card :=
-  bitmapCard_eq_card _ _
+/-- Count a selected branch, ignoring padding at the end of a block. -/
+def branchCount (size depth data : Nat) (complement : Bool) : Nat :=
+  let used := 2 ^ size - 1
+  bitmapCard depth ((data ^^^ (if complement then used else 0)) &&& used)
+
+theorem branchCount_eq_card {size depth : Nat} (hsize : size ≤ 2 ^ depth) (data : Nat)
+    (complement : Bool) :
+    branchCount size depth data complement =
+      (Finset.univ.filter fun i : Fin size => data.testBit i.val ^^ complement).card := by
+  unfold branchCount
+  rw [bitmapCard_eq_card]
+  have hbit (i : ℕ) :
+      ((data ^^^ (if complement then 2 ^ size - 1 else 0)) &&& (2 ^ size - 1)).testBit i =
+        (decide (i < size) && (data.testBit i ^^ complement)) := by
+    rw [Nat.testBit_and, Nat.testBit_xor, Nat.testBit_two_pow_sub_one]
+    by_cases hi : i < size
+    · cases complement <;> simp [hi]
+    · simp [hi]
+  symm
+  apply Finset.card_bij (fun (i : Fin size) _ => (i.castLE hsize))
+  · intro i hi
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hi ⊢
+    rw [hbit]
+    rw [Bool.and_eq_true]
+    exact ⟨decide_eq_true i.isLt, hi⟩
+  · intro i _ j _ hij
+    exact Fin.ext (congrArg (fun j : Fin (2 ^ depth) => j.val) hij)
+  · intro j hj
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, hbit, Bool.and_eq_true,
+      decide_eq_true_eq] at hj
+    exact ⟨⟨j.val, hj.1⟩, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hj.2⟩, Fin.ext rfl⟩
 
 end Rubik.Cube.Slotnet61.Lookahead
