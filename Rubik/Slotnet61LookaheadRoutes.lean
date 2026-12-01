@@ -29,6 +29,23 @@ def Route.greedy {n : ℕ} (stages : List (SwapOptions n)) (input target : BitVe
     Route stages input target :=
   ⟨greedyWord target stages input, greedyWord_length _ _ _, greedyWord_routes _ _ _ h⟩
 
+theorem Route.reachable {n : ℕ} {stages : List (SwapOptions n)} {input target : BitVec n}
+    (r : Route stages input target) :
+    Routes (stages.map fun t b => eval bitSwap (t b)) input target := by
+  induction stages generalizing input with
+  | nil => simpa [Routes, chosenSwaps] using r.routes
+  | cons stage rest ih =>
+    cases h : r.word with
+    | nil =>
+      have hl := r.length_eq
+      simp [h] at hl
+    | cons b bits =>
+      have hl := r.length_eq
+      have hr := r.routes
+      rw [h, eval_chosenSwaps_cons] at hr
+      simp only [h, List.length_cons, Nat.succ.injEq] at hl
+      exact ⟨b, ih ⟨bits, hl, hr⟩⟩
+
 def score (weights : List ℤ) (word : List Bool) : ℤ :=
   (weights.zipWith (fun w b => if b then w else 0) word).sum
 
@@ -45,6 +62,65 @@ def rankedRoutes {n : ℕ} (target : BitVec n) (limit : ℕ) :
         (Route.prepend stage b)
     ((extend false ++ extend true).mergeSort
       (fun x y => decide (score weights x.word ≤ score weights y.word))).take limit
+
+/-- Compute backward support bitmaps once, for all requests to the same splitter. -/
+def suffixSupports {n : ℕ} (target : BitVec n) : List (SwapOptions n) → List ℕ
+  | [] => [1 <<< target.toNat]
+  | t :: ts =>
+    let tail := suffixSupports target ts
+    let data := tail.head?.getD 0
+    (stagePreimageBitmap (t false) data ||| stagePreimageBitmap (t true) data) :: tail
+
+theorem suffixSupports_head {n : ℕ} (target : BitVec n) (ts : List (SwapOptions n)) :
+    (suffixSupports target ts).head?.getD 0 = binaryReachable ts target := by
+  induction ts with
+  | nil => rfl
+  | cons t ts ih => simp only [suffixSupports, List.head?_cons, Option.getD_some, ih, binaryReachable]
+
+theorem suffixSupports_cons {n : ℕ} (target : BitVec n) (stage : SwapOptions n)
+    (stages : List (SwapOptions n)) :
+    suffixSupports target (stage :: stages) = binaryReachable (stage :: stages) target ::
+      suffixSupports target stages := by
+  simp only [suffixSupports, suffixSupports_head, binaryReachable]
+
+/-- Drop a branch when its next input lies outside the reachable suffix. -/
+def rankedWithSupports {n : ℕ} (target : BitVec n) (limit : ℕ) :
+    (stages : List (SwapOptions n)) → List ℕ → List ℤ → (input : BitVec n) →
+      List (Route stages input target)
+  | [], _, weights, input => rankedRoutes target limit [] weights input
+  | stage :: rest, supports, weights, input =>
+    let tail := supports.tail
+    let extend (b : Bool) :=
+      let next := eval bitSwap (stage b) input
+      if (tail.head?.getD 0).testBit next.toNat then
+        (rankedWithSupports target limit rest tail weights.tail next).map (Route.prepend stage b)
+      else []
+    ((extend false ++ extend true).mergeSort
+      (fun x y => decide (score weights x.word ≤ score weights y.word))).take limit
+
+theorem rankedWithSupports_eq {n : ℕ} (target : BitVec n) (limit : ℕ)
+    (stages : List (SwapOptions n)) (weights : List ℤ) (input : BitVec n) :
+    rankedWithSupports target limit stages (suffixSupports target stages) weights input =
+      rankedRoutes target limit stages weights input := by
+  induction stages generalizing weights input with
+  | nil => rfl
+  | cons stage rest ih =>
+    simp only [rankedWithSupports, suffixSupports_cons, List.tail_cons, ih, rankedRoutes,
+      suffixSupports_head]
+    have guard (b : Bool) :
+        let x := eval bitSwap (stage b) input
+        (if (binaryReachable rest target).testBit x.toNat then
+          (rankedRoutes target limit rest weights.tail x).map (Route.prepend stage b) else []) =
+          (rankedRoutes target limit rest weights.tail x).map (Route.prepend stage b) := by
+      dsimp only
+      split
+      · rfl
+      · rename_i h
+        have hempty : rankedRoutes target limit rest weights.tail (eval bitSwap (stage b) input) = [] :=
+          List.eq_nil_iff_forall_not_mem.mpr fun r _ =>
+            h ((binaryReachable_testBit rest target _).mpr r.reachable)
+        rw [hempty, List.map_nil]
+    simp only [guard]
 
 /-- Minimize the score of a route together with the score of its continuation.
 The ranked list is processed in order, with the earliest candidate winning a tie. -/
