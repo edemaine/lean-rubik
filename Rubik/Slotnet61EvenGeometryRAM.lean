@@ -13,14 +13,14 @@ namespace Rubik.Cube.Slotnet61.EvenGeometryRAM
 
 open Cslib.WordRAM IntegerScores CoreRAM Filter
 
-def code : Code .standard 998 := PrependGeometry.code EvenRAM.solveBank EvenRAM.code
+def code : Code .standard 1115 := PrependGeometry.code EvenRAM.solveBank EvenRAM.code
 
 /-- A logarithmic word width determined from the input dimensions and fixed table sizes. -/
 def wordWidth (m n bound : ℕ) : ℕ :=
-  (RawSolverRAM.constantWords n bound + 2).log2 + CoreRAM.extraWords.log2 + 2950 * ((m + 1).log2 + 1) + 67
+  (RawSolverRAM.constantWords n bound + 2).log2 + CoreRAM.extraWords.log2 + 3730 * ((m + 1).log2 + 1) + 67
 
 noncomputable def prepare {m n : ℕ} (bound : ℕ) (e : Sticker 1 ≃ Fin n)
-    (rank : EvenWires ≃ Fin letters) (q : State m) : Data 998 :=
+    (rank : EvenWires ≃ Fin letters) (q : State m) : Data 1115 :=
   let pre := RawSolverRAM.prepare 1 bound e q
   let p := ⟨Fin.append pre.regs (waitingRegs (EvenRAM.layout m n bound)),
     EvenRAM.preprocessMemory (m := m) (n := n) bound pre⟩
@@ -40,7 +40,7 @@ theorem solve_eventually {n bound : ℕ} (e : Sticker 1 ≃ Fin n) (hb : excepti
     ∀ᶠ m : ℕ in atTop, ∀ scramble : List (Move m),
       let l := EvenRAM.layout m n bound
       let q := execute scramble solved
-      ∃ (y : Data 998) (suffix : List (Move m)),
+      ∃ (y : Data 1115) (suffix : List (Move m)),
         ExecWithin (wordWidth m n bound) code (prepare bound e rank q) y
           ((PrependGeometry.timeCoeff + EvenRAM.timeCoeff bound) * (m + 1) ^ 2) ∧
         Block.HoldsList l.output (suffix.map ColumnTurnsRAM.encodeMove) y.mem ∧
@@ -48,8 +48,8 @@ theorem solve_eventually {n bound : ℕ} (e : Sticker 1 ≃ Fin n) (hb : excepti
         z.regs (EvenRAM.solveBank CoreRAM.dest) = l.output + suffix.length ∧
         let word := EvenRAM.decodePrefix m n bound z ++ sampleRows (EvenRAM.samples m n bound rank z) ++ suffix
         Solves word q ∧ (word.length : ℝ) ≤
-          (14333 / 1000 + ε) * (2 * ((m : ℝ) + 1)) ^ 2 / lg (2 * ((m : ℝ) + 1)) := by
-  filter_upwards [EvenRAM.bounds_eventually n bound ε hε, eventually_ge_atTop (63 : ℕ)] with m hbnd hm
+          (13928 / 1000 + ε) * (2 * ((m : ℝ) + 1)) ^ 2 / lg (2 * ((m : ℝ) + 1)) := by
+  filter_upwards [EvenRAM.bounds_eventually n bound ε hε, eventually_ge_atTop (87 : ℕ)] with m hbnd hm
   intro scramble
   obtain ⟨hside, hu, htime, hw, hmoves⟩ := hbnd
   let l := EvenRAM.layout m n bound
@@ -76,7 +76,7 @@ theorem solve_eventually {n bound : ℕ} (e : Sticker 1 ≃ Fin n) (hb : excepti
       (hmem a hf).trans (ite_eq_left ha))
   obtain ⟨z, suffix, hz, hword, hdest, hsolve, hlength⟩ :=
     EvenRAM.exec_from hside hu e hb rank hw scramble x' hr hraw hcore hg
-  obtain ⟨y, hy, hproj, _⟩ := ExecWithin.rename_post (Fin.natAdd_injective 388 610)
+  obtain ⟨y, hy, hproj, _⟩ := ExecWithin.rename_post (Fin.natAdd_injective 388 727)
     (Q := fun y' => y' = z) ⟨z, hz, rfl⟩
   have ht := Nat.add_le_add_left htime (PrependGeometry.timeCoeff * (m + 1) ^ 2)
   rw [← Nat.add_mul] at ht

@@ -107,15 +107,15 @@ theorem GeometryMemory.start {u origin : ℕ} (bs : List (SelectionBlock m))
 def time (m : ℕ) : ℕ := SelectorInit.initTime m + (DepthPass.budget m * m + 2) + (204 * m ^ 2 + 2)
 
 theorem time_le (m : ℕ) :
-    time m ≤ (4032 * letters ^ 2 + sweepTimeConstant + 208) * (m + 1) ^ 2 := by
+    time m ≤ (5544 * letters ^ 2 + sweepTimeConstant + 208) * (m + 1) ^ 2 := by
   have hsq : m ^ 2 ≤ (m + 1) ^ 2 := Nat.pow_le_pow_left (Nat.le_succ _) _
   have hp : 0 < (m + 1) ^ 2 := pow_pos (Nat.succ_pos _) _
-  have h₀ := Nat.mul_le_mul_left (4032 * letters ^ 2) hsq
+  have h₀ := Nat.mul_le_mul_left (5544 * letters ^ 2) hsq
   have h₁ := budget_le m
   have h₂ := Nat.mul_le_mul_left 204 hsq
   have h₃ := Nat.le_mul_of_pos_right 4 hp
   calc
-    _ ≤ (4032 * letters ^ 2) * (m + 1) ^ 2 + sweepTimeConstant * (m + 1) ^ 2 +
+    _ ≤ (5544 * letters ^ 2) * (m + 1) ^ 2 + sweepTimeConstant * (m + 1) ^ 2 +
         204 * (m + 1) ^ 2 + 4 * (m + 1) ^ 2 := by
       unfold time SelectorInit.initTime
       omega

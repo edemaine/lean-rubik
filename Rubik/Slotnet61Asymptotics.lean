@@ -183,9 +183,9 @@ private theorem pow_overhead_tendsto :
       _ = _ := by field_simp
 
 private theorem tail_overhead_tendsto :
-    Tendsto (fun x => lg x * (15 / 16 : ℝ) ^ widthUnit x) atTop (𝓝 0) := by
+    Tendsto (fun x => lg x * (4095 / 4096 : ℝ) ^ widthUnit x) atTop (𝓝 0) := by
   have hpow := (tendsto_self_mul_const_pow_of_lt_one
-    (by norm_num : (0 : ℝ) ≤ 15 / 16) (by norm_num : (15 / 16 : ℝ) < 1)).comp widthUnit_tendsto
+    (by norm_num : (0 : ℝ) ≤ 4095 / 4096) (by norm_num : (4095 / 4096 : ℝ) < 1)).comp widthUnit_tendsto
   have hw : Tendsto (fun x => lg x / (denseWidth x : ℝ)) atTop (𝓝 1) := by
     simpa using width_ratio_tendsto.inv₀ one_ne_zero
   have h := (hw.const_mul (176 : ℝ)).mul hpow
@@ -213,15 +213,15 @@ private theorem repair_overhead_tendsto :
 
 /-- A real upper bound including the linear work and within-strip repairs. -/
 noncomputable def realGridBudget (linear x : ℝ) : ℝ :=
-  x * ((5219454186100407283 / 91039936357567680) * (x / (denseWidth x : ℝ)) +
-    61 * (808 + 64 * (2 : ℝ) ^ denseWidth x + 64 * x * (15 / 16 : ℝ) ^ widthUnit x)) +
+  x * ((36131571691517771927 / 648542237287089600) * (x / (denseWidth x : ℝ)) +
+    61 * (808 + 208 * (2 : ℝ) ^ denseWidth x + 208 * x * (4095 / 4096 : ℝ) ^ widthUnit x)) +
     (x / (superWidth x : ℝ) + 1) * (61 * (4 * x + 404)) +
     linear * x + 144 * x * superWidth x
 
 /-- The normalized budget tends to one fourth of the sum of reciprocal relative stage widths. -/
 theorem realGridBudget_normalized_tendsto (linear : ℝ) :
     Tendsto (fun x => realGridBudget linear x * lg (2 * x) / (2 * x) ^ 2)
-      atTop (𝓝 (5219454186100407283 / 364159745430270720)) := by
+      atTop (𝓝 (36131571691517771927 / 2594168949148358400)) := by
   have hw : Tendsto (fun x => lg x / (denseWidth x : ℝ)) atTop (𝓝 1) := by
     simpa using width_ratio_tendsto.inv₀ one_ne_zero
   have hW : Tendsto (fun x => lg x / (superWidth x : ℝ)) atTop (𝓝 0) := by
@@ -239,10 +239,10 @@ theorem realGridBudget_normalized_tendsto (linear : ℝ) :
       (tendsto_inv_atTop_zero.const_mul (404 : ℝ)).const_add (4 : ℝ)
   have hlogFactor : Tendsto (fun x => 1 + (lg x)⁻¹) atTop (𝓝 1) := by
     simpa using inv_log_tendsto.const_add (1 : ℝ)
-  have hmain := hw.const_mul (5219454186100407283 / 364159745430270720 : ℝ)
+  have hmain := hw.const_mul (36131571691517771927 / 2594168949148358400 : ℝ)
   have hrow := (((log_div_tendsto.const_mul (808 : ℝ)).add
-    (pow_overhead_tendsto.const_mul (64 : ℝ))).add
-      (tail_overhead_tendsto.const_mul (64 : ℝ))).const_mul (61 / 4 : ℝ)
+    (pow_overhead_tendsto.const_mul (208 : ℝ))).add
+      (tail_overhead_tendsto.const_mul (208 : ℝ))).const_mul (61 / 4 : ℝ)
   have hpad := ((hW.add log_div_tendsto).mul hconst).const_mul (61 / 4 : ℝ)
   have h := ((((hmain.add hrow).add hpad).add
     (log_div_tendsto.const_mul (linear / 4))).add

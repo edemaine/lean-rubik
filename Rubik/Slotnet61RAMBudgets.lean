@@ -21,17 +21,17 @@ def depthSelectionTime {m : ℕ} (blocks : List (SelectionBlock m)) : ℕ :=
 theorem gridDepthSelectionTime_le {m u W : ℕ} (hu : 0 < u) (D : Finset (Fin m))
     (scramble : List (Move m)) :
     depthSelectionTime (gridSelection u W D) ≤
-      (816 * letters ^ 2 + 11 * letters + 11) * m ^ 2 := by
+      (1122 * letters ^ 2 + 11 * letters + 11) * m ^ 2 := by
   have hm : m ≤ m ^ 2 := by cases m <;> nlinarith
   calc
-    _ ≤ 20 * (16 * letters ^ 2 * m ^ 2) + ((496 * letters ^ 2 + 11 * letters + 8) * m ^ 2) +
+    _ ≤ 20 * (22 * letters ^ 2 * m ^ 2) + ((682 * letters ^ 2 + 11 * letters + 8) * m ^ 2) +
           3 * m ^ 2 :=
       Nat.add_le_add (Nat.add_le_add (Nat.mul_le_mul_left _ (gridTrialTerms_le hu D scramble))
         (gridScanAndCommitTime_le hu D scramble)) (Nat.mul_le_mul_left _ hm)
     _ = _ := by ring
 
 theorem scoreWidth_le (m : ℕ) :
-    scoreWordWidth m (integerWidthUnit (m + 1)) ≤ 2947 * ((m + 1).log2 + 1) := by
+    scoreWordWidth m (integerWidthUnit (m + 1)) ≤ 3727 * ((m + 1).log2 + 1) := by
   have hu := integerWidthUnit_le (m + 1)
   unfold scoreWordWidth
   omega

@@ -15,29 +15,29 @@ open Cslib.WordRAM IntegerScores IntegerScores.DepthPass
 
 attribute [local irreducible] letters
 
-def stageID (i : Fin 8) : Fin 61 := ![0, 1, 2, 3, 4, 31, 32, 33] i
+def stageID (i : Fin 11) : Fin 61 := ![0, 1, 2, 3, 4, 24, 31, 32, 33, 47, 54] i
 
 theorem stageID_inj : Function.Injective stageID := by decide
 
 theorem stageID_range (i : Fin 61) : i ∈ sparseStageList ↔ ∃ k, stageID k = i := by fin_cases i <;> decide
 
-def bank (i : Fin 8) (r : Fin 39) : Fin 312 := ⟨i.val * 39 + r.val, by omega⟩
+def bank (i : Fin 11) (r : Fin 39) : Fin 429 := ⟨i.val * 39 + r.val, by omega⟩
 
-private theorem bank_inj (i : Fin 8) : Function.Injective (bank i) := by
+private theorem bank_inj (i : Fin 11) : Function.Injective (bank i) := by
   intro a b h
   exact Fin.ext (Nat.add_left_cancel (congrArg Fin.val h))
 
-private theorem bank_sep {i j : Fin 8} (h : i ≠ j) (a b : Fin 39) : bank i a ≠ bank j b := by
+private theorem bank_sep {i j : Fin 11} (h : i ≠ j) (a b : Fin 39) : bank i a ≠ bank j b := by
   intro h'
   have he := congrArg Fin.val h'
   change i.val * 39 + a.val = j.val * 39 + b.val at he
   exact h (Fin.ext (by have := a.isLt; have := b.isLt; omega))
 
-def stagesCode : List (Fin 8) → Code .standard 312
+def stagesCode : List (Fin 11) → Code .standard 429
   | [] => .op (.copy 0 0)
   | i :: is => .seq (CacheStage.code.rename (bank i)) (stagesCode is)
 
-def code : Code .standard 312 := stagesCode (List.finRange 8)
+def code : Code .standard 429 := stagesCode (List.finRange 11)
 
 def weightBase (m base : ℕ) (i : Fin 61) : ℕ := base + i.val * (2 * (m + 1))
 
@@ -76,8 +76,8 @@ private theorem height_le (m u : ℕ) (i : Fin 61) : tableHeight m u i ≤ m := 
 def time (m u : ℕ) (i : Fin 61) : ℕ :=
   26 * DenseCacheSetup.length m + 68640 * u + 11 * (tableHeight m u i + 1) + 7
 
-private theorem exec_stage {w m d W u table origin : ℕ} (hd : d ≤ m) (i : Fin 8)
-    (x : Data 312)
+private theorem exec_stage {w m d W u table origin : ℕ} (hd : d ≤ m) (i : Fin 11)
+    (x : Data 429)
     (hr : Ready (x.comap (bank i)) m d W u (weightBase m table (stageID i))
       (stageBase m origin (stageID i)) (stageID i))
     (hwidth : scoreWordWidth m u ≤ w) (hfit : Fits w (cacheStart origin m + 61 * DenseCacheSetup.length m))
@@ -159,8 +159,8 @@ private theorem memory_frame {m d W u base origin : ℕ} {a b : Fin 61} {x y : �
     rw [← Nat.add_assoc] at he₂
     exact ⟨he₁.trans h₁, he₂.trans h₂⟩
 
-private theorem exec_stages {w m d W u table origin : ℕ} (hd : d ≤ m) (x : Data 312)
-    (is : List (Fin 8)) (hn : is.Nodup)
+private theorem exec_stages {w m d W u table origin : ℕ} (hd : d ≤ m) (x : Data 429)
+    (is : List (Fin 11)) (hn : is.Nodup)
     (hr : ∀ i ∈ is, Ready (x.comap (bank i)) m d W u (weightBase m table (stageID i))
       (stageBase m origin (stageID i)) (stageID i))
     (hwidth : scoreWordWidth m u ≤ w) (hfit : Fits w (cacheStart origin m + 61 * DenseCacheSetup.length m))
@@ -196,10 +196,10 @@ private theorem exec_stages {w m d W u table origin : ℕ} (hd : d ≤ m) (x : D
   | cons i is ih =>
     obtain ⟨hni, hn'⟩ := List.nodup_cons.mp hn
     obtain ⟨z, hz, hm, hf, hzregs⟩ := exec_stage hd i x (hr i List.mem_cons_self) hwidth hfit hcoords hgap
-    have hNext (j : Fin 8) (hj : j ∈ is) : Ready (z.comap (bank j)) m d W u
+    have hNext (j : Fin 11) (hj : j ∈ is) : Ready (z.comap (bank j)) m d W u
         (weightBase m table (stageID j)) (stageBase m origin (stageID j)) (stageID j) :=
       (hr j (List.mem_cons_of_mem i hj)).frame (hzregs j (by intro he; subst j; exact hni hj))
-    have hDone (j : Fin 8) (hj : j ∉ is) : Memory m d W u
+    have hDone (j : Fin 11) (hj : j ∉ is) : Memory m d W u
         (weightBase m table (stageID j)) (stageBase m origin (stageID j)) (stageID j) z.mem := by
       by_cases he : j = i
       · subst j
@@ -225,26 +225,26 @@ private theorem exec_stages {w m d W u table origin : ℕ} (hd : d ≤ m) (x : D
       exact (hyFrame a ha hb).trans (hf a (h₁ _) (h₀ _))
 
 /-- Compute the relevant caches and weight tables in quadratic time. -/
-theorem exec {w m d W u table origin : ℕ} (hd : d ≤ m) (x : Data 312)
+theorem exec {w m d W u table origin : ℕ} (hd : d ≤ m) (x : Data 429)
     (hr : ∀ i, Ready (x.comap (bank i)) m d W u (weightBase m table (stageID i))
       (stageBase m origin (stageID i)) (stageID i))
     (hwidth : scoreWordWidth m u ≤ w) (hfit : Fits w (cacheStart origin m + 61 * DenseCacheSetup.length m))
     (hcoords : Fits w (m + W)) (hgap : table + 122 * (m + 1) + 2 ≤ cacheStart origin m)
     (hu : u ≤ m + 1) :
-    ∃ y, ExecWithin w code x y ((208 * letters + 549265) * (m + 1) ^ 2) ∧
+    ∃ y, ExecWithin w code x y ((286 * letters + 755239) * (m + 1) ^ 2) ∧
       (∀ s ∈ sparseStageList, Memory m d W u (weightBase m table s) (stageBase m origin s) s y.mem) ∧
       ∀ a, (a < table ∨ table + 122 * (m + 1) ≤ a) →
         (a < cacheStart origin m ∨ cacheStart origin m + 61 * DenseCacheSetup.length m ≤ a) →
         y.mem a = x.mem a := by
-  obtain ⟨y, hy, hm, hf⟩ := exec_stages hd x (List.finRange 8) (List.nodup_finRange 8)
+  obtain ⟨y, hy, hm, hf⟩ := exec_stages hd x (List.finRange 11) (List.nodup_finRange 11)
     (fun i _ => hr i) hwidth hfit hcoords hgap hu
     (fun i hi => (hi (List.mem_finRange i)).elim)
   refine ⟨y, hy.mono ?_, ?_, hf⟩
   · rw [List.length_finRange]
     have hs : 1 ≤ (m + 1)^2 := pow_pos (Nat.succ_pos m) _
     calc
-      _ = (208 * letters + 549264) * (m + 1)^2 + 1 := by ring
-      _ ≤ (208 * letters + 549264) * (m + 1)^2 + (m + 1)^2 := Nat.add_le_add_left hs _
+      _ = (286 * letters + 755238) * (m + 1)^2 + 1 := by ring
+      _ ≤ (286 * letters + 755238) * (m + 1)^2 + (m + 1)^2 := Nat.add_le_add_left hs _
       _ = _ := by ring
   · intro s hs
     obtain ⟨i, rfl⟩ := (stageID_range s).mp hs

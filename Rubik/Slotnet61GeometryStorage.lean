@@ -36,11 +36,11 @@ theorem weightEnd_eq_selector {m d raw floor : ℕ} (hd : d ≤ m) :
   unfold setupScratchWords
   ring
 
-theorem incidenceEnd_le_offsets {m d raw floor : ℕ} (hd : d ≤ m) (hm : 64 ≤ m + 1) :
+theorem incidenceEnd_le_offsets {m d raw floor : ℕ} (hd : d ≤ m) (hm : 88 ≤ m + 1) :
     let l := allocate m d raw floor hd
-    incidenceBase l + 64 * m ≤ l.repairOffsets := by
+    incidenceBase l + 88 * m ≤ l.repairOffsets := by
   intro l
-  change l.grid.masks + 64 * m ≤ l.grid.masks + (m + 1) * m
+  change l.grid.masks + 88 * m ≤ l.grid.masks + (m + 1) * m
   exact Nat.add_le_add_left (Nat.mul_le_mul_right m hm) _
 
 theorem headerEnd_le_incidence {m d raw floor : ℕ} (hd : d ≤ m) :

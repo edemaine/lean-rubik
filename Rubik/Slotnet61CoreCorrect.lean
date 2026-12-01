@@ -28,7 +28,7 @@ theorem moves (l : GridStep.Layout) (hd : l.active ≤ l.side) (hm : 2 ≤ l.sid
       eval permutation (compileGrid l.unit l.superWidth (activeDepths l.side l.active)
         (choicesFor (scramble ++ sampleRows a))) ∧
       ((sampleRows a).length : ℝ) + (grid ++ repair).length ≤
-        gridBudget l.side l.unit l.superWidth + 3904 * (l.side + 1) + 144 * l.side * l.superWidth := by
+        gridBudget l.side l.unit l.superWidth + 12688 * (l.side + 1) + 144 * l.side * l.superWidth := by
   let D := activeDepths l.side l.active
   let bs := gridSelection l.unit l.superWidth D
   let a := assignment l.unit scramble bs alphabet
@@ -42,7 +42,7 @@ theorem moves (l : GridStep.Layout) (hd : l.active ≤ l.side) (hm : 2 ≤ l.sid
     rw [hEq]
     exact hroute
   have hOver : (gridOverweight l.unit l.superWidth D (choicesFor (scramble ++ sampleRows a)) : ℝ) ≤
-      61 * l.side ^ 2 * (15 / 16 : ℝ) ^ l.unit := by
+      61 * l.side ^ 2 * (4095 / 4096 : ℝ) ^ l.unit := by
     unfold a
     rw [assignment_eq _ _ _ (fun b hb => (gridSelection_valid D hb).1)]
     exact gridSelection_overweight_chooseRows hu alphabet hall D scramble
@@ -57,7 +57,7 @@ theorem moves (l : GridStep.Layout) (hd : l.active ≤ l.side) (hm : 2 ≤ l.sid
   simp only [List.length_append, Nat.cast_add]
   linarith
 
-def timeCoeff : ℕ := 4032 * letters ^ 2 + DepthPass.sweepTimeConstant + 1975550
+def timeCoeff : ℕ := 5544 * letters ^ 2 + DepthPass.sweepTimeConstant + 1975550
 
 theorem time_le (l : Layout) (hd : l.active ≤ l.side) (hu : 0 < l.unit) (hW : 0 < l.width)
     (hSort : gridSortTime l.unit l.width (activeDepths l.side l.active) ≤ 447801 * (l.side + 1) ^ 2) :

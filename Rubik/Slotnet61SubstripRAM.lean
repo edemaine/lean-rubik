@@ -48,7 +48,7 @@ def room (m h : ℕ) (t : OneTurnStage) : ℕ :=
   2 * t.baseline.length * (h + 1) + (runTemplate t).length * ((h + 2) * m)
 
 def cost (m h keyBits : ℕ) : ℕ :=
-  timeBound m keyBits + (530 * h + 978) * m + 5252 * (h + 1) + 12
+  timeBound m keyBits + (1375 * h + 2473) * m + 5252 * (h + 1) + 12
 
 theorem native_cost_le (i : Fin 61) (frame : ℕ) (l : StripTurnsRAM.Layout) (keys : List ℕ)
     (keyBits : ℕ) (hcols : keys.length ≤ l.cols) :
@@ -70,7 +70,7 @@ theorem native_cost_le (i : Fin 61) (frame : ℕ) (l : StripTurnsRAM.Layout) (ke
   change StripTurnsRAM.budget l (runTemplate t) (runs l.cols keys) ≤ _ at hrun
   calc
     _ ≤ StripRecordsRAM.prepareTime l.height l.cols + timeBound l.cols keyBits + 15 * l.cols + 4 +
-          (5252 * (l.height + 1) + ((951 + 520 * l.height) * l.cols + 2) + 4) :=
+          (5252 * (l.height + 1) + ((2446 + 1365 * l.height) * l.cols + 2) + 4) :=
       Nat.add_le_add_left (Nat.add_le_add_right (Nat.add_le_add hbase hrun) 4) _
     _ = _ := by unfold cost StripRecordsRAM.prepareTime; ring
 

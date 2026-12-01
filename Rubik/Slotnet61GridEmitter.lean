@@ -38,21 +38,21 @@ theorem room_le (l : Layout) (job : GridJobs.Job l.side) (hd : l.active ≤ l.si
       have h₁ := SlotnetColumnFrame.framedStage_baseline_length (stageAt i) frame
       change t.baseline.length ≤ _ at h₁
       omega
-    have hK : (RunEmission.runTemplate t).length ≤ 33 := by
+    have hK : (RunEmission.runTemplate t).length ≤ 105 := by
       have h := (stageWord_limits i).2
       simp only [RunEmission.runTemplate, List.length_append, List.length_singleton, undo_length,
         t, SlotnetColumnFrame.framedStage]
       omega
-    have htime : (530 * h + 978) * m + 5252 * (h + 1) + 12 + 1000 ≤
+    have htime : (1375 * h + 2473) * m + 5252 * (h + 1) + 12 + 1000 ≤
         SubstripRAM.cost m h (GridJobs.bits m l.unit i) + 1000 := by
       unfold SubstripRAM.cost
       omega
     change SubstripRAM.room m h t ≤ _
     calc
-      _ ≤ 404 * (h + 1) + 33 * ((h + 2) * m) := Nat.add_le_add
+      _ ≤ 404 * (h + 1) + 105 * ((h + 2) * m) := Nat.add_le_add
         (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 2 hB)) (Nat.mul_le_mul_right _ hK)
-      _ = 33 * (h + 2) * m + 404 * (h + 1) := by ring
-      _ ≤ (530 * h + 978) * m + (5252 * (h + 1) + 12 + 1000) := Nat.add_le_add
+      _ = 105 * (h + 2) * m + 404 * (h + 1) := by ring
+      _ ≤ (1375 * h + 2473) * m + (5252 * (h + 1) + 12 + 1000) := Nat.add_le_add
         (Nat.mul_le_mul_right _ (by omega)) (by omega)
       _ ≤ _ := by simpa only [Nat.add_assoc, GridJobs.time] using htime
 

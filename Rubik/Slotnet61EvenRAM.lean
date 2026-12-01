@@ -81,7 +81,7 @@ theorem exec_from {m n bound w : ℕ} (hm : 2 ≤ m) (hu : 0 < integerWidthUnit 
       y.regs (solveBank CoreRAM.dest) = l.output + suffix.length ∧
       let word := decodePrefix m n bound y ++ sampleRows (samples m n bound rank y) ++ suffix
       Solves word q ∧ (word.length : ℝ) ≤ gridBudget m l.unit l.width +
-        ((bound : ℝ) + 3904) * (m + 1) + 144 * m * l.width := by
+        ((bound : ℝ) + 12688) * (m + 1) + 144 * m * l.width := by
   let l := layout m n bound
   let q := execute scramble solved
   let floor := RawSolverRAM.outputBase m 1 n bound
@@ -150,9 +150,9 @@ theorem exec_from {m n bound w : ℕ} (hm : 2 ≤ m) (hu : 0 < integerWidthUnit 
     simp only [List.length_append, Nat.cast_add]
     have h := hMoves.2
     change ((sampleRows a).length : ℝ) + (suffix.length : ℝ) ≤
-      gridBudget m l.unit l.width + 3904 * ((m : ℝ) + 1) + 144 * m * l.width at h
+      gridBudget m l.unit l.width + 12688 * ((m : ℝ) + 1) + 144 * m * l.width at h
     change (preWord.length : ℝ) + (sampleRows a).length + suffix.length ≤
-      gridBudget m l.unit l.width + ((bound : ℝ) + 3904) * (m + 1) + 144 * m * l.width
+      gridBudget m l.unit l.width + ((bound : ℝ) + 12688) * (m + 1) + 144 * m * l.width
     have hp : (preWord.length : ℝ) ≤ bound * (m + 1) := by exact_mod_cast hPrep.prefixLength
     linarith
 
@@ -167,7 +167,7 @@ theorem exec {m n bound : ℕ} (hm : 2 ≤ m) (hu : 0 < integerWidthUnit (m + 1)
       y.regs (solveBank CoreRAM.dest) = l.output + suffix.length ∧
       let word := decodePrefix m n bound y ++ sampleRows (samples m n bound rank y) ++ suffix
       Solves word q ∧ (word.length : ℝ) ≤ gridBudget m l.unit l.width +
-        ((bound : ℝ) + 3904) * (m + 1) + 144 * m * l.width := by
+        ((bound : ℝ) + 12688) * (m + 1) + 144 * m * l.width := by
   intro l q
   let x := prepare bound e rank q
   let pre := RawSolverRAM.prepare 1 bound e q
@@ -198,8 +198,8 @@ theorem preprocessingTime_le (m bound : ℕ) :
     _ = _ := by unfold p; ring
 
 private theorem width_add (w prior constant extra bits : ℕ)
-    (hprior : prior ≤ 64 + 2 * bits + constant) (hw : w ≤ prior + extra + 2948 * bits + 3) :
-    w ≤ constant + extra + 2950 * bits + 67 := by omega
+    (hprior : prior ≤ 64 + 2 * bits + constant) (hw : w ≤ prior + extra + 3728 * bits + 3) :
+    w ≤ constant + extra + 3730 * bits + 67 := by omega
 
 theorem bounds_eventually (n bound : ℕ) (ε : ℝ) (hε : 0 < ε) :
     ∀ᶠ m : ℕ in atTop,
@@ -208,10 +208,10 @@ theorem bounds_eventually (n bound : ℕ) (ε : ℝ) (hε : 0 < ε) :
         RawSolverRAM.preprocessingTime m bound + CoreRAM.time l le_rfl ≤
           timeCoeff bound * (m + 1) ^ 2 ∧
         wordWidth m n bound ≤ (RawSolverRAM.constantWords n bound + 2).log2 + CoreRAM.extraWords.log2 +
-          2950 * ((m + 1).log2 + 1) + 67 ∧
-        gridBudget m l.unit l.width + ((bound : ℝ) + 3904) * (m + 1) + 144 * m * l.width ≤
-          (14333 / 1000 + ε) * (2 * ((m : ℝ) + 1)) ^ 2 / lg (2 * ((m : ℝ) + 1)) := by
-  let K : ℝ := (bound : ℝ) + 3904
+          3730 * ((m + 1).log2 + 1) + 67 ∧
+        gridBudget m l.unit l.width + ((bound : ℝ) + 12688) * (m + 1) + 144 * m * l.width ≤
+          (13928 / 1000 + ε) * (2 * ((m : ℝ) + 1)) ^ 2 / lg (2 * ((m : ℝ) + 1)) := by
+  let K : ℝ := (bound : ℝ) + 12688
   have hx : Tendsto (fun m : ℕ => (m : ℝ) + 1) atTop atTop :=
     tendsto_atTop_mono (fun _ => le_add_of_nonneg_right (by norm_num)) tendsto_natCast_atTop_atTop
   have hn : Tendsto (fun m : ℕ => m + 1) atTop atTop :=
@@ -254,12 +254,12 @@ theorem solve_eventually {n bound : ℕ} (e : Sticker 1 ≃ Fin n) (hb : excepti
       let q := execute scramble solved
       ∃ y suffix, ExecWithin (wordWidth m n bound) code (prepare bound e rank q) y (timeCoeff bound * (m + 1) ^ 2) ∧
         wordWidth m n bound ≤ (RawSolverRAM.constantWords n bound + 2).log2 + CoreRAM.extraWords.log2 +
-          2950 * ((m + 1).log2 + 1) + 67 ∧
+          3730 * ((m + 1).log2 + 1) + 67 ∧
         Block.HoldsList l.output (suffix.map ColumnTurnsRAM.encodeMove) y.mem ∧
         y.regs (solveBank CoreRAM.dest) = l.output + suffix.length ∧
         let word := decodePrefix m n bound y ++ sampleRows (samples m n bound rank y) ++ suffix
         Solves word q ∧ (word.length : ℝ) ≤
-          (14333 / 1000 + ε) * (2 * ((m : ℝ) + 1)) ^ 2 / lg (2 * ((m : ℝ) + 1)) := by
+          (13928 / 1000 + ε) * (2 * ((m : ℝ) + 1)) ^ 2 / lg (2 * ((m : ℝ) + 1)) := by
   filter_upwards [bounds_eventually n bound ε hε] with m h
   intro scramble
   obtain ⟨hm, hu, htime, hw, hmoves⟩ := h

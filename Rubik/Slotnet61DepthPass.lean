@@ -22,26 +22,26 @@ def step : Code .standard 46 :=
 def code : Code .standard 46 := .loop (.lt cursor limit) step
 
 def budget (m : ℕ) : ℕ :=
-  (37 * letters + 14) * (16 * letters * m) + 11 * letters + 36
+  (37 * letters + 14) * (22 * letters * m) + 11 * letters + 36
 
 private theorem step_budget_le {m u W : ℕ} (hu : 0 < u) (D : Finset (Fin m)) (j : Fin m) :
     let n := (trialList (gridSelection u W D) j).length
     let q := letters
     22 + (20 * (n * q) + ((17 * n + 11) * q + 14 * n) + 11 + 1) ≤ budget m - 2 := by
   intro n q
-  have hn : n ≤ 16 * q * m := by
+  have hn : n ≤ 22 * q * m := by
     change (trialList _ _).length ≤ _
     rw [trialList_length]
     calc
-      _ ≤ letters * (16 * m) := Nat.mul_le_mul_left _ (gridAdjacent_length_le hu D j)
+      _ ≤ letters * (22 * m) := Nat.mul_le_mul_left _ (gridAdjacent_length_le hu D j)
       _ = _ := by dsimp only [q]; ring
   have he : 22 + (20 * (n * q) + ((17 * n + 11) * q + 14 * n) + 11 + 1) =
       (37 * q + 14) * n + 11 * q + 34 := by ring
   rw [he]
   have hle := Nat.mul_le_mul_left (37 * q + 14) hn
-  have hb : budget m - 2 = (37 * q + 14) * (16 * q * m) + 11 * q + 34 := by
+  have hb : budget m - 2 = (37 * q + 14) * (22 * q * m) + 11 * q + 34 := by
     unfold budget
-    change (37 * q + 14) * (16 * q * m) + 11 * q + 36 - 2 = _
+    change (37 * q + 14) * (22 * q * m) + 11 * q + 36 - 2 = _
     omega
   rw [hb]
   omega

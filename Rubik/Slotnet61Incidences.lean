@@ -84,7 +84,7 @@ theorem incidenceInputs_length (u : ℕ) (scramble : List (Move m)) (blocks : Li
   rfl
 
 theorem gridIncidenceInputs_length_le {u W : ℕ} (hu : 0 < u) (D : Finset (Fin m))
-    (scramble : List (Move m)) : (incidenceInputs (gridSelection u W D)).length ≤ 16 * m ^ 2 := by
+    (scramble : List (Move m)) : (incidenceInputs (gridSelection u W D)).length ≤ 22 * m ^ 2 := by
   rw [incidenceInputs_length u scramble _ (fun b hb => (gridSelection_valid D hb).1)]
   exact gridSelection_visits_le hu D scramble
 
@@ -124,7 +124,7 @@ theorem exec_grid_incidence {u W wordWidth src hBase nBase : ℕ} (hu : 0 < u)
     Fits wordWidth (src + 2 * n + 2) →
     (∀ i < n, x.mem (src + 2 * i) = (link i).1 ∧ x.mem (src + 2 * i + 1) = (link i).2) →
     (∀ k < m, x.mem (hBase + k) = 0) →
-    ∃ y, ExecWithin wordWidth ColumnIncidenceRAM.code x y (256 * m ^ 2 + 2) ∧
+    ∃ y, ExecWithin wordWidth ColumnIncidenceRAM.code x y (352 * m ^ 2 + 2) ∧
       ColumnIncidenceRAM.BucketMemory y.mem hBase nBase m n (fun i => (link i).1) (fun i => (link i).2) := by
   intro links link n hr hc hs hi hw hin hz
   have hk (i : ℕ) (hi : i < n) : (link i).1 < m := by
@@ -133,7 +133,7 @@ theorem exec_grid_incidence {u W wordWidth src hBase nBase : ℕ} (hu : 0 < u)
     exact links[i].1.isLt
   obtain ⟨y, he, hm, _⟩ := ColumnIncidenceRAM.exec x (fun i => (link i).1) (fun i => (link i).2)
     hr hc hs hi hw hk hin hz
-  have hn : n ≤ 16 * m ^ 2 :=
+  have hn : n ≤ 22 * m ^ 2 :=
     (indexedIncidences_length (gridSelection u W D)).trans_le (gridIncidenceInputs_length_le hu D scramble)
   exact ⟨y, he.mono (by omega), hm⟩
 

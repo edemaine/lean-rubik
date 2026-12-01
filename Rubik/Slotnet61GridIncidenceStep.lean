@@ -18,14 +18,17 @@ def emitBlock : Code .standard 24 :=
 
 def skip : Code .standard 24 := ram[dest ← dest]
 
-def sparseIndex (s : ℕ) : Prop := s < 5 ∨ (31 ≤ s ∧ s < 34)
+def sparseIndex (s : ℕ) : Prop := s < 5 ∨ (31 ≤ s ∧ s < 34) ∨ s = 24 ∨ s = 47 ∨ s = 54
 
 instance (s : ℕ) : Decidable (sparseIndex s) := by unfold sparseIndex; infer_instance
 
 def classify : Code .standard 24 :=
-  .seq (ram[tmp ← #5]) (.branch (.lt stage tmp) (ram[tmp ← one])
-    (.branch (.lt stage thirtyone) (ram[tmp ← zero])
-      (.seq (ram[tmp ← #34]) (.branch (.lt stage tmp) (ram[tmp ← one]) (ram[tmp ← zero])))))
+  .seq (ram[tmp ← #24]) (.branch (.eq stage tmp) (ram[tmp ← one])
+    (.seq (ram[tmp ← #47]) (.branch (.eq stage tmp) (ram[tmp ← one])
+      (.seq (ram[tmp ← #54]) (.branch (.eq stage tmp) (ram[tmp ← one])
+        (.seq (ram[tmp ← #5]) (.branch (.lt stage tmp) (ram[tmp ← one])
+          (.branch (.lt stage thirtyone) (ram[tmp ← zero])
+            (.seq (ram[tmp ← #34]) (.branch (.lt stage tmp) (ram[tmp ← one]) (ram[tmp ← zero])))))))))))
 
 def emit : Code .standard 24 := .seq classify
   (.branch (.eq height zero) skip (.branch (.eq tmp zero) skip emitBlock))
@@ -92,22 +95,42 @@ private theorem emitBlock_exec {w m d W : ℕ} (x : Data 24) (j : Fin m) (b : Bl
       have := hi.1
       omega)
 
+set_option maxHeartbeats 1200000 in
 private theorem classify_exec {w s : ℕ} (x : Data 24) (hs : x.regs stage = s)
     (hz : x.regs zero = 0) (ho : x.regs one = 1) (ht : x.regs thirtyone = 31)
     (hf : Fits w 34) :
-    ExecWithin w classify x (x.set tmp (if sparseIndex s then 1 else 0)) 9 := by
+    ExecWithin w classify x (x.set tmp (if sparseIndex s then 1 else 0)) 18 := by
+  have h54 : Fits w 54 := by
+    change 54 < 2 ^ w
+    change 34 < 2 ^ w at hf
+    have hw : 6 ≤ w := by
+      by_contra! h
+      have hp := Nat.pow_le_pow_right (by decide : 0 < 2) (show w ≤ 5 by omega)
+      omega
+    exact (by decide : 54 < 2 ^ 6).trans_le (Nat.pow_le_pow_right (by decide) hw)
+  have h24 := hf.of_le (by decide : 24 ≤ 34)
+  have h47 := h54.of_le (by decide : 47 ≤ 54)
   have h5 := hf.of_le (by decide : 5 ≤ 34)
+  by_cases ha : s = 24
+  · have h : sparseIndex s := by unfold sparseIndex; omega
+    ram_eval [classify, hs, ho, hf, h24, ha, h, Data.set_set]
+  by_cases hb : s = 47
+  · have h : sparseIndex s := by unfold sparseIndex; omega
+    ram_eval [classify, hs, ho, hf, h24, h47, ha, hb, h, Data.set_set]
+  by_cases hc : s = 54
+  · have h : sparseIndex s := by unfold sparseIndex; omega
+    ram_eval [classify, hs, ho, hf, h24, h47, h54, ha, hb, hc, h, Data.set_set]
   by_cases h₁ : s < 5
-  · have h : sparseIndex s := .inl h₁
-    ram_eval [classify, hs, ho, hz, ht, h5, hf, h₁, h, Data.set_set]
+  · have h : sparseIndex s := by unfold sparseIndex; omega
+    ram_eval [classify, hs, ho, hz, ht, h5, hf, h24, h47, h54, ha, hb, hc, h₁, h, Data.set_set]
   by_cases h₂ : s < 31
   · have h : ¬sparseIndex s := by unfold sparseIndex; omega
-    ram_eval [classify, hs, ho, hz, ht, h5, hf, h₁, h₂, h, Data.set_set]
+    ram_eval [classify, hs, ho, hz, ht, h5, hf, h24, h47, h54, ha, hb, hc, h₁, h₂, h, Data.set_set]
   by_cases h₃ : s < 34
-  · have h : sparseIndex s := .inr ⟨by omega, h₃⟩
-    ram_eval [classify, hs, ho, hz, ht, h5, hf, h₁, h₂, h₃, h, Data.set_set]
+  · have h : sparseIndex s := by unfold sparseIndex; omega
+    ram_eval [classify, hs, ho, hz, ht, h5, hf, h24, h47, h54, ha, hb, hc, h₁, h₂, h₃, h, Data.set_set]
   · have h : ¬sparseIndex s := by unfold sparseIndex; omega
-    ram_eval [classify, hs, ho, hz, ht, h5, hf, h₁, h₂, h₃, h, Data.set_set]
+    ram_eval [classify, hs, ho, hz, ht, h5, hf, h24, h47, h54, ha, hb, hc, h₁, h₂, h₃, h, Data.set_set]
 
 private theorem kept_not_tmp {i : Fin 24} (h : Kept i) : i ≠ tmp := by
   rcases h with rfl | rfl | rfl | h <;> first | decide | exact h.2
@@ -126,7 +149,7 @@ private theorem dispatch {w T s h : ℕ} (x : Data 24) (ws : List ℕ)
     (hn : (h = 0 ∨ ¬sparseIndex s) → ws = [])
     (hy : 0 < h → sparseIndex s →
       ∃ y, ExecWithin w emitBlock (x.set tmp 1) y T ∧ Result (x.set tmp 1) y ws) :
-    ∃ y, ExecWithin w emit x y (T + 14) ∧ Result x y ws := by
+    ∃ y, ExecWithin w emit x y (T + 23) ∧ Result x y ws := by
   let a := x.set tmp (if sparseIndex s then 1 else 0)
   have ha := classify_exec x hs hz ho ht hf
   have h₀ : (Cond.eq height zero).Holds a ↔ h = 0 := by
@@ -163,7 +186,7 @@ theorem emit_exec {w p : ℕ} (l : GridStep.Layout) (j : Fin l.side) (job : Grid
     (hfirst : x.regs first = x.mem (p + firstOffset))
     (hstrip : x.regs strip = x.mem (p + stripOffset))
     (hf : Fits w (x.regs dest + (words l.active l.superWidth j job).length)) :
-    ∃ y, ExecWithin w emit x y (44 + 15 * columns l.active l.superWidth j job) ∧
+    ∃ y, ExecWithin w emit x y (53 + 15 * columns l.active l.superWidth j job) ∧
       Result x y (words l.active l.superWidth j job) := by
   rcases job with ⟨k, i, task⟩
   cases task with
@@ -213,7 +236,7 @@ theorem emit_exec {w p : ℕ} (l : GridStep.Layout) (j : Fin l.side) (job : Grid
         · exact hk
         · simpa only [Data.set_regs_of_ne (by decide : dest ≠ tmp)] using hf)
     refine ⟨y, ?_, hr⟩
-    change ExecWithin w emit x y (44 + 15 * columns d W j job)
+    change ExecWithin w emit x y (53 + 15 * columns d W j job)
     exact hy.mono (by omega)
 
 end Rubik.Cube.Slotnet61.GridIncidenceScan

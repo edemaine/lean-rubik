@@ -65,8 +65,8 @@ theorem pairBit_eq {m : ℕ} (stage : Fin 61) (scramble : List (Move m))
 
 theorem mean_pairFactor_le {m : ℕ} (stage : Fin 61) (scramble : List (Move m))
     (r c : Fin m) (hrc : r ≠ c) (b : EvenWires) :
-    mean (fun a => if pairBit stage scramble r c b a then (17 / 16 : ℚ) else 1) ≤
-      1 + rareRateRat stage / 16 := by
+    mean (fun a => if pairBit stage scramble r c b a then (257 / 256 : ℚ) else 1) ≤
+      1 + rareRateRat stage / 256 := by
   let test := pairBit stage scramble r c b
   have hn : 0 < (Fintype.card EvenWires : ℚ) := by
     exact_mod_cast (Fintype.card_pos : 0 < Fintype.card EvenWires)
@@ -74,9 +74,9 @@ theorem mean_pairFactor_le {m : ℕ} (stage : Fin 61) (scramble : List (Move m))
     have h := (pairBit_spec stage scramble r c hrc b).1
     rw [← rareRateRat_cast] at h
     exact_mod_cast h
-  change mean (fun a => if test a then (17 / 16 : ℚ) else 1) ≤ _
-  have he (a : EvenWires) : (if test a then (17 / 16 : ℚ) else 1) =
-      1 + (if test a then (1 / 16 : ℚ) else 0) := by split <;> norm_num
+  change mean (fun a => if test a then (257 / 256 : ℚ) else 1) ≤ _
+  have he (a : EvenWires) : (if test a then (257 / 256 : ℚ) else 1) =
+      1 + (if test a then (1 / 256 : ℚ) else 0) := by split <;> norm_num
   simp_rw [he]
   unfold mean
   rw [sum_add_distrib, sum_ite]
@@ -88,9 +88,9 @@ noncomputable def rowEvent {m : ℕ} (stage : Fin 61) (u : ℕ) (scramble : List
     (rows : Finset (Fin m)) (col : Fin m) : Event (Fin m) EvenWires where
   column := col
   rows := rows
-  factor r b a := if pairBit stage scramble r col b a then 17 / 16 else 1
-  unset := 1 + rareRateRat stage / 16
-  scale := rows.card / (17 / 16 : ℚ) ^ substripLimit stage u
+  factor r b a := if pairBit stage scramble r col b a then 257 / 256 else 1
+  unset := 1 + rareRateRat stage / 256
+  scale := rows.card / (257 / 256 : ℚ) ^ substripLimit stage u
 
 theorem rowEvent_wellFormed {m : ℕ} (stage : Fin 61) (u : ℕ) (scramble : List (Move m))
     (rows : Finset (Fin m)) (col : Fin m) (hc : col ∉ rows) :
@@ -107,16 +107,16 @@ theorem rowEvent_wellFormed {m : ℕ} (stage : Fin 61) (u : ℕ) (scramble : Lis
 theorem rowEvent_initial_le {m : ℕ} (stage : Fin 61) (u : ℕ) (scramble : List (Move m))
     (rows : Finset (Fin m)) (col : Fin m) (hlen : rows.card ≤ substripWidth stage u) :
     (rowEvent stage u scramble rows col).estimate (fun _ => none) ≤
-      rows.card * (15 / 16 : ℚ) ^ u := by
+      rows.card * (4095 / 4096 : ℚ) ^ u := by
   rw [Event.estimate_empty]
   dsimp [rowEvent]
   have h :
-      (1 + rareRateRat stage / 16) ^ rows.card / (17 / 16 : ℚ) ^ substripLimit stage u ≤
-        (15 / 16 : ℚ) ^ u := by
+      (1 + rareRateRat stage / 256) ^ rows.card / (257 / 256 : ℚ) ^ substripLimit stage u ≤
+        (4095 / 4096 : ℚ) ^ u := by
     have hreal := rarity_decay stage u rows.card hlen
     rw [← rareRateRat_cast] at hreal
-    have he : (1 : ℝ) + (17 / 16 - 1) * (rareRateRat stage : ℝ) =
-        1 + (rareRateRat stage : ℝ) / 16 := by ring
+    have he : (1 : ℝ) + (257 / 256 - 1) * (rareRateRat stage : ℝ) =
+        1 + (rareRateRat stage : ℝ) / 256 := by ring
     rw [he] at hreal
     apply (Rat.cast_le (K := ℝ)).mp
     push_cast
@@ -133,9 +133,9 @@ theorem rowEvent_pays {m : ℕ} (stage : Fin 61) (u : ℕ) (scramble : List (Mov
   let test (r : Fin m) := rareBit stage (reachableColoring col.succ r.succ (scramble ++ sampleRows p))
   have hprod :
       (∏ r ∈ rows, (rowEvent stage u scramble rows col).factor r (p col) (p r)) =
-        (17 / 16 : ℚ) ^ (rows.filter fun r => test r).card := by
+        (257 / 256 : ℚ) ^ (rows.filter fun r => test r).card := by
     calc
-      _ = ∏ r ∈ rows, if test r then (17 / 16 : ℚ) else 1 := by
+      _ = ∏ r ∈ rows, if test r then (257 / 256 : ℚ) else 1 := by
         apply prod_congr rfl
         intro r hr
         dsimp [rowEvent, test]
@@ -146,14 +146,14 @@ theorem rowEvent_pays {m : ℕ} (stage : Fin 61) (u : ℕ) (scramble : List (Mov
     ∏ r ∈ rows, (rowEvent stage u scramble rows col).factor r (p col) (p r)
   rw [hprod]
   change (if substripLimit stage u < (rows.filter fun r => test r).card then (rows.card : ℚ) else 0) ≤
-    rows.card / (17 / 16 : ℚ) ^ substripLimit stage u * (17 / 16 : ℚ) ^ (rows.filter fun r => test r).card
+    rows.card / (257 / 256 : ℚ) ^ substripLimit stage u * (257 / 256 : ℚ) ^ (rows.filter fun r => test r).card
   split
   · rename_i h
     rw [div_mul_eq_mul_div, mul_div_assoc]
-    have hd : 0 < (17 / 16 : ℚ) ^ substripLimit stage u := by positivity
-    have hpow := pow_le_pow_right₀ (by norm_num : (1 : ℚ) ≤ 17 / 16) h.le
-    have hone : (1 : ℚ) ≤ (17 / 16 : ℚ) ^ (rows.filter fun r => test r).card /
-        (17 / 16 : ℚ) ^ substripLimit stage u :=
+    have hd : 0 < (257 / 256 : ℚ) ^ substripLimit stage u := by positivity
+    have hpow := pow_le_pow_right₀ (by norm_num : (1 : ℚ) ≤ 257 / 256) h.le
+    have hone : (1 : ℚ) ≤ (257 / 256 : ℚ) ^ (rows.filter fun r => test r).card /
+        (257 / 256 : ℚ) ^ substripLimit stage u :=
       (le_div_iff₀ hd).mpr (by simpa only [one_mul] using hpow)
     simpa only [mul_one] using mul_le_mul_of_nonneg_left
       hone (show (0 : ℚ) ≤ rows.card by positivity)
@@ -210,7 +210,7 @@ theorem overweight_chooseRows_le (alphabet : List EvenWires) (hall : ∀ a, a �
     (hb : ∀ b ∈ blocks, b.Valid u) :
     let p := chooseRows alphabet u scramble blocks
     (blocks.map fun b => (b.columns.map (fun c => overweight u scramble b p c)).sum).sum ≤
-      (blocks.map fun b => (b.rows.card : ℚ) * b.columns.length).sum * (15 / 16 : ℚ) ^ u := by
+      (blocks.map fun b => (b.rows.card : ℚ) * b.columns.length).sum * (4095 / 4096 : ℚ) ^ u := by
   dsimp only
   let p := chooseRows alphabet u scramble blocks
   have he : ∀ e ∈ events u scramble blocks, e.WellFormed ∧ e.AverageBound := by
@@ -233,7 +233,7 @@ theorem overweight_chooseRows_le (alphabet : List EvenWires) (hall : ∀ a, a �
       apply sum_map_le
       intro b hB
       calc
-        _ ≤ (b.columns.map fun _ => (b.rows.card : ℚ) * (15 / 16 : ℚ) ^ u).sum := by
+        _ ≤ (b.columns.map fun _ => (b.rows.card : ℚ) * (4095 / 4096 : ℚ) ^ u).sum := by
           apply sum_map_le
           intro c _
           exact rowEvent_initial_le b.stage u scramble b.rows c (hb b hB).2.1

@@ -16,8 +16,7 @@ open Slotnet59 Cslib.Algorithms.WordRAM
 
 private theorem width_bounds (i : Fin 61) (u : ℕ) :
     176 * u ≤ substripWidth i u ∧ substripWidth i u ≤ 64 * (176 * u) := by
-  unfold substripWidth
-  split_ifs <;> omega
+  simpa only [← Nat.mul_assoc, Nat.reduceMul] using substripWidth_bounds i u
 
 def stripSortTime (m u : ℕ) (i : Fin 61) (rows : ℕ) : ℕ :=
   (rows / substripWidth i u + 1) *

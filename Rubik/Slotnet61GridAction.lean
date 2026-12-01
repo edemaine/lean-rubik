@@ -186,7 +186,7 @@ theorem stage_length (l : Layout) (hd : l.active ≤ l.side) (hm : 0 < l.side)
     let cs := depthList (D \ S)
     let choice := choicesFor (scramble ++ sampleRows (alphabet ∘ sample)) (stageAt i)
     ((stageJobs hd l.unit l.superWidth k i).flatMap (wordFor l mem)).length ≤
-      stageMoveBound i l.unit rs cs choice + 32 * (RowChunks.chunks (substripWidth i l.unit) rs).length := by
+      stageMoveBound i l.unit rs cs choice + 104 * (RowChunks.chunks (substripWidth i l.unit) rs).length := by
   let D := activeDepths l.side l.active
   let S := stripRowsWithin D l.superWidth k
   let rs := depthList S
@@ -203,7 +203,7 @@ theorem stage_length (l : Layout) (hd : l.active ≤ l.side) (hm : 0 < l.side)
   have hc : cols.length = cs.length := by rw [← hcols, List.length_map]
   have hblock (b : SubstripInterval l.side) (hb : b ∈ bs) (j : ℕ) :
       (blockWord l i k j b mem).length ≤
-        cs.length + 404 * (b.height + 1) + 64 * (b.height * Z + b.height * H b) + 32 := by
+        cs.length + 404 * (b.height + 1) + 208 * (b.height * Z + b.height * H b) + 104 := by
     let rows := rowInterval b.fit
     let t := SlotnetColumnFrame.framedStage (stageAt i) j
     let keys := keysFor l mem i k b
@@ -221,7 +221,7 @@ theorem stage_length (l : Layout) (hd : l.active ≤ l.side) (hm : 0 < l.side)
       have hx := SlotnetColumnFrame.framedStage_baseline_length (stageAt i) j
       change t.baseline.length ≤ _ at hx
       omega
-    have hswitch : t.switch.length ≤ 16 := (stageWord_limits i).2
+    have hswitch : t.switch.length ≤ 52 := (stageWord_limits i).2
     have hall : allRows rows = b.rows := (intervalRows_eq b.fit).symm
     have hpatterns : (OneTurnStage.sparsePatterns b.rows cs limit choice).length ≤ Z + H b := by
       have hin : b.rows ∈ RowChunks.chunks (substripWidth i l.unit) rs := by
@@ -230,19 +230,19 @@ theorem stage_length (l : Layout) (hd : l.active ≤ l.side) (hm : 0 < l.side)
       have hbInfo := RowChunks.mem_chunks _ _ _ hin
       rw [OneTurnStage.sparsePatterns_length _ _ (hbInfo.1.nodup (depthList_nodup S))]
       exact Nat.add_le_add_right (block_patterns_le i l.unit b.rows.length hbInfo.2) _
-    have h := stripMoves_length_le hm rows cols t ht choice keys he hsorted limit 202 16 hbase hswitch
+    have h := stripMoves_length_le hm rows cols t ht choice keys he hsorted limit 202 52 hbase hswitch
     change (blockMoves rows t keys).length ≤ _
     rw [blockMoves_length]
     simp only [hall, hcols, hc] at h
     exact h.trans (by
       calc
-        _ ≤ cs.length + 404 * (b.height + 1) + (Z + H b) * (4 * 16 * b.height) + 32 := by
+        _ ≤ cs.length + 404 * (b.height + 1) + (Z + H b) * (4 * 52 * b.height) + 104 := by
           gcongr
         _ = _ := by ring)
   have hsum (xs : List (SubstripInterval l.side)) (hb : ∀ b ∈ xs, b ∈ bs) (j : ℕ) :
       ((xs.zipIdx j).flatMap fun (b, n) => blockWord l i k n b mem).length ≤
         xs.length * cs.length + 404 * ((xs.map SubstripInterval.height).sum + xs.length) +
-        64 * ((xs.map SubstripInterval.height).sum * Z + (xs.map fun b => b.height * H b).sum) + 32 * xs.length := by
+        208 * ((xs.map SubstripInterval.height).sum * Z + (xs.map fun b => b.height * H b).sum) + 104 * xs.length := by
     induction xs generalizing j with
     | nil => simp
     | cons b xs ih =>
@@ -272,7 +272,7 @@ theorem stage_length (l : Layout) (hd : l.active ≤ l.side) (hm : 0 < l.side)
   unfold stageJobs
   rw [List.flatMap_append, List.length_append, hpad]
   simp only [List.flatMap_map, Function.comp_def, wordFor]
-  change _ ≤ stageMoveBound i l.unit rs cs choice + 32 * (RowChunks.chunks (substripWidth i l.unit) rs).length
+  change _ ≤ stageMoveBound i l.unit rs cs choice + 104 * (RowChunks.chunks (substripWidth i l.unit) rs).length
   exact (Nat.add_le_add_right h (OneTurnStage.padding bs.length * cs.length)).trans_eq (by
     unfold stageMoveBound
     simp only [hlen]
@@ -288,14 +288,14 @@ theorem grid_length (l : Layout) (hd : l.active ≤ l.side) (hm : 0 < l.side)
         choicesFor (scramble ++ sampleRows (alphabet ∘ sample)) (stageAt i) c.succ r.succ)
     (hOver : (gridOverweight l.unit l.superWidth (activeDepths l.side l.active)
       (choicesFor (scramble ++ sampleRows (alphabet ∘ sample))) : ℝ) ≤
-      61 * l.side ^ 2 * (15 / 16 : ℝ) ^ l.unit) :
+      61 * l.side ^ 2 * (4095 / 4096 : ℝ) ^ l.unit) :
     ((sampleRows (alphabet ∘ sample)).length : ℝ) +
       (((jobs hd l.unit l.superWidth).flatMap (wordFor l mem)).length : ℝ) ≤
-        gridBudget l.side l.unit l.superWidth + 3904 * (l.side + 1) := by
+        gridBudget l.side l.unit l.superWidth + 12688 * (l.side + 1) := by
   let size (k : ℕ) (i : Fin 61) := ((stageJobs hd l.unit l.superWidth k i).flatMap (wordFor l mem)).length
-  have hl := grid_length_of_stage_lengths hu hW (activeDepths l.side l.active) (alphabet ∘ sample) scramble size 32
+  have hl := grid_length_of_stage_lengths hu hW (activeDepths l.side l.active) (alphabet ∘ sample) scramble size 104
     (fun k _ i => stage_length l hd hm hu hW i k scramble alphabet sample mem hroute) hOver
   simpa only [jobs, List.flatMap_assoc, List.length_flatMap, List.map_map, Function.comp_def, size, Nat.cast_ofNat,
-    show (122 : ℝ) * 32 = 3904 by norm_num] using hl
+    show (122 : ℝ) * 104 = 12688 by norm_num] using hl
 
 end Rubik.Cube.Slotnet61.GridEmitter

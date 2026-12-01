@@ -101,6 +101,17 @@ theorem filter_card_of_equal_fibers {A B : Type*} [Fintype A] [Fintype B]
   change (target.card * k) * Fintype.card B = target.card * (Fintype.card B * k)
   ac_rfl
 
+/-- A change of coordinates in a finite sample space preserves event counts. -/
+theorem filter_card_equiv {A B : Type*} [Fintype A] [Fintype B] (e : A ≃ B) (test : B → Bool) :
+    (Finset.univ.filter fun a : A => test (e a)).card =
+      (Finset.univ.filter fun b : B => test b).card := by
+  let _ : Fintype {a : A // test (e a) = true} := Fintype.ofFinite _
+  let _ : Fintype {b : B // test b = true} := Fintype.ofFinite _
+  have h := Fintype.card_congr
+    (Equiv.subtypeEquiv (p := fun a => test (e a) = true) (q := fun b => test b = true)
+      e (fun _ => Iff.rfl))
+  simpa only [Fintype.card_subtype] using h
+
 /-- Sampling all even permutations gives equal multiplicity to every
 balanced coloring, regardless of the starting coloring. -/
 theorem recolor_filter_card (q : BalancedColoring) (test : BalancedColoring → Bool) :

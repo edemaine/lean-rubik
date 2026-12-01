@@ -15,11 +15,11 @@ open Cslib.WordRAM IntegerScores CoreRAM Filter
 
 def coreBank : Fin 265 → Fin 422 := OddPaddingSetup.solverBank ∘ OddRAM.solveBank
 
-def code : Code .standard 1032 := PrependGeometry.code coreBank OddPaddingSetup.code
+def code : Code .standard 1149 := PrependGeometry.code coreBank OddPaddingSetup.code
 
 /-- A logarithmic word width determined from the input dimensions and fixed table sizes. -/
 def wordWidth (m n bound : ℕ) : ℕ :=
-  (Odd.RawSolverRAM.constantWords n bound + 3).log2 + CoreRAM.extraWords.log2 + 2952 * ((m + 2).log2 + 1) + 75
+  (Odd.RawSolverRAM.constantWords n bound + 3).log2 + CoreRAM.extraWords.log2 + 3732 * ((m + 2).log2 + 1) + 75
 
 private theorem core_inj : Function.Injective coreBank :=
   (Fin.natAdd_injective 410 12).comp ((Fin.natAdd_injective 273 137).comp (Fin.natAdd_injective 265 8))
@@ -41,7 +41,7 @@ noncomputable def waiting {m n : ℕ} (bound : ℕ) (e : Odd.Sticker 1 ≃ Fin n
     if a < OddRAM.paddingDesc m n bound then OddRAM.paddingMemory m n bound input a else 0⟩
 
 noncomputable def prepare {m n : ℕ} (bound : ℕ) (e : Odd.Sticker 1 ≃ Fin n)
-    (rank : EvenWires ≃ Fin letters) (q : Odd.State m) : Data 1032 :=
+    (rank : EvenWires ≃ Fin letters) (q : Odd.State m) : Data 1149 :=
   PrependGeometry.prepare (raw := OddRAM.paddedBase m n bound) (floor := OddRAM.floor m n bound)
     (Nat.le_succ m) rank (waiting bound e q)
 
@@ -60,7 +60,7 @@ theorem solve_eventually {n bound : ℕ} (e : Odd.Sticker 1 ≃ Fin n) (hb : Odd
     ∀ᶠ m : ℕ in atTop, ∀ scramble : List (Odd.Move m),
       let l := OddRAM.layout m n bound
       let q := Odd.execute scramble Odd.solved
-      ∃ (y : Data 1032) (suffix : List (Move (m + 1))),
+      ∃ (y : Data 1149) (suffix : List (Move (m + 1))),
         ExecWithin (wordWidth m n bound) code (prepare bound e rank q) y
           ((PrependGeometry.timeCoeff + 410 + OddRAM.timeCoeff bound) * (m + 2) ^ 2) ∧
         Block.HoldsList l.output (suffix.map ColumnTurnsRAM.encodeMove) y.mem ∧
@@ -68,9 +68,9 @@ theorem solve_eventually {n bound : ℕ} (e : Odd.Sticker 1 ≃ Fin n) (hb : Odd
         z.regs (OddRAM.solveBank CoreRAM.dest) = l.output + suffix.length ∧
         let word := OddRAM.decodePrefix m n bound z ++ sampleOddRows (OddRAM.samples m n bound rank z) ++
           suffix.map Odd.collapseMove
-        Odd.execute word q = Odd.solved ∧ (word.length : ℝ) ≤ (14333 / 1000 + ε) *
+        Odd.execute word q = Odd.solved ∧ (word.length : ℝ) ≤ (13928 / 1000 + ε) *
           (2 * ((m : ℝ) + 1) + 1) ^ 2 / lg (2 * ((m : ℝ) + 1) + 1) := by
-  filter_upwards [OddRAM.bounds_eventually n bound ε hε, eventually_ge_atTop (62 : ℕ)] with m hbnd hm
+  filter_upwards [OddRAM.bounds_eventually n bound ε hε, eventually_ge_atTop (86 : ℕ)] with m hbnd hm
   intro scramble
   obtain ⟨hside, hu, htime, hw, hmoves⟩ := hbnd
   let l := OddRAM.layout m n bound
@@ -167,7 +167,7 @@ theorem solve_eventually {n bound : ℕ} (e : Odd.Sticker 1 ≃ Fin n) (hb : Odd
       ((17 * OddPaddingRAM.count m + 2) +
         (Odd.RawSolverRAM.preprocessingTime m bound + (8 * OddPaddingRAM.count m + 2) + CoreRAM.time l hd)) :=
     ht.seq hk
-  obtain ⟨y, hy, htarget, _⟩ := ExecWithin.rename_post (Fin.natAdd_injective 422 610)
+  obtain ⟨y, hy, htarget, _⟩ := ExecWithin.rename_post (Fin.natAdd_injective 422 727)
     (Q := fun y' => y' = k) ⟨k, hpadSolver, rfl⟩
   let sq := (m + 2) ^ 2
   have hcost : PrependGeometry.timeCoeff * sq +

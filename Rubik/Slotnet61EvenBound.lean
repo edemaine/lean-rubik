@@ -58,9 +58,9 @@ theorem solve_even {m u W : ℕ} (hm : 2 ≤ m) (hu : 0 < u) (hW : 0 < W)
 
 theorem realGridBudget_eventually (linear ε : ℝ) (hε : 0 < ε) :
     ∀ᶠ x : ℝ in atTop, realGridBudget linear x ≤
-      (14333 / 1000 + ε) * (2 * x) ^ 2 / lg (2 * x) := by
+      (13928 / 1000 + ε) * (2 * x) ^ 2 / lg (2 * x) := by
   have hh := (tendsto_order.mp (realGridBudget_normalized_tendsto linear)).2
-    (14333 / 1000 + ε) (by norm_num; linarith)
+    (13928 / 1000 + ε) (by norm_num; linarith)
   filter_upwards [hh, eventually_gt_atTop (1 : ℝ)] with x hb hx
   have hlog : 0 < lg (2 * x) := Real.logb_pos (by norm_num) (by linarith)
   have hx' : 0 < (2 * x) ^ 2 := by positivity
@@ -76,10 +76,10 @@ theorem gridBudget_le_real {m : ℕ} {x : ℝ} (hmx : (m : ℝ) ≤ x) (K : ℝ)
   unfold gridBudget realGridBudget
   simp only [denseWidth, Nat.cast_mul, Nat.cast_ofNat]
   have hmain :
-      (m : ℝ) * ((5219454186100407283 / 91039936357567680) * ((m : ℝ) / (176 * widthUnit x)) +
-          61 * (808 + 64 * (2 : ℝ) ^ (176 * widthUnit x) + 64 * m * (15 / 16 : ℝ) ^ widthUnit x)) ≤
-        x * ((5219454186100407283 / 91039936357567680) * (x / (176 * widthUnit x)) +
-          61 * (808 + 64 * (2 : ℝ) ^ (176 * widthUnit x) + 64 * x * (15 / 16 : ℝ) ^ widthUnit x)) := by
+      (m : ℝ) * ((36131571691517771927 / 648542237287089600) * ((m : ℝ) / (176 * widthUnit x)) +
+          61 * (808 + 208 * (2 : ℝ) ^ (176 * widthUnit x) + 208 * m * (4095 / 4096 : ℝ) ^ widthUnit x)) ≤
+        x * ((36131571691517771927 / 648542237287089600) * (x / (176 * widthUnit x)) +
+          61 * (808 + 208 * (2 : ℝ) ^ (176 * widthUnit x) + 208 * x * (4095 / 4096 : ℝ) ^ widthUnit x)) := by
     gcongr
   have hpad : ((m : ℝ) / superWidth x + 1) * (61 * (4 * m + 404)) ≤
       (x / superWidth x + 1) * (61 * (4 * x + 404)) := by gcongr
@@ -91,7 +91,7 @@ theorem gridBudget_le_real {m : ℕ} {x : ℝ} (hmx : (m : ℝ) ≤ x) (K : ℝ)
 theorem even_cube_upper (ε : ℝ) (hε : 0 < ε) :
     ∀ᶠ m : ℕ in atTop, ∀ scramble : List (Move m),
       ∃ word : List (Move m), Solves word (execute scramble solved) ∧
-        (word.length : ℝ) ≤ (14333 / 1000 + ε) *
+        (word.length : ℝ) ≤ (13928 / 1000 + ε) *
           (2 * ((m : ℝ) + 1)) ^ 2 / lg (2 * ((m : ℝ) + 1)) := by
   let K : ℝ := (exceptionalConstant : ℝ) + sampleWordBound
   have hx : Tendsto (fun m : ℕ => (m : ℝ) + 1) atTop atTop :=

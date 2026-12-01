@@ -73,10 +73,10 @@ private theorem mean_overweight {m : ℕ} (i : Fin 61) {u : ℕ} (hu : 0 < u)
     mean (fun pick : Fin m → EvenWires => (overweightCost i u cols
       (choicesFor (scramble ++ sampleRows pick) (stageAt i))
       (RowChunks.chunks (substripWidth i u) rows) : ℝ)) ≤
-      rows.length * cols.length * (15 / 16 : ℝ) ^ u := by
+      rows.length * cols.length * (4095 / 4096 : ℝ) ^ u := by
   let blocks := RowChunks.chunks (substripWidth i u) rows
   let choices (a : Fin m → EvenWires) := choicesFor (scramble ++ sampleRows a) (stageAt i)
-  let ρ : ℝ := (15 / 16) ^ u
+  let ρ : ℝ := (4095 / 4096) ^ u
   let bound (block : List (Fin (m + 1))) : ℝ := block.length * (cols.length * ρ)
   have hcol (block : List (Fin (m + 1))) (hb : block ∈ blocks) (col : Fin (m + 1)) (hc : col ∈ cols) :
       mean (fun a : Fin m → EvenWires =>
@@ -121,11 +121,11 @@ private theorem mean_stage_length {m : ℕ} (i : Fin 61) {u : ℕ} (hu : 0 < u)
     (hr0 : 0 ∉ rows) (hc0 : 0 ∉ cols) (hdis : List.Disjoint rows cols) (hcols : cols.length ≤ m) :
     mean (fun a : Fin m → EvenWires =>
       ((compileStage i u rows cols (choicesFor (scramble ++ sampleRows a) (stageAt i))).length : ℝ)) ≤
-      rows.length * ((m : ℝ) / substripWidth i u + 808 + 64 * (2 : ℝ) ^ (176 * u) +
-        64 * m * (15 / 16 : ℝ) ^ u) + (4 * m + 404) := by
+      rows.length * ((m : ℝ) / substripWidth i u + 808 + 208 * (2 : ℝ) ^ (176 * u) +
+        208 * m * (4095 / 4096 : ℝ) ^ u) + (4 * m + 404) := by
   let blocks := RowChunks.chunks (substripWidth i u) rows
   let choices (a : Fin m → EvenWires) := choicesFor (scramble ++ sampleRows a) (stageAt i)
-  let rho : ℝ := (15 / 16 : ℝ) ^ u
+  let rho : ℝ := (4095 / 4096 : ℝ) ^ u
   have hmean := mean_overweight i hu scramble rows cols hr hr0 hc0 hdis
   have hlen : blocks.length = rows.length / substripWidth i u + 1 := RowChunks.chunks_length _ _
   have hpadding := OneTurnStage.padding_lt blocks.length
@@ -152,7 +152,7 @@ private theorem mean_stage_length {m : ℕ} (i : Fin 61) {u : ℕ} (hu : 0 < u)
     _ ≤ mean (fun a : Fin m → EvenWires =>
         (blocks.length + (OneTurnStage.padding blocks.length : ℝ)) * cols.length +
           404 * (rows.length + (blocks.length : ℝ)) +
-          64 * (rows.length * (2 : ℝ) ^ (176 * u) + overweightCost i u cols (choices a) blocks)) := by
+          208 * (rows.length * (2 : ℝ) ^ (176 * u) + overweightCost i u cols (choices a) blocks)) := by
       apply mean_mono
       intro a
       simpa only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_pow] using
@@ -160,7 +160,7 @@ private theorem mean_stage_length {m : ℕ} (i : Fin 61) {u : ℕ} (hu : 0 < u)
           ((compileStage i u rows cols (choices a)).length : ℝ) ≤ _)
     _ ≤ ((rows.length : ℝ) / substripWidth i u + 4) * m +
         404 * (rows.length + (rows.length + 1)) +
-        64 * (rows.length * (2 : ℝ) ^ (176 * u) + rows.length * m * rho) := by
+        208 * (rows.length * (2 : ℝ) ^ (176 * u) + rows.length * m * rho) := by
       rw [mean_add, mean_const, mean_mul, mean_add, mean_const]
       push_cast at hcount
       gcongr
@@ -175,17 +175,15 @@ private theorem map_stageNumber : physicalStages.map stageNumber = List.finRange
     exact stageNumber_stageAt (⟨i, hi⟩ : Fin 61)
 
 private theorem column_rate_sum (m : ℝ) {u : ℕ} (hu : 0 < u) :
-    (∑ i : Fin 61, m / (substripWidth i u : ℝ)) = (5219454186100407283 / 91039936357567680) * (m / (176 * u)) := by
-  have hc : (∑ i : Fin 61, 176 / (substripWidth i 1 : ℝ)) = 5219454186100407283 / 91039936357567680 := by
+    (∑ i : Fin 61, m / (substripWidth i u : ℝ)) = (36131571691517771927 / 648542237287089600) * (m / (176 * u)) := by
+  have hc : (∑ i : Fin 61, 176 / (substripWidth i 1 : ℝ)) = 36131571691517771927 / 648542237287089600 := by
     have h := congrArg (fun q : ℚ => (q : ℝ)) stage_width_cost
     push_cast at h
     exact h
   rw [← hc, sum_mul]
   apply sum_congr rfl
   intro i _
-  have he : substripWidth i u = substripWidth i 1 * u := by
-    unfold substripWidth
-    split_ifs <;> simp_all
+  have he := substripWidth_scale i u
   have hp : (substripWidth i 1 : ℝ) ≠ 0 := by
     exact_mod_cast (substripWidth_pos i Nat.one_pos).ne'
   have hp' : (u : ℝ) ≠ 0 := by exact_mod_cast hu.ne'
@@ -197,12 +195,12 @@ private theorem mean_strip_length {m : ℕ} {u : ℕ} (hu : 0 < u) (scramble : L
     (hc0 : 0 ∉ cols) (hdis : List.Disjoint rows cols) (hcols : cols.length ≤ m) :
     mean (fun a : Fin m → EvenWires =>
       ((compileStrip u rows cols (choicesFor (scramble ++ sampleRows a))).length : ℝ)) ≤
-      rows.length * ((5219454186100407283 / 91039936357567680) * ((m : ℝ) / (176 * u)) +
-        61 * (808 + 64 * (2 : ℝ) ^ (176 * u) + 64 * m * (15 / 16 : ℝ) ^ u)) +
+      rows.length * ((36131571691517771927 / 648542237287089600) * ((m : ℝ) / (176 * u)) +
+        61 * (808 + 208 * (2 : ℝ) ^ (176 * u) + 208 * m * (4095 / 4096 : ℝ) ^ u)) +
         61 * (4 * m + 404) := by
   let bound (i : Fin 61) : ℝ :=
-    rows.length * ((m : ℝ) / substripWidth i u + 808 + 64 * (2 : ℝ) ^ (176 * u) +
-      64 * m * (15 / 16 : ℝ) ^ u) + (4 * m + 404)
+    rows.length * ((m : ℝ) / substripWidth i u + 808 + 208 * (2 : ℝ) ^ (176 * u) +
+      208 * m * (4095 / 4096 : ℝ) ^ u) + (4 * m + 404)
   have hs := mean_list_le physicalStages
     (fun (a : Fin m → EvenWires) t => ((compileStage (stageNumber t) u rows cols
       (choicesFor (scramble ++ sampleRows a) t)).length : ℝ))
@@ -244,8 +242,8 @@ private theorem list_sum_affine {A : Type*} (xs : List A) (n : A → ℕ) (a b :
 
 /-- The expected cost bound for the grid plus the preliminary row words. -/
 noncomputable def gridBudget (m u W : ℕ) : ℝ :=
-  m * ((5219454186100407283 / 91039936357567680) * ((m : ℝ) / (176 * u)) +
-    61 * (808 + 64 * (2 : ℝ) ^ (176 * u) + 64 * m * (15 / 16 : ℝ) ^ u)) +
+  m * ((36131571691517771927 / 648542237287089600) * ((m : ℝ) / (176 * u)) +
+    61 * (808 + 208 * (2 : ℝ) ^ (176 * u) + 208 * m * (4095 / 4096 : ℝ) ^ u)) +
     ((m : ℝ) / W + 1) * (61 * (4 * m + 404)) + m * sampleWordBound
 
 theorem exists_grid_budget {m : ℕ} {u W : ℕ} (hu : 0 < u) (hW : 0 < W)
@@ -253,8 +251,8 @@ theorem exists_grid_budget {m : ℕ} {u W : ℕ} (hu : 0 < u) (hW : 0 < W)
     ∃ a : Fin m → EvenWires,
       ((sampleRows a).length : ℝ) +
         (compileGrid u W D (choicesFor (scramble ++ sampleRows a))).length ≤ gridBudget m u W := by
-  let coefficient : ℝ := (5219454186100407283 / 91039936357567680) * ((m : ℝ) / (176 * u)) +
-    61 * (808 + 64 * (2 : ℝ) ^ (176 * u) + 64 * m * (15 / 16 : ℝ) ^ u)
+  let coefficient : ℝ := (36131571691517771927 / 648542237287089600) * ((m : ℝ) / (176 * u)) +
+    61 * (808 + 208 * (2 : ℝ) ^ (176 * u) + 208 * m * (4095 / 4096 : ℝ) ^ u)
   let fixed : ℝ := 61 * (4 * m + 404)
   let strips := partitionStrips D W
   let cost (a : Fin m → EvenWires) : ℝ :=
@@ -312,7 +310,7 @@ def stageMoveBound {m : ℕ} (i : Fin 61) (u : ℕ) (rows cols : List (Fin (m + 
     (choice : Fin (m + 1) → Fin (m + 1) → Bool) : ℕ :=
   let bs := RowChunks.chunks (substripWidth i u) rows
   (bs.length + OneTurnStage.padding bs.length) * cols.length + 404 * (rows.length + bs.length) +
-    64 * (rows.length * 2 ^ (176 * u) + overweightCost i u cols choice bs)
+    208 * (rows.length * 2 ^ (176 * u) + overweightCost i u cols choice bs)
 
 theorem stage_fixed_length_of {m : ℕ} (i : Fin 61) {u : ℕ} (hu : 0 < u)
     (rows cols : List (Fin (m + 1))) (hc : cols.length ≤ m)
@@ -320,8 +318,8 @@ theorem stage_fixed_length_of {m : ℕ} (i : Fin 61) {u : ℕ} (hu : 0 < u)
     (hbound : len ≤ stageMoveBound i u rows cols choice + extra *
       (RowChunks.chunks (substripWidth i u) rows).length) :
     (len : ℝ) ≤
-      rows.length * ((m : ℝ) / substripWidth i u + 808 + 64 * (2 : ℝ) ^ (176 * u) + extra) +
-      (4 * m + 404 + extra) + 64 * overweightCost i u cols choice (RowChunks.chunks (substripWidth i u) rows) := by
+      rows.length * ((m : ℝ) / substripWidth i u + 808 + 208 * (2 : ℝ) ^ (176 * u) + extra) +
+      (4 * m + 404 + extra) + 208 * overweightCost i u cols choice (RowChunks.chunks (substripWidth i u) rows) := by
   let bs := RowChunks.chunks (substripWidth i u) rows
   have he : bs.length = rows.length / substripWidth i u + 1 := RowChunks.chunks_length _ _
   have hp : 0 < (substripWidth i u : ℝ) := by exact_mod_cast substripWidth_pos i hu
@@ -342,20 +340,20 @@ theorem stage_fixed_length_of {m : ℕ} (i : Fin 61) {u : ℕ} (hu : 0 < u)
   calc
     _ ≤ ((bs.length : ℝ) + OneTurnStage.padding bs.length) * cols.length +
         404 * (rows.length + (bs.length : ℝ)) +
-        64 * (rows.length * (2 : ℝ) ^ (176 * u) + overweightCost i u cols choice bs) + extra * bs.length := by
+        208 * (rows.length * (2 : ℝ) ^ (176 * u) + overweightCost i u cols choice bs) + extra * bs.length := by
       simpa only [stageMoveBound, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_pow] using
         (Nat.cast_le.mpr hbound : (_ : ℝ) ≤ _)
     _ ≤ ((rows.length : ℝ) / substripWidth i u + 4) * m +
         404 * (rows.length + (rows.length + 1)) +
-        64 * (rows.length * (2 : ℝ) ^ (176 * u) + overweightCost i u cols choice bs) + extra * (rows.length + 1) := by gcongr
+        208 * (rows.length * (2 : ℝ) ^ (176 * u) + overweightCost i u cols choice bs) + extra * (rows.length + 1) := by gcongr
     _ = _ := by ring
 
 private theorem compileStage_fixed_length {m : ℕ} (i : Fin 61) {u : ℕ} (hu : 0 < u)
     (rows cols : List (Fin (m + 1))) (hr : rows.Nodup) (hc : cols.length ≤ m)
     (choice : Fin (m + 1) → Fin (m + 1) → Bool) :
     ((compileStage i u rows cols choice).length : ℝ) ≤
-      rows.length * ((m : ℝ) / substripWidth i u + 808 + 64 * (2 : ℝ) ^ (176 * u)) +
-      (4 * m + 404) + 64 * overweightCost i u cols choice
+      rows.length * ((m : ℝ) / substripWidth i u + 808 + 208 * (2 : ℝ) ^ (176 * u)) +
+      (4 * m + 404) + 208 * overweightCost i u cols choice
         (RowChunks.chunks (substripWidth i u) rows) := by
   simpa only [Nat.cast_zero, add_zero] using stage_fixed_length_of i hu rows cols hc choice _ 0
     (by simpa only [Nat.zero_mul, Nat.add_zero, stageMoveBound] using compileStage_length_le i hu rows cols hr choice)
@@ -364,12 +362,12 @@ private theorem compileStrip_fixed_length {m : ℕ} {u : ℕ} (hu : 0 < u)
     (rows cols : List (Fin (m + 1))) (hr : rows.Nodup) (hc : cols.length ≤ m)
     (choice : OneTurnStage → Fin (m + 1) → Fin (m + 1) → Bool) :
     ((compileStrip u rows cols choice).length : ℝ) ≤
-      rows.length * ((5219454186100407283 / 91039936357567680) * ((m : ℝ) / (176 * u)) +
-        61 * (808 + 64 * (2 : ℝ) ^ (176 * u))) +
-      61 * (4 * m + 404) + 64 * stripOverweight u rows cols choice := by
+      rows.length * ((36131571691517771927 / 648542237287089600) * ((m : ℝ) / (176 * u)) +
+        61 * (808 + 208 * (2 : ℝ) ^ (176 * u))) +
+      61 * (4 * m + 404) + 208 * stripOverweight u rows cols choice := by
   let bound (i : Fin 61) : ℝ :=
-    rows.length * ((m : ℝ) / substripWidth i u + 808 + 64 * (2 : ℝ) ^ (176 * u)) +
-      (4 * m + 404) + 64 * overweightCost i u cols (choice (stageAt i))
+    rows.length * ((m : ℝ) / substripWidth i u + 808 + 208 * (2 : ℝ) ^ (176 * u)) +
+      (4 * m + 404) + 208 * overweightCost i u cols (choice (stageAt i))
         (RowChunks.chunks (substripWidth i u) rows)
   have hs := sum_map_le_of_mem physicalStages
     (fun t => ((compileStage (stageNumber t) u rows cols (choice t)).length : ℝ))
@@ -393,15 +391,15 @@ original grid move bound. The individual blocks may exceed their budgets. -/
 theorem grid_length_of_overweight {m u W : ℕ} (hu : 0 < u) (hW : 0 < W)
     (D : Finset (Fin m)) (p : Fin m → EvenWires) (scramble : List (Move m))
     (hOver : (gridOverweight u W D (choicesFor (scramble ++ sampleRows p)) : ℝ) ≤
-      61 * m ^ 2 * (15 / 16 : ℝ) ^ u) :
+      61 * m ^ 2 * (4095 / 4096 : ℝ) ^ u) :
     ((sampleRows p).length : ℝ) +
       (compileGrid u W D (choicesFor (scramble ++ sampleRows p))).length ≤ gridBudget m u W := by
   let f := choicesFor (scramble ++ sampleRows p)
   let strips := partitionStrips D W
-  let c : ℝ := (5219454186100407283 / 91039936357567680) * ((m : ℝ) / (176 * u)) + 61 * (808 + 64 * (2 : ℝ) ^ (176 * u))
+  let c : ℝ := (36131571691517771927 / 648542237287089600) * ((m : ℝ) / (176 * u)) + 61 * (808 + 208 * (2 : ℝ) ^ (176 * u))
   let d : ℝ := 61 * (4 * m + 404)
   have hs := sum_map_le_of_mem strips (fun b => ((compileStrip u b.1 b.2 f).length : ℝ))
-    (fun b => b.1.length * c + d + 64 * stripOverweight u b.1 b.2 f) (fun b hb => by
+    (fun b => b.1.length * c + d + 208 * stripOverweight u b.1 b.2 f) (fun b hb => by
       obtain ⟨k, _, rfl⟩ := List.mem_map.mp hb
       let S := stripRowsWithin D W k
       exact compileStrip_fixed_length hu _ _ (depthList_nodup S)
@@ -416,20 +414,20 @@ theorem grid_length_of_overweight {m u W : ℕ} (hu : 0 < u) (hW : 0 < W)
     exact_mod_cast (card_le_univ D |>.trans_eq (Fintype.card_fin m))
   have hd : 0 ≤ d := by dsimp [d]; positivity
   have hc : 0 ≤ c := by dsimp [c]; positivity
-  have hsum : (strips.map fun b => b.1.length * c + d + 64 * stripOverweight u b.1 b.2 f).sum =
-      D.card * c + strips.length * d + 64 * gridOverweight u W D f := by
+  have hsum : (strips.map fun b => b.1.length * c + d + 208 * stripOverweight u b.1 b.2 f).sum =
+      D.card * c + strips.length * d + 208 * gridOverweight u W D f := by
     rw [List.sum_map_add, list_sum_affine, show (strips.map fun b => b.1.length).sum = D.card from
       partition_row_count D, List.sum_map_mul_left, gridOverweight, Nat.cast_list_sum]
     simp only [List.map_map, Function.comp_def, strips]
   have hlo : ((compileGrid u W D f).length : ℝ) ≤
-      D.card * c + strips.length * d + 64 * gridOverweight u W D f := by
+      D.card * c + strips.length * d + 208 * gridOverweight u W D f := by
     rw [← hsum]
     simpa only [compileGrid, List.length_flatMap, Nat.cast_list_sum,
       List.map_map, Function.comp_def, strips] using hs
   have hsample : ((sampleRows p).length : ℝ) ≤ m * sampleWordBound := by
     exact_mod_cast sampleRows_length_le p
   have hgrid : ((compileGrid u W D f).length : ℝ) ≤
-      m * c + ((m : ℝ) / W + 1) * d + 64 * (61 * m ^ 2 * (15 / 16 : ℝ) ^ u) :=
+      m * c + ((m : ℝ) / W + 1) * d + 208 * (61 * m ^ 2 * (4095 / 4096 : ℝ) ^ u) :=
     hlo.trans (by gcongr)
   exact (add_le_add hsample hgrid).trans_eq (by simp only [gridBudget, c, d]; ring)
 
@@ -445,7 +443,7 @@ theorem grid_length_of_stage_lengths {m u W : ℕ} (hu : 0 < u) (hW : 0 < W)
       let f := choicesFor (scramble ++ sampleRows p) (stageAt i)
       size k i ≤ stageMoveBound i u rs cs f + extra * (RowChunks.chunks (substripWidth i u) rs).length)
     (hOver : (gridOverweight u W D (choicesFor (scramble ++ sampleRows p)) : ℝ) ≤
-      61 * m ^ 2 * (15 / 16 : ℝ) ^ u) :
+      61 * m ^ 2 * (4095 / 4096 : ℝ) ^ u) :
     ((sampleRows p).length : ℝ) +
       ((((List.range (m / W + 1)).map fun k => ((List.finRange 61).map (size k)).sum).sum : ℕ) : ℝ) ≤
         gridBudget m u W + 122 * extra * (m + 1) := by
@@ -453,19 +451,19 @@ theorem grid_length_of_stage_lengths {m u W : ℕ} (hu : 0 < u) (hW : 0 < W)
   let rs (k : ℕ) := depthList (stripRowsWithin D W k)
   let cs (k : ℕ) := depthList (D \ stripRowsWithin D W k)
   let f := choicesFor (scramble ++ sampleRows p)
-  let c : ℝ := (5219454186100407283 / 91039936357567680) * ((m : ℝ) / (176 * u)) + 61 * (808 + 64 * (2 : ℝ) ^ (176 * u))
+  let c : ℝ := (36131571691517771927 / 648542237287089600) * ((m : ℝ) / (176 * u)) + 61 * (808 + 208 * (2 : ℝ) ^ (176 * u))
   let d : ℝ := 61 * (4 * m + 404)
   let delta : ℝ := 61 * extra
   have hk (k : ℕ) (hm : k ∈ ks) : ((((List.finRange 61).map (size k)).sum : ℕ) : ℝ) ≤
-      (rs k).length * (c + delta) + (d + delta) + 64 * stripOverweight u (rs k) (cs k) f := by
+      (rs k).length * (c + delta) + (d + delta) + 208 * stripOverweight u (rs k) (cs k) f := by
     have hc : (cs k).length ≤ m := by
       simp only [cs, depthList, List.length_map, length_sort]
       exact (card_le_univ _).trans_eq (Fintype.card_fin m)
     simp only [Nat.cast_list_sum, List.map_map, Function.comp_def]
     rw [← List.sum_toFinset _ (List.nodup_finRange _), List.toFinset_finRange]
     calc
-      _ ≤ ∑ i : Fin 61, ((rs k).length * ((m : ℝ) / substripWidth i u + 808 + 64 * (2 : ℝ) ^ (176 * u) + extra) +
-          (4 * m + 404 + extra) + 64 * overweightCost i u (cs k) (f (stageAt i))
+      _ ≤ ∑ i : Fin 61, ((rs k).length * ((m : ℝ) / substripWidth i u + 808 + 208 * (2 : ℝ) ^ (176 * u) + extra) +
+          (4 * m + 404 + extra) + 208 * overweightCost i u (cs k) (f (stageAt i))
             (RowChunks.chunks (substripWidth i u) (rs k))) :=
         sum_le_sum (fun i _ => stage_fixed_length_of i hu (rs k) (cs k) hc _ _ extra (hsize k (List.mem_range.mp hm) i))
       _ = _ := by
@@ -486,16 +484,16 @@ theorem grid_length_of_stage_lengths {m u W : ℕ} (hu : 0 < u) (hW : 0 < W)
   have hc : 0 ≤ c := by unfold c; positivity
   have hd : 0 ≤ d := by unfold d; positivity
   have hs := sum_map_le_of_mem ks (fun k => ((((List.finRange 61).map (size k)).sum : ℕ) : ℝ))
-    (fun k => (rs k).length * (c + delta) + (d + delta) + 64 * stripOverweight u (rs k) (cs k) f) hk
-  have hs' : (ks.map fun k => (rs k).length * (c + delta) + (d + delta) + 64 * stripOverweight u (rs k) (cs k) f).sum =
-      D.card * c + ks.length * d + 64 * gridOverweight u W D f + (D.card + ks.length) * delta := by
+    (fun k => (rs k).length * (c + delta) + (d + delta) + 208 * stripOverweight u (rs k) (cs k) f) hk
+  have hs' : (ks.map fun k => (rs k).length * (c + delta) + (d + delta) + 208 * stripOverweight u (rs k) (cs k) f).sum =
+      D.card * c + ks.length * d + 208 * gridOverweight u W D f + (D.card + ks.length) * delta := by
     rw [List.sum_map_add, list_sum_affine, hrow, List.sum_map_mul_left, gridOverweight, Nat.cast_list_sum]
     simp only [partitionStrips, ks, rs, cs, List.map_map, Function.comp_def]
     ring
   rw [hs'] at hs
   have hsample : ((sampleRows p).length : ℝ) ≤ m * sampleWordBound := by exact_mod_cast sampleRows_length_le p
   have hmain : (ks.map fun k => ((((List.finRange 61).map (size k)).sum : ℕ) : ℝ)).sum ≤
-      m * c + ((m : ℝ) / W + 1) * d + 64 * (61 * m ^ 2 * (15 / 16 : ℝ) ^ u) + ((m : ℝ) + (m + 1)) * delta :=
+      m * c + ((m : ℝ) / W + 1) * d + 208 * (61 * m ^ 2 * (4095 / 4096 : ℝ) ^ u) + ((m : ℝ) + (m + 1)) * delta :=
     hs.trans (by gcongr)
   rw [Nat.cast_list_sum, List.map_map]
   refine (add_le_add hsample hmain).trans ?_
@@ -503,7 +501,7 @@ theorem grid_length_of_stage_lengths {m u W : ℕ} (hu : 0 < u) (hW : 0 < W)
     mul_le_mul_of_nonneg_right (by linarith) hdelta
   calc
     _ ≤ m * sampleWordBound +
-        (m * c + ((m : ℝ) / W + 1) * d + 64 * (61 * m ^ 2 * (15 / 16 : ℝ) ^ u) +
+        (m * c + ((m : ℝ) / W + 1) * d + 208 * (61 * m ^ 2 * (4095 / 4096 : ℝ) ^ u) +
           2 * (m + 1) * delta) := by gcongr
     _ = _ := by unfold gridBudget c d delta; ring
 

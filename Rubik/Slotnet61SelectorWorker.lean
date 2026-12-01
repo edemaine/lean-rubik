@@ -149,14 +149,14 @@ theorem exec {w origin raw routes gridBase scratch rankBase weightBase out : ℕ
         (selectFields (x.comap selectBank) (scratch + 4 * xs.length) total
           (DepthHeaderSetup.termBase origin l.side j.val) (DepthHeaderSetup.selectorBase origin l.side j.val))
         q xs (columnRanks rank) scratch rankBase weightBase)
-    (hCoords : Fits w (l.side + l.superWidth)) (hScratch : Fits w (scratch + 64 * l.side))
+    (hCoords : Fits w (l.side + l.superWidth)) (hScratch : Fits w (scratch + 88 * l.side))
     (hWord : Fits w (DepthPass.wordLimit origin l.side))
     (hWeightFit : Fits w (weightBase + 122 * (l.side + 1)))
     (hBeforeGrid : gridBase + (GridJobs.jobs hd l.unit l.superWidth).length * GridIncidenceFields.stride ≤ scratch)
     (hRank : rankBase + letters ≤ out) (hRaw : raw + 24 * (l.side * l.side) ≤ origin)
     (hBeforeOrigin : out + (SelectorDepth.wordsAt hd l.unit l.superWidth raw routes origin rank j).length ≤ origin)
     (hAfterHeader : origin + 3 * l.side ≤ scratch)
-    (hWeightGap : weightBase + 122 * (l.side + 1) ≤ out ∨ scratch + 64 * l.side ≤ weightBase)
+    (hWeightGap : weightBase + 122 * (l.side + 1) ≤ out ∨ scratch + 88 * l.side ≤ weightBase)
     (hGrid : ∀ k : Fin (GridJobs.jobs hd l.unit l.superWidth).length,
       Block.HoldsList (gridBase + k.val * GridIncidenceFields.stride)
         ((GridHeaders.fields l ((GridJobs.jobs hd l.unit l.superWidth).get k)).map Prod.snd) x.mem)
@@ -169,12 +169,12 @@ theorem exec {w origin raw routes gridBase scratch rankBase weightBase out : ℕ
     let tc := termCount (gridSelection l.unit l.superWidth (activeDepths l.side l.active)) j
     let header := origin + 3 * j.val
     ∃ y, ExecWithin w code x y
-        ((19457 + 16 * (83 * letters + 22) * letters + 9 * letters + 23) * (l.side + 1)) ∧
+        ((22292 + 22 * (83 * letters + 22) * letters + 9 * letters + 23) * (l.side + 1)) ∧
       y.regs selectorDest = out + ws.length ∧ Block.HoldsList out ws y.mem ∧
       Block.HoldsList header
         [DepthHeaderSetup.termBase origin l.side j.val, DepthHeaderSetup.selectorBase origin l.side j.val, tc] y.mem ∧
       ∀ a, (a < out ∨ out + ws.length ≤ a) → (a < header ∨ header + 3 ≤ a) →
-        (a < scratch ∨ scratch + 64 * l.side ≤ a) → y.mem a = x.mem a := by
+        (a < scratch ∨ scratch + 88 * l.side ≤ a) → y.mem a = x.mem a := by
   intro ws tc header
   let xs := incidences hd l.unit l.superWidth j
   let n := xs.length
@@ -190,7 +190,7 @@ theorem exec {w origin raw routes gridBase scratch rankBase weightBase out : ℕ
     have hp := SelectorInit.terms_fit_capacity hu (activeDepths l.side l.active) j (W := l.superWidth)
     have hl : 0 < letters := by rw [letters_eq]; exact Fintype.card_pos
     exact (Nat.le_mul_of_pos_right tc hl).trans hp
-  have hn : n ≤ 16 * l.side := by
+  have hn : n ≤ 22 * l.side := by
     change (incidences hd l.unit l.superWidth j).length ≤ _
     rw [incidences_length, depthEntries_eq hd l.unit hW]
     exact gridAdjacent_length_le hu _ _
@@ -255,7 +255,7 @@ theorem exec {w origin raw routes gridBase scratch rankBase weightBase out : ℕ
         ((hSelFrame _).trans hOut))))
   have hSep : out + ws.length ≤ header := hBeforeOrigin.trans (Nat.le_add_right ..)
   have hFrame (loc : ℕ) (hh : loc < header ∨ header + 3 ≤ loc)
-      (hs : loc < scratch ∨ scratch + 64 * l.side ≤ loc) : e.mem loc = x.mem loc := by
+      (hs : loc < scratch ∨ scratch + 88 * l.side ≤ loc) : e.mem loc = x.mem loc := by
     have haF : a.mem loc = x.mem loc := haFrame loc (hs.imp_right (fun h => by
       rw [hNorm]
       omega))
@@ -329,7 +329,7 @@ theorem exec {w origin raw routes gridBase scratch rankBase weightBase out : ℕ
       hN hEInputs hEStart hEDest (Nat.zero_lt_of_lt j.isLt) (by rwa [hN])
       (hScratch.of_le (hSpaceOut.trans (Nat.le_add_right ..)))
       (hScratch.of_le (by
-        change scratch + n * 4 ≤ scratch + 64 * l.side
+        change scratch + n * 4 ≤ scratch + 88 * l.side
         omega))
       (hWord.of_le (htotal.trans hCap))
       (hWord.of_le ((Nat.le_add_left .. : letters ≤ cacheStart origin l.side).trans hCache))
@@ -350,18 +350,18 @@ theorem exec {w origin raw routes gridBase scratch rankBase weightBase out : ℕ
   have hn' := Nat.mul_le_mul_left (83 * letters + 22) hn
   have hn'' := Nat.mul_le_mul_right letters hn'
   have hTime : ((83 * letters + 22) * n + 9) * letters ≤
-      (16 * (83 * letters + 22) * letters) * l.side + 9 * letters := by
-    rw [Nat.add_mul, show (16 * (83 * letters + 22) * letters) * l.side =
-      (83 * letters + 22) * (16 * l.side) * letters by ring]
+      (22 * (83 * letters + 22) * letters) * l.side + 9 * letters := by
+    rw [Nat.add_mul, show (22 * (83 * letters + 22) * letters) * l.side =
+      (83 * letters + 22) * (22 * l.side) * letters by ring]
     exact Nat.add_le_add_right hn'' _
   calc
-    _ ≤ 19457 * (l.side + 1) + (16 * (83 * letters + 22) * letters) * l.side + 9 * letters + 23 := by
+    _ ≤ 22292 * (l.side + 1) + (22 * (83 * letters + 22) * letters) * l.side + 9 * letters + 23 := by
       omega
-    _ ≤ 19457 * (l.side + 1) + (16 * (83 * letters + 22) * letters) * (l.side + 1) +
+    _ ≤ 22292 * (l.side + 1) + (22 * (83 * letters + 22) * letters) * (l.side + 1) +
         (9 * letters + 23) * (l.side + 1) := by
-      rw [Nat.add_assoc (19457 * (l.side + 1) + _) (9 * letters) 23]
-      have h₁ : (16 * (83 * letters + 22) * letters) * l.side ≤
-          (16 * (83 * letters + 22) * letters) * (l.side + 1) :=
+      rw [Nat.add_assoc (22292 * (l.side + 1) + _) (9 * letters) 23]
+      have h₁ : (22 * (83 * letters + 22) * letters) * l.side ≤
+          (22 * (83 * letters + 22) * letters) * (l.side + 1) :=
         Nat.mul_le_mul_left _ (Nat.le_succ _)
       have h₂ := Nat.le_mul_of_pos_right (9 * letters + 23) (Nat.succ_pos l.side)
       exact Nat.add_le_add (Nat.add_le_add le_rfl h₁) h₂

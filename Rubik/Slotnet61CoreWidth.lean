@@ -24,7 +24,7 @@ theorem gridTime_le {m d raw floor : ℕ} (hd : d ≤ m) (hu : 0 < integerWidthU
   exact (h.trans (Nat.add_le_add_right hSort _)).trans_eq (by ring)
 
 def extraWords : ℕ := OrbitLookup.tableLength + OrbitLookup.tableLength + RepairRAM.templateWords +
-  (letters + 612) + (16 * letters ^ 2) * SelectorInit.registers.length + 1972801 * 100 + 7 +
+  (letters + 612) + (22 * letters ^ 2) * SelectorInit.registers.length + 1972801 * 100 + 7 +
   DepthPass.layoutWordsConstant +
   8 + 1972801 + 144 + 18 + 246
 
@@ -51,10 +51,10 @@ theorem wordLimit_le {m d raw floor : ℕ} (hd : d ≤ m) (hu : 0 < integerWidth
     change (176 * integerWidthUnit (m + 1)) ^ 2 ≠ 0
     positivity
   have hS : selectorRoom m d l.unit l.width * SelectorInit.registers.length ≤
-      ((16 * letters ^ 2) * SelectorInit.registers.length) * sq := by
+      ((22 * letters ^ 2) * SelectorInit.registers.length) * sq := by
     rw [selectorRoom, ite_eq_right hu', pow_two m]
     calc
-      _ = ((16 * letters ^ 2) * SelectorInit.registers.length) * (m * m) := by ring
+      _ = ((22 * letters ^ 2) * SelectorInit.registers.length) * (m * m) := by ring
       _ ≤ _ := Nat.mul_le_mul_left _ hms
   have hG : gridRoom hd l.unit l.width * GridHeaders.registers.length ≤ (1972801 * 100) * sq := by
     rw [gridRoom, ite_eq_right hW]
@@ -71,7 +71,7 @@ theorem wordLimit_le {m d raw floor : ℕ} (hd : d ≤ m) (hu : 0 < integerWidth
     have hLetters := Nat.le_mul_of_pos_right letters hp
     omega
   have hO : l.origin ≤ floor + (OrbitLookup.tableLength + OrbitLookup.tableLength + RepairRAM.templateWords +
-      (letters + 612) + (16 * letters ^ 2) * SelectorInit.registers.length + 1972801 * 100 + 7) * sq := by
+      (letters + 612) + (22 * letters ^ 2) * SelectorInit.registers.length + 1972801 * 100 + 7) * sq := by
     change floor + OrbitLookup.tableLength + OrbitLookup.tableLength + RepairRAM.templateWords +
       setupScratchWords m + selectorRoom m d l.unit l.width * SelectorInit.registers.length +
       gridRoom hd l.unit l.width * GridHeaders.registers.length +
@@ -93,10 +93,10 @@ theorem wordLimit_le {m d raw floor : ℕ} (hd : d ≤ m) (hu : 0 < integerWidth
 theorem logarithmic_width {m d raw floor prior : ℕ} (hd : d ≤ m) (hu : 0 < integerWidthUnit (m + 1))
     (hfloor : Fits prior floor) (ht : gridTime (allocate m d raw floor hd) hd ≤ 1972801 * (m + 1) ^ 2) :
     wordWidth (allocate m d raw floor hd) hd prior ≤
-      prior + extraWords.log2 + 2948 * ((m + 1).log2 + 1) + 3 := by
+      prior + extraWords.log2 + 3728 * ((m + 1).log2 + 1) + 3 := by
   let l := allocate m d raw floor hd
   let bits := (m + 1).log2 + 1
-  let W := prior + extraWords.log2 + 2948 * bits + 3
+  let W := prior + extraWords.log2 + 3728 * bits + 3
   change wordWidth l hd prior ≤ W
   have hsize : wordLimit l hd ≤ floor + extraWords * (m + 1) ^ 2 := wordLimit_le hd hu ht
   have hx : m + 1 < 2 ^ bits := (Nat.log2_lt (Nat.succ_ne_zero m)).mp (Nat.lt_succ_self _)
@@ -117,7 +117,7 @@ theorem logarithmic_width {m d raw floor prior : ℕ} (hd : d ≤ m) (hu : 0 < i
     omega
   have hnonzero : wordLimit l hd ≠ 0 := by unfold wordLimit; omega
   have hwLog := (Nat.log2_lt hnonzero).mpr hfit
-  have hscore : scoreWordWidth l.side l.unit ≤ 2947 * bits := scoreWidth_le m
+  have hscore : scoreWordWidth l.side l.unit ≤ 3727 * bits := scoreWidth_le m
   unfold wordWidth
   exact max_le (by unfold W; omega) (max_le (by omega) (by unfold W; omega))
 

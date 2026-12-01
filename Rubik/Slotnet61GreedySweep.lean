@@ -192,7 +192,7 @@ private theorem weight_fits (e : Entry m) (u : ℕ) (scramble : List (Move m))
     apply Nat.le_trans _ (weight_pow_le B e.rows.card (substripLimit e.stage u) he)
     rw [← Nat.mul_assoc]
     exact Nat.le_mul_of_pos_right _ hpow
-  have hd : 2 * den ≤ 2 ^ 44 := by norm_num [den]
+  have hd : 2 * den ≤ 2 ^ 56 := by norm_num [den]
   have hm : m + 1 < 2 ^ L := (Nat.log2_lt (by omega)).mp (Nat.lt_succ_self _)
   have ha : letters ≤ 2 ^ 84 := by norm_num [letters]
   have hcard : e.rows.card ≤ 2 ^ L :=

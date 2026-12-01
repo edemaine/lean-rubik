@@ -29,12 +29,12 @@ theorem even_raw_quadratic (ε : ℝ) (hε : 0 < ε) :
         ExecWithin (EvenRAM.wordWidth m n bound) EvenRAM.code
           (EvenRAM.prepare bound e sampleRanking q) y (EvenRAM.timeCoeff bound * (m + 1) ^ 2) ∧
         EvenRAM.wordWidth m n bound ≤ (RawSolverRAM.constantWords n bound + 2).log2 + CoreRAM.extraWords.log2 +
-          2950 * ((m + 1).log2 + 1) + 67 ∧
+          3730 * ((m + 1).log2 + 1) + 67 ∧
         Block.HoldsList l.output (suffix.map ColumnTurnsRAM.encodeMove) y.mem ∧
         y.regs (EvenRAM.solveBank CoreRAM.dest) = l.output + suffix.length ∧
         let word := EvenRAM.decodePrefix m n bound y ++ sampleRows (EvenRAM.samples m n bound sampleRanking y) ++ suffix
         Solves word q ∧ (word.length : ℝ) ≤
-          (14333 / 1000 + ε) * (2 * ((m : ℝ) + 1)) ^ 2 / lg (2 * ((m : ℝ) + 1)) :=
+          (13928 / 1000 + ε) * (2 * ((m : ℝ) + 1)) ^ 2 / lg (2 * ((m : ℝ) + 1)) :=
   EvenRAM.solve_eventually (bound := exceptionalConstant)
     (Fintype.equivFin (Sticker 1)) le_rfl sampleRanking ε hε
 
@@ -50,12 +50,12 @@ theorem odd_raw_quadratic (ε : ℝ) (hε : 0 < ε) :
         ExecWithin (OddRAM.wordWidth m n bound) OddRAM.code
           (OddRAM.prepare bound e sampleRanking q) y (OddRAM.timeCoeff bound * (m + 2) ^ 2) ∧
         OddRAM.wordWidth m n bound ≤ (Odd.RawSolverRAM.constantWords n bound + 3).log2 + CoreRAM.extraWords.log2 +
-          2952 * ((m + 2).log2 + 1) + 75 ∧
+          3732 * ((m + 2).log2 + 1) + 75 ∧
         Block.HoldsList l.output (suffix.map ColumnTurnsRAM.encodeMove) y.mem ∧
         y.regs (OddRAM.solveBank CoreRAM.dest) = l.output + suffix.length ∧
         let word := OddRAM.decodePrefix m n bound y ++ sampleOddRows (OddRAM.samples m n bound sampleRanking y) ++
           suffix.map Odd.collapseMove
-        Odd.execute word q = Odd.solved ∧ (word.length : ℝ) ≤ (14333 / 1000 + ε) *
+        Odd.execute word q = Odd.solved ∧ (word.length : ℝ) ≤ (13928 / 1000 + ε) *
           (2 * ((m : ℝ) + 1) + 1) ^ 2 / lg (2 * ((m : ℝ) + 1) + 1) :=
   OddRAM.solve_eventually (bound := Odd.exceptionalConstant)
     (Fintype.equivFin (Odd.Sticker 1)) le_rfl sampleRanking ε hε

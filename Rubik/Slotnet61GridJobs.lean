@@ -60,10 +60,10 @@ def time {m : ℕ} (u : ℕ) (j : Job m) : ℕ :=
 private theorem block_time_le (m h b : ℕ) :
     SubstripRAM.cost m h b + 1000 ≤ RadixSort.timeBound m b + 7000 * (h + 1) * (m + 1) := by
   unfold SubstripRAM.cost
-  have h₀ : 530 * h + 978 ≤ 7000 * (h + 1) := by omega
+  have h₀ : 1375 * h + 2473 ≤ 7000 * (h + 1) := by omega
   have h₁ : 5252 * (h + 1) + 1012 ≤ 7000 * (h + 1) := by omega
   calc
-    _ = RadixSort.timeBound m b + (530 * h + 978) * m + (5252 * (h + 1) + 1012) := by ring
+    _ = RadixSort.timeBound m b + (1375 * h + 2473) * m + (5252 * (h + 1) + 1012) := by ring
     _ ≤ RadixSort.timeBound m b + 7000 * (h + 1) * m + 7000 * (h + 1) :=
       Nat.add_le_add (Nat.add_le_add_left (Nat.mul_le_mul_right m h₀) _) h₁
     _ = _ := by ring

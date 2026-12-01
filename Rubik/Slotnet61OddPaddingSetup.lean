@@ -133,13 +133,13 @@ theorem solve_eventually (ε : ℝ) (hε : 0 < ε) :
         ExecWithin (OddRAM.wordWidth m n bound) code
           (prepare bound e sampleRanking q) y ((OddRAM.timeCoeff bound + 410) * (m + 2) ^ 2) ∧
         OddRAM.wordWidth m n bound ≤ (Odd.RawSolverRAM.constantWords n bound + 3).log2 + CoreRAM.extraWords.log2 +
-          2952 * ((m + 2).log2 + 1) + 75 ∧
+          3732 * ((m + 2).log2 + 1) + 75 ∧
         Block.HoldsList l.output (suffix.map ColumnTurnsRAM.encodeMove) y.mem ∧
         y.regs (solverBank (OddRAM.solveBank CoreRAM.dest)) = l.output + suffix.length ∧
         let z := y.comap solverBank
         let word := OddRAM.decodePrefix m n bound z ++ sampleOddRows (OddRAM.samples m n bound sampleRanking z) ++
           suffix.map Odd.collapseMove
-        Odd.execute word q = Odd.solved ∧ (word.length : ℝ) ≤ (14333 / 1000 + ε) *
+        Odd.execute word q = Odd.solved ∧ (word.length : ℝ) ≤ (13928 / 1000 + ε) *
           (2 * ((m : ℝ) + 1) + 1) ^ 2 / lg (2 * ((m : ℝ) + 1) + 1) := by
   let e := Fintype.equivFin (Odd.Sticker 1)
   let n := Fintype.card (Odd.Sticker 1)

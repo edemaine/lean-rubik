@@ -19,36 +19,36 @@ open Cslib.WordRAM IntegerScores IntegerScores.DepthPass CoreRAM
 
 attribute [local irreducible] letters OrbitLookup.tableLength RepairRAM.templateWords
 
-abbrev bankAt (offset n : ℕ) (h : offset + n ≤ 610) (i : Fin n) : Fin 610 :=
+abbrev bankAt (offset n : ℕ) (h : offset + n ≤ 727) (i : Fin n) : Fin 727 :=
   ⟨offset + i.val, lt_of_lt_of_le (Nat.add_lt_add_left i.isLt _) h⟩
 
-abbrev gridBank (i : Fin 64) : Fin 610 := bankAt 0 64 (by decide) i
-abbrev cacheBank (i : Fin 312) : Fin 610 := bankAt 64 312 (by decide) i
-abbrev selectorBank (i : Fin 204) : Fin 610 := bankAt 376 204 (by decide) i
-abbrev repairBank (i : Fin 17) : Fin 610 := bankAt 580 17 (by decide) i
-abbrev rankBank (i : Fin 10) : Fin 610 := bankAt 597 10 (by decide) i
+abbrev gridBank (i : Fin 64) : Fin 727 := bankAt 0 64 (by decide) i
+abbrev cacheBank (i : Fin 429) : Fin 727 := bankAt 64 429 (by decide) i
+abbrev selectorBank (i : Fin 204) : Fin 727 := bankAt 493 204 (by decide) i
+abbrev repairBank (i : Fin 17) : Fin 727 := bankAt 697 17 (by decide) i
+abbrev rankBank (i : Fin 10) : Fin 727 := bankAt 714 10 (by decide) i
 
 abbrev gridEnd := gridBank (GridSetup.scheduleBank GridSchedule.dest)
 abbrev selectorEnd := selectorBank SelectorSetup.dest
 abbrev repairEnd := repairBank RepairDescriptors.dest
 
-abbrev gridBase : Fin 610 := 607
-abbrev gridStride : Fin 610 := 608
-abbrev bytes : Fin 610 := 609
+abbrev gridBase : Fin 727 := 724
+abbrev gridStride : Fin 727 := 725
+abbrev bytes : Fin 727 := 726
 abbrev jobSlot := SelectorWorker.scanBank GridIncidenceScan.stop
 abbrev nJobs := selectorBank (SelectorSetup.frozen jobSlot)
 
-def transferCount : Code .standard 610 := ram[bytes ← gridEnd - gridBase; nJobs ← bytes / gridStride]
+def transferCount : Code .standard 727 := ram[bytes ← gridEnd - gridBase; nJobs ← bytes / gridStride]
 
-def code : Code .standard 610 := .seq (GridSetup.code.rename gridBank)
+def code : Code .standard 727 := .seq (GridSetup.code.rename gridBank)
   (.seq transferCount (.seq (CacheSetup.code.rename cacheBank)
     (.seq (SelectorSetup.code.rename selectorBank)
       (.seq (RepairDescriptors.code.rename repairBank) (RankSetup.code.rename rankBank)))))
 
-def timeCoeff : ℕ := 63662 + (208 * letters + 549265) + SelectorSetup.timeCoeff + 35 +
+def timeCoeff : ℕ := 64211 + (286 * letters + 755239) + SelectorSetup.timeCoeff + 35 +
     (5 * letters + 5) + 8
 
-structure Registers (l : Layout) (x : Data 610) : Prop where
+structure Registers (l : Layout) (x : Data 727) : Prop where
   shape : GridShape.Registers ((x.comap gridBank).comap GridSetup.shapeBank)
     l.side l.active l.unit l.width
   shapeStart : ((x.comap gridBank).comap GridSetup.shapeBank).regs GridShape.index = 0
@@ -91,7 +91,7 @@ private theorem bank_inj {offset n h} : Function.Injective (bankAt offset n h) :
   intro i j he
   exact Fin.ext (Nat.add_left_cancel (congrArg Fin.val he))
 
-private theorem bank_frame {offset n h} {i : Fin 610} (ho : i.val < offset ∨ offset + n ≤ i.val) :
+private theorem bank_frame {offset n h} {i : Fin 727} (ho : i.val < offset ∨ offset + n ≤ i.val) :
     ∀ j, bankAt offset n h j ≠ i := by
   intro j hj
   have he := congrArg Fin.val hj
@@ -99,7 +99,7 @@ private theorem bank_frame {offset n h} {i : Fin 610} (ho : i.val < offset ∨ o
   have := j.isLt
   omega
 
-private theorem count_exec {w b n s : ℕ} (x : Data 610)
+private theorem count_exec {w b n s : ℕ} (x : Data 727)
     (hB : x.regs gridBase = b) (hN : x.regs gridEnd = b + n * s)
     (hS : x.regs gridStride = s) (hs : 0 < s) (hFit : Fits w (n * s)) :
     ExecWithin w transferCount x ((x.set bytes (n * s)).set nJobs n) 2 := by
@@ -184,8 +184,8 @@ theorem fixed_frame {m d raw floor : ℕ} (hd : d ≤ m) (rank : EvenWires ≃ F
 
 set_option maxHeartbeats 4000000 in
 /-- All geometry is generated in a quadratic number of native instructions. -/
-theorem exec {w m d raw floor : ℕ} (hd : d ≤ m) (hm : 64 ≤ m + 1)
-    (hu : 0 < integerWidthUnit (m + 1)) (rank : EvenWires ≃ Fin letters) (x : Data 610)
+theorem exec {w m d raw floor : ℕ} (hd : d ≤ m) (hm : 88 ≤ m + 1)
+    (hu : 0 < integerWidthUnit (m + 1)) (rank : EvenWires ≃ Fin letters) (x : Data 727)
     (hr : Registers (allocate m d raw floor hd) x)
     (hread : Tables (allocate m d raw floor hd) rank x.mem)
     (hwidth : Width (allocate m d raw floor hd) w)
@@ -224,7 +224,7 @@ theorem exec {w m d raw floor : ℕ} (hd : d ≤ m) (hm : 64 ≤ m + 1)
   have hWork : shapeBase l + 7 * ss ≤ weightBase l := shapeEnd_le_weightBase l
   have hBefore : l.origin + 3 * m ≤ incidenceBase l := headerEnd_le_incidence hd
   have hCache : endCache ≤ incidenceBase l := cacheEnd_le_incidence hd
-  have hInc : incidenceBase l + 64 * m ≤ l.repairOffsets := incidenceEnd_le_offsets hd hm
+  have hInc : incidenceBase l + 88 * m ≤ l.repairOffsets := incidenceEnd_le_offsets hd hm
   have hOffsets : l.repairOffsets + m * m = l.grid.temp := rfl
   have hOut : l.grid.temp + 3 * m = l.output := by
     change l.grid.temp + 3 * m = l.grid.temp + 2 * m + m
@@ -241,7 +241,7 @@ theorem exec {w m d raw floor : ℕ} (hd : d ≤ m) (hm : 64 ≤ m + 1)
   have hGridLow : l.gridDesc ≤ endGrid := Nat.le_add_right ..
   have hRepairLow : l.repairDesc ≤ endRepair := Nat.le_add_right ..
   have hOriginLow : l.origin ≤ l.origin + 3 * m := Nat.le_add_right ..
-  have hIncLow : incidenceBase l ≤ incidenceBase l + 64 * m := Nat.le_add_right ..
+  have hIncLow : incidenceBase l ≤ incidenceBase l + 88 * m := Nat.le_add_right ..
   have hfit (a : ℕ) (ha : a ≤ l.output) : Fits w a := hwidth.alloc.of_le ha
   have hfitGrid : Fits w endGrid := hfit _ (by omega)
   have hfitCoord : Fits w (m + l.width) := hwidth.side.of_le (Nat.le_add_right ..)
@@ -257,7 +257,7 @@ theorem exec {w m d raw floor : ℕ} (hd : d ≤ m) (hm : 64 ≤ m + 1)
     ((GridHeaders.fields l.grid (js.get i)).map Prod.snd) a.mem) at haGrid
   change ∀ a', a' < shapeBase l ∨ (shapeBase l + 7 * ss ≤ a' ∧
     (a' < l.gridDesc ∨ endGrid ≤ a')) → a.mem a' = x.mem a' at haMem
-  have haOutside (i : Fin 610) (hi : 64 ≤ i.val) : a.regs i = x.regs i :=
+  have haOutside (i : Fin 727) (hi : 64 ≤ i.val) : a.regs i = x.regs i :=
     haReg _ (bank_frame (h := by decide) (.inr hi))
   let n := js.length
   let stride := GridHeaders.registers.length
@@ -266,10 +266,10 @@ theorem exec {w m d raw floor : ℕ} (hd : d ≤ m) (hm : 64 ≤ m + 1)
     ((haOutside gridBase (by decide)).trans hr.base) haEnd
     ((haOutside gridStride (by decide)).trans hr.spacing) GridHeaders.registers_pos
     (hfitGrid.of_le (Nat.le_add_left ..))
-  have hbOutside (i : Fin 610) (hi : 64 ≤ i.val) (hB : i ≠ bytes) (hN : i ≠ nJobs) :
+  have hbOutside (i : Fin 727) (hi : 64 ≤ i.val) (hB : i ≠ bytes) (hN : i ≠ nJobs) :
       b.regs i = x.regs i :=
     (Data.set_regs_of_ne hN _).trans ((Data.set_regs_of_ne hB _).trans (haOutside i hi))
-  have hbCache (i : Fin 8) :
+  have hbCache (i : Fin 11) :
       CacheSetup.Ready ((b.comap cacheBank).comap (CacheSetup.bank i)) m d l.width l.unit
         (CacheSetup.weightBase m (weightBase l) (CacheSetup.stageID i))
         (CacheSetup.stageBase m l.origin (CacheSetup.stageID i)) (CacheSetup.stageID i) := by
@@ -280,15 +280,15 @@ theorem exec {w m d raw floor : ℕ} (hd : d ≤ m) (hm : 64 ≤ m + 1)
       exact Nat.le_add_right ..
     · intro he
       have he' := congrArg Fin.val he
-      change 64 + (CacheSetup.bank i j).val = 609 at he'
+      change 64 + (CacheSetup.bank i j).val = 726 at he'
       have := (CacheSetup.bank i j).isLt
       omega
     · intro he
       have he' := congrArg Fin.val he
-      have ha : (nJobs : Fin 610).val ≥ 376 := by
-        change 376 + (SelectorSetup.frozen jobSlot).val ≥ 376
+      have ha : (nJobs : Fin 727).val ≥ 493 := by
+        change 493 + (SelectorSetup.frozen jobSlot).val ≥ 493
         exact Nat.le_add_right ..
-      have hb : 64 + (CacheSetup.bank i j).val < 376 := by
+      have hb : 64 + (CacheSetup.bank i j).val < 493 := by
         have := (CacheSetup.bank i j).isLt
         omega
       change 64 + (CacheSetup.bank i j).val = nJobs.val at he'
@@ -298,14 +298,14 @@ theorem exec {w m d raw floor : ℕ} (hd : d ≤ m) (hm : 64 ≤ m + 1)
       hfitCoord (by omega) hU)
   change ∀ a', (a' < weightBase l ∨ weightBase l + 122 * (m + 1) ≤ a') →
     (a' < cacheStart l.origin m ∨ endCache ≤ a') → c.mem a' = a.mem a' at hcMem
-  have hcLater (i : Fin 610) (hi : 376 ≤ i.val) : c.regs i = b.regs i :=
+  have hcLater (i : Fin 727) (hi : 493 ≤ i.val) : c.regs i = b.regs i :=
     hcReg _ (bank_frame (h := by decide) (.inr hi))
   have hTemplate : (c.comap selectorBank).regs ∘ SelectorSetup.frozen =
       SelectorWorker.template l.grid l.origin l.raw l.routeTable l.gridDesc n (incidenceBase l)
         (rankOrderBase l) (weightBase l) := by
     funext i
     let r := selectorBank (SelectorSetup.frozen i)
-    have hR : 376 ≤ r.val := Nat.le_add_right ..
+    have hR : 493 ≤ r.val := Nat.le_add_right ..
     change c.regs r = _
     rw [hcLater _ hR, template_jobs]
     by_cases he : i = jobSlot
@@ -313,28 +313,28 @@ theorem exec {w m d raw floor : ℕ} (hd : d ≤ m) (hm : 64 ≤ m + 1)
       rw [ite_eq_left rfl]
       exact Data.set_regs_self ..
     · rw [ite_eq_right he]
-      have hne : r ≠ nJobs := fun h => he ((bank_inj (offset := 376) (n := 204) (h := by decide)) h |> fun h =>
+      have hne : r ≠ nJobs := fun h => he ((bank_inj (offset := 493) (n := 204) (h := by decide)) h |> fun h =>
         Fin.ext (Nat.add_left_cancel (congrArg Fin.val h)))
       have hB : r ≠ bytes := by
         intro he'
         have he'' := congrArg Fin.val he'
-        change 376 + (SelectorSetup.frozen i).val = 609 at he''
+        change 493 + (SelectorSetup.frozen i).val = 726 at he''
         have := (SelectorSetup.frozen i).isLt
         omega
       exact (hbOutside _ (by omega) hB hne).trans (congrFun hr.selector i)
   have hSelRegs (j : Fin 204) (hj : 200 ≤ j.val) :
       (c.comap selectorBank).regs j = (x.comap selectorBank).regs j := by
     let r := selectorBank j
-    have hr' : 376 ≤ r.val := Nat.le_add_right ..
+    have hr' : 493 ≤ r.val := Nat.le_add_right ..
     change c.regs r = x.regs r
     refine (hcLater _ hr').trans (hbOutside _ (by omega) ?_ ?_)
     · intro he
       have he' := congrArg Fin.val he
-      change 376 + j.val = 609 at he'
+      change 493 + j.val = 726 at he'
       have := j.isLt
       omega
     · intro he
-      have he' := congrArg Fin.val (bank_inj (offset := 376) (n := 204) (h := by decide) he)
+      have he' := congrArg Fin.val (bank_inj (offset := 493) (n := 204) (h := by decide) he)
       change j.val = 117 at he'
       omega
   have hcGrid (i : Fin js.length) :
@@ -363,7 +363,7 @@ theorem exec {w m d raw floor : ℕ} (hd : d ≤ m) (hm : 64 ≤ m + 1)
     simp only [List.length_map, ← SelectorInit.fields_registers l.unit l.raw l.routeTable l.origin rank i]
   have hWGap : weightBase l + 122 * (m + 1) ≤ l.selectorDesc := by omega
   have hRGap : rankOrderBase l + letters ≤ l.selectorDesc := by omega
-  have hfitScratch : Fits w (incidenceBase l + 64 * m) := hfit _ (by omega)
+  have hfitScratch : Fits w (incidenceBase l + 88 * m) := hfit _ (by omega)
   have hfitWeight : Fits w (weightBase l + 122 * (m + 1)) := hfit _ (by omega)
   obtain ⟨e, hE, ⟨heEnd, heSelector, heHead, heMem⟩, heReg⟩ := ExecWithin.rename_post (f := selectorBank) (bank_inj (h := by decide))
     (SelectorSetup.exec l.grid hd hUnit hW rank (c.comap selectorBank) hTemplate
@@ -375,21 +375,21 @@ theorem exec {w m d raw floor : ℕ} (hd : d ≤ m) (hm : 64 ≤ m + 1)
   change Block.HoldsList l.selectorDesc ws e.mem at heSelector
   change ∀ a', (a' < l.selectorDesc ∨ l.selectorDesc + ws.length ≤ a') →
     (a' < l.origin ∨ l.origin + 3 * m ≤ a') →
-    (a' < incidenceBase l ∨ incidenceBase l + 64 * m ≤ a') → e.mem a' = c.mem a' at heMem
-  have heLater (i : Fin 610) (hi : 580 ≤ i.val) (hhi : i.val < 607) : e.regs i = x.regs i := by
+    (a' < incidenceBase l ∨ incidenceBase l + 88 * m ≤ a') → e.mem a' = c.mem a' at heMem
+  have heLater (i : Fin 727) (hi : 697 ≤ i.val) (hhi : i.val < 724) : e.regs i = x.regs i := by
     refine (heReg _ (bank_frame (h := by decide) (.inr hi))).trans ((hcLater _ (by omega)).trans ?_)
     apply hbOutside _ (by omega)
     · intro he
       subst i
-      change 609 < 607 at hhi
+      change 726 < 724 at hhi
       omega
     · intro he
       subst i
-      change 580 ≤ 493 at hi
+      change 697 ≤ 610 at hi
       omega
   have hRepairReg (i : Fin 17) : (e.comap repairBank).regs i = RepairSetup.registers l i :=
-    (heLater _ (by change 580 ≤ 580 + i.val; omega) (by
-      change 580 + i.val < 607
+    (heLater _ (by change 697 ≤ 697 + i.val; omega) (by
+      change 697 + i.val < 724
       have := i.isLt
       omega)).trans (congrFun hr.repair i)
   have hRepR : RepairDescriptors.Registers (e.comap repairBank) m d l.width l.repairOffsets l.repairTable :=
@@ -400,14 +400,14 @@ theorem exec {w m d raw floor : ℕ} (hd : d ≤ m) (hm : 64 ≤ m + 1)
     (RepairDescriptors.exec_headers (out := l.repairDesc) (e.comap repairBank) hRepR
       (hRepairReg 0) (hRepairReg 2) (hfit _ (by omega)) (hfit _ (by omega)))
   change ∀ a', a' < l.repairDesc ∨ endRepair ≤ a' → f.mem a' = e.mem a' at hfMem
-  have hfLater (i : Fin 610) (hi : 597 ≤ i.val) (hhi : i.val < 607) : f.regs i = x.regs i :=
+  have hfLater (i : Fin 727) (hi : 714 ≤ i.val) (hhi : i.val < 724) : f.regs i = x.regs i :=
     (hfReg _ (bank_frame (h := by decide) (.inr hi))).trans (heLater _ (by omega) hhi)
   have hfRank : (f.comap rankBank).regs = RankSetup.registers l.origin m := by
     have hR : (x.comap rankBank).regs = RankSetup.registers l.origin m := hr.ranks
     rw [← hR]
     funext i
     exact hfLater _ (Nat.le_add_right ..) (by
-      change 597 + i.val < 607
+      change 714 + i.val < 724
       have := i.isLt
       omega)
   obtain ⟨y, hy, ⟨hyRanks, hyFixed, hyMem⟩, hyReg⟩ := ExecWithin.rename_post (f := rankBank) (bank_inj (h := by decide))
@@ -498,7 +498,7 @@ theorem exec {w m d raw floor : ℕ} (hd : d ≤ m) (hm : 64 ≤ m + 1)
   have hRepairEnd : y.regs repairEnd = endRepair :=
     (hyReg _ (bank_frame (h := by decide) (.inl (by decide)))).trans hfEnd
   have hTime :
-      63662 * (m + 1) ^ 2 + (2 + ((208 * letters + 549265) * (m + 1) ^ 2 +
+      64211 * (m + 1) ^ 2 + (2 + ((286 * letters + 755239) * (m + 1) ^ 2 +
         (SelectorSetup.timeCoeff * (m + 1) ^ 2 + ((35 * (m * m) + 2) + (5 * m + 5 * letters + 4))))) ≤
         timeCoeff * (m + 1) ^ 2 := by
     let sq := (m + 1) ^ 2
@@ -510,7 +510,7 @@ theorem exec {w m d raw floor : ℕ} (hd : d ≤ m) (hm : 64 ≤ m + 1)
       exact Nat.le_mul_of_pos_right _ (Nat.succ_pos _))
     have hLetters := Nat.le_mul_of_pos_right (5 * letters) hp
     have hFixed := Nat.le_mul_of_pos_right 8 hp
-    change 63662 * sq + (2 + ((208 * letters + 549265) * sq +
+    change 64211 * sq + (2 + ((286 * letters + 755239) * sq +
       (SelectorSetup.timeCoeff * sq + ((35 * (m * m) + 2) + (5 * m + 5 * letters + 4))))) ≤ timeCoeff * sq
     unfold timeCoeff
     simp only [Nat.add_mul]

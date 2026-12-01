@@ -86,7 +86,7 @@ private theorem step_exec {w base n k : ℕ} (l : GridStep.Layout) (j : Fin l.si
     (hnext : Fits w (k + 1))
     (hdata : Block.HoldsList (base + k * stride) ((GridHeaders.fields l job).map Prod.snd) x.mem)
     (hspace : Fits w (x.regs dest + (words l.active l.superWidth j job).length)) :
-    ∃ y, ExecWithin w step x y (61 + 15 * columns l.active l.superWidth j job) ∧
+    ∃ y, ExecWithin w step x y (70 + 15 * columns l.active l.superWidth j job) ∧
       Registers y l j base n ∧ y.regs index = k + 1 ∧
       y.regs dest = x.regs dest + (words l.active l.superWidth j job).length ∧
       Block.HoldsList (x.regs dest) (words l.active l.superWidth j job) y.mem ∧
@@ -144,12 +144,12 @@ theorem exec {w base out : ℕ} (l : GridStep.Layout) (hd : l.active ≤ l.side)
     (hi : x.regs index = 0) (ho : x.regs dest = out)
     (hbound : Fits w (l.side + l.superWidth))
     (hsep : base + (GridJobs.jobs hd l.unit l.superWidth).length * stride ≤ out)
-    (hspace : Fits w (out + 64 * l.side))
+    (hspace : Fits w (out + 88 * l.side))
     (hheaders : ∀ k : Fin (GridJobs.jobs hd l.unit l.superWidth).length,
       Block.HoldsList (base + k.val * stride)
         ((GridHeaders.fields l ((GridJobs.jobs hd l.unit l.superWidth).get k)).map Prod.snd) x.mem) :
     let ws := records hd l.unit l.superWidth j
-    ∃ y, ExecWithin w code x y (19457 * (l.side + 1)) ∧
+    ∃ y, ExecWithin w code x y (22292 * (l.side + 1)) ∧
       y.regs dest = out + ws.length ∧ Block.HoldsList out ws y.mem ∧
       ∀ a, a < out ∨ out + ws.length ≤ a → y.mem a = x.mem a := by
   intro ws
@@ -158,8 +158,8 @@ theorem exec {w base out : ℕ} (l : GridStep.Layout) (hd : l.active ≤ l.side)
   let jobs := GridJobs.jobs hd l.unit W
   change base + jobs.length * stride ≤ out at hsep
   let getWords (k : ℕ) := (jobs[k]?).elim [] (words d W j)
-  let charge (job : GridJobs.Job l.side) := 63 + 15 * columns d W j job
-  let cost (k : ℕ) := (jobs[k]?).elim 0 (fun job => 61 + 15 * columns d W j job)
+  let charge (job : GridJobs.Job l.side) := 72 + 15 * columns d W j job
+  let cost (k : ℕ) := (jobs[k]?).elim 0 (fun job => 70 + 15 * columns d W j job)
   let rest (k : ℕ) := ((jobs.drop k).map charge).sum
   let R (y : Data 24) := Registers y l j base jobs.length ∧ ∀ k : Fin jobs.length,
     Block.HoldsList (base + k.val * stride) ((GridHeaders.fields l (jobs.get k)).map Prod.snd) y.mem
@@ -174,7 +174,7 @@ theorem exec {w base out : ℕ} (l : GridStep.Layout) (hd : l.active ≤ l.side)
       rw [List.range_succ, List.flatMap_append, List.flatMap_singleton, ih (Nat.le_of_lt hkn),
         List.take_succ_eq_append_getElem hkn, List.flatMap_append, List.flatMap_singleton]
       simp only [getWords, List.getElem?_eq_getElem hkn, Option.elim_some]
-  have hlen : ws.length ≤ 64 * l.side := by
+  have hlen : ws.length ≤ 88 * l.side := by
     change (records hd l.unit W j).length ≤ _
     rw [records_length, depthEntries_eq hd l.unit hW]
     change 4 * (adjacent (gridSelection l.unit W (activeDepths l.side d)) j).length ≤ _
@@ -200,7 +200,7 @@ theorem exec {w base out : ℕ} (l : GridStep.Layout) (hd : l.active ≤ l.side)
     let job := jobs[k]
     have he : getWords k = words d W j job := by
       simp only [getWords, List.getElem?_eq_getElem hk, Option.elim_some, job]
-    have hcost : cost k = 61 + 15 * columns d W j job := by
+    have hcost : cost k = 70 + 15 * columns d W j job := by
       simp only [cost, List.getElem?_eq_getElem hk, Option.elim_some, job]
     have hcap : Fits w (base + k * stride + stride) := hspace.of_le (by
       have h := Nat.mul_le_mul_right stride hk
@@ -248,12 +248,12 @@ theorem exec {w base out : ℕ} (l : GridStep.Layout) (hd : l.active ≤ l.side)
     rw [hpre _ le_rfl, List.take_length]
     rfl
   rw [he] at hyd hym hyf
-  have htime : rest 0 + 2 ≤ 19457 * (l.side + 1) := by
+  have htime : rest 0 + 2 ≤ 22292 * (l.side + 1) := by
     simp only [rest, List.drop_zero, charge, List.sum_map_add, List.sum_map_mul_left]
-    have hcon : (jobs.map fun _ => (63 : ℕ)).sum = 63 * jobs.length := by simp [Nat.mul_comm]
+    have hcon : (jobs.map fun _ => (72 : ℕ)).sum = 72 * jobs.length := by simp [Nat.mul_comm]
     rw [hcon]
     have hjobs : jobs.length ≤ 305 * (l.side + 1) := gridJobs_length_le hd l.unit hW
-    have hc : (jobs.map (columns d W j)).sum ≤ 16 * l.side := by
+    have hc : (jobs.map (columns d W j)).sum ≤ 22 * l.side := by
       rw [sum_columns hd l.unit W j, depthEntries_eq hd l.unit hW]
       exact gridAdjacent_length_le hu _ _
     omega

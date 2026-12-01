@@ -13,16 +13,16 @@ namespace Rubik.Cube.Slotnet61.IntegerScores
 
 open Finset ColumnConditionalExpectation
 
-def den : ℕ := 16 * 17 * 735471 * 12870
+def den : ℕ := 256 * 257 * 735471 * 12870 * 7
 
 def off : ℕ := den
 
-def on : ℕ := 17 * (den / 16)
+def on : ℕ := 257 * (den / 256)
 
-def inverse : ℕ := 16 * (den / 17)
+def inverse : ℕ := 256 * (den / 257)
 
 def unset (stage : Fin 61) : ℕ :=
-  den + (den / (16 * rareDenominator stage)) * rareNumerator stage
+  den + (den / (256 * rareDenominator stage)) * rareNumerator stage
 
 theorem den_pos : 0 < den := by decide
 
@@ -30,17 +30,16 @@ theorem unset_pos (stage : Fin 61) : 0 < unset stage :=
   den_pos.trans_le (Nat.le_add_right ..)
 
 theorem unset_le (stage : Fin 61) : unset stage ≤ 2 * den := by
-  unfold unset rareDenominator rareNumerator
-  split_ifs <;> norm_num [den] <;> omega
+  exact (by decide : ∀ i : Fin 61, unset i ≤ 2 * den) stage
 
 theorem unset_cast (stage : Fin 61) :
-    (unset stage : ℚ) = den * (1 + rareRateRat stage / 16) := by
+    (unset stage : ℚ) = den * (1 + rareRateRat stage / 256) := by
   unfold unset rareRateRat rareDenominator
   split_ifs <;> push_cast <;> norm_num [den] <;> ring
 
-private theorem on_cast : (on : ℚ) = den * (17 / 16) := by norm_num [on, den]
+private theorem on_cast : (on : ℚ) = den * (257 / 256) := by norm_num [on, den]
 
-private theorem inverse_cast : (inverse : ℚ) = den / (17 / 16) := by norm_num [inverse, den]
+private theorem inverse_cast : (inverse : ℚ) = den / (257 / 256) := by norm_num [inverse, den]
 
 variable {m : ℕ}
 
@@ -175,7 +174,7 @@ theorem score_cast (budget : ℕ) (stage : Fin 61) (u : ℕ) (scramble : List (M
       (den : ℚ) ^ rows.card = (den : ℚ) ^ budget * e.scale := by
     simp only [weight, Nat.cast_mul, Nat.cast_pow, inverse_cast]
     rw [div_pow]
-    change _ = _ * ((rows.card : ℚ) / (17 / 16 : ℚ) ^ substripLimit stage u)
+    change _ = _ * ((rows.card : ℚ) / (257 / 256 : ℚ) ^ substripLimit stage u)
     simpa only [mul_one] using
       scale_product _ _ _ _ _ 1 _ hpower
   rw [denominator, Nat.cast_mul, Nat.cast_pow]
@@ -237,7 +236,6 @@ theorem block_exponent_le (stage : Fin 61) (u : ℕ)
     (rows : Finset (Fin m)) (hlen : rows.card ≤ substripWidth stage u) :
     rows.card + substripLimit stage u ≤ 11440 * u := by
   apply (Nat.add_le_add_right hlen _).trans
-  unfold substripWidth substripLimit
-  split_ifs <;> omega
+  exact substripWidth_add_limit stage u
 
 end Rubik.Cube.Slotnet61.IntegerScores

@@ -15,7 +15,7 @@ namespace Rubik.Cube.Slotnet61.GridShape
 open Cslib.WordRAM
 
 def widthTable : List (ℕ × ℕ) :=
-  [(0, 1489), (1, 11264), (2, 380), (3, 223), (4, 188), (31, 535), (32, 245), (33, 183)]
+  sparseStageList.map fun i => (i.val, substripWidth i 1)
 
 def widthFactorOf (i : ℕ) (table : List (ℕ × ℕ)) : ℕ :=
   table.foldr (fun (key, value) rest => if i = key then value else rest) 176
@@ -151,7 +151,7 @@ private theorem widthLookup_exec {w i : ℕ} (table : List (ℕ × ℕ)) (x : Da
 
 private theorem width_exec {w i : ℕ} (x : Data 22) (hi : x.regs stage = i)
     (hw : Fits w 11264) :
-    ExecWithin w widthCode x (x.set width (stageWidthFactor i)) 25 :=
+    ExecWithin w widthCode x (x.set width (stageWidthFactor i)) 34 :=
   widthLookup_exec widthTable x hi (hw.of_le (by decide)) (fun e he => by
     have h : ∀ e ∈ widthTable, e.1 ≤ 11264 ∧ e.2 ≤ 11264 := by decide
     exact ⟨hw.of_le (h e he).1, hw.of_le (h e he).2⟩)
@@ -229,13 +229,23 @@ private theorem Registers.frame {x y : Data 22} {m d u W : ℕ} (hx : Registers 
     (hf five (by decide) (by decide) (by decide)).trans hx.const5⟩
 
 private theorem factor_bounds (i : ℕ) : 0 < stageWidthFactor i ∧ stageWidthFactor i ≤ 11264 := by
-  simp only [stageWidthFactor, widthFactorOf, widthTable, List.foldr_cons, List.foldr_nil]
-  split_ifs <;> decide
+  have bounded (table : List (ℕ × ℕ))
+      (h : ∀ e ∈ table, 0 < e.2 ∧ e.2 ≤ 11264) :
+      0 < widthFactorOf i table ∧ widthFactorOf i table ≤ 11264 := by
+    induction table with
+    | nil => exact (by decide : 0 < (176 : ℕ) ∧ 176 ≤ 11264)
+    | cons e table ih =>
+      obtain ⟨key, value⟩ := e
+      by_cases he : i = key
+      · simpa only [widthFactorOf, List.foldr_cons, ite_eq_left he] using h (key, value) List.mem_cons_self
+      · simpa only [widthFactorOf, List.foldr_cons, ite_eq_right he] using
+          ih (fun e hm => h e (List.mem_cons_of_mem _ hm))
+  exact bounded widthTable (by decide)
 
 private theorem compute_exec {w m d u W j : ℕ} (x : Data 22) (hr : Registers x m d u W)
     (hd : d ≤ m) (hu : 0 < u) (hj : j < size m W) (hi : x.regs index = j)
     (hf : Fits w (m + W + 1)) (hw : Fits w (11264 * u)) :
-    ∃ y, ExecWithin w compute x y 42 ∧ fields.map y.regs = rows m d u W j ∧ y.mem = x.mem ∧
+    ∃ y, ExecWithin w compute x y 51 ∧ fields.map y.regs = rows m d u W j ∧ y.mem = x.mem ∧
       ∀ i : Fin 22, i.val < 12 → y.regs i = x.regs i := by
   let k := j / 61
   let i := j % 61
@@ -277,7 +287,7 @@ private theorem compute_exec {w m d u W j : ℕ} (x : Data 22) (hr : Registers x
   have he₃ : ExecWithin w (clamp height) x₂ x₃ 3 :=
     clamp_exec x₂ height (by simpa +decide [x₂] using (h₁ active (by decide)).trans hr.nActive)
       (by simp +decide [x₂, x₁])
-  have he₄ : ExecWithin w widthCode x₃ x₄ 25 :=
+  have he₄ : ExecWithin w widthCode x₃ x₄ 34 :=
     width_exec x₃ (by simp +decide [x₃, x₂, x₁]) hfactor
   have h₄ (r : Fin 22) (hr : r.val < 12) : x₄.regs r = x.regs r := by
     have hne (s : Fin 22) (hs : 12 ≤ s.val) : r ≠ s := fun he => by
@@ -321,7 +331,7 @@ private theorem compute_exec {w m d u W j : ℕ} (x : Data 22) (hr : Registers x
 theorem exec {w m d u W out : ℕ} (x : Data 22) (hr : Registers x m d u W)
     (hd : d ≤ m) (hu : 0 < u) (hi : x.regs index = 0) (ho : x.regs dest = out)
     (hf : Fits w (m + W + 1)) (hw : Fits w (11264 * u)) (hspace : Fits w (out + 7 * size m W)) :
-    ∃ y, ExecWithin w code x y (60 * size m W + 2) ∧
+    ∃ y, ExecWithin w code x y (69 * size m W + 2) ∧
       (∀ j < size m W, Block.HoldsList (out + j * 7) (rows m d u W j) y.mem) ∧
       ∀ a, a < out ∨ out + 7 * size m W ≤ a → y.mem a = x.mem a := by
   let n := size m W
@@ -332,7 +342,7 @@ theorem exec {w m d u W out : ℕ} (x : Data 22) (hr : Registers x m d u W)
       (hp : y.regs dest = out + ((List.range (y.regs index)).flatMap (rows m d u W)).length) :
       let j := y.regs index
       let p := y.regs dest
-      ∃ z, ExecWithin w step y z 58 ∧ Registers z m d u W ∧ z.regs index = j + 1 ∧
+      ∃ z, ExecWithin w step y z 67 ∧ Registers z m d u W ∧ z.regs index = j + 1 ∧
         z.regs dest = p + (rows m d u W j).length ∧ Block.HoldsList p (rows m d u W j) z.mem ∧
         ∀ a, a < p ∨ p + (rows m d u W j).length ≤ a → z.mem a = y.mem a := by
     let j := y.regs index

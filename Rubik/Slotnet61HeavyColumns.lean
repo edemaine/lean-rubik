@@ -33,7 +33,7 @@ theorem heavy_column_rate {m : ℕ} (stage : Fin 61) (u : ℕ) (scramble : List 
     ((univ.filter fun pick : Fin m → EvenWires => substripLimit stage u <
       (OneTurnStage.columnSetting rows (choicesFor (scramble ++ sampleRows pick) (stageAt stage))
         col.succ).card).card : ℝ) ≤
-      (15 / 16 : ℝ) ^ u * Fintype.card (Fin m → EvenWires) := by
+      (4095 / 4096 : ℝ) ^ u * Fintype.card (Fin m → EvenWires) := by
   classical
   by_cases hs : stage ∈ sparseStageList
   · let getRow (i : Fin rows.length) : Fin m := (rows.get i).pred (fun h => hr0 (h ▸ List.get_mem _ _))

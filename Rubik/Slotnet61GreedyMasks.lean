@@ -123,4 +123,8 @@ def split16ThirdOn : ℕ :=
     (greedyPreimage split16[1]! (split16.drop 2) 255#16
       (forcedMask split16[2]! (split16.drop 3) 255#16))
 
+/-- Mark the inputs that need the alternate first option of a finisher. -/
+def finisherOn (g : Fin 3) : ℕ :=
+  forcedMask (finish g)[0]! ((finish g).drop 1) 15#8
+
 end Rubik.Cube.Slotnet61

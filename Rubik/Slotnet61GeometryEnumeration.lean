@@ -232,7 +232,7 @@ def depthChecks {m d : ℕ} (hd : d ≤ m) (u W : ℕ) (j : Fin m) : ℕ :=
     then 1 + m else 1).sum
 
 theorem depthChecks_le {m d : ℕ} (hd : d ≤ m) {u W : ℕ} (hu : 0 < u) (hW : 0 < W) :
-    ∑ j : Fin m, depthChecks hd u W j ≤ 16 * m ^ 2 := by
+    ∑ j : Fin m, depthChecks hd u W j ≤ 22 * m ^ 2 := by
   have he (j : Fin m) : depthChecks hd u W j =
       depthVisits (gridSelection u W (activeDepths m d)) j := by
     rw [← blocks_eq hd u hW]
@@ -258,7 +258,7 @@ theorem depthChecks_le {m d : ℕ} (hd : d ≤ m) {u W : ℕ} (hu : 0 < u) (hW :
   exact gridDepthVisits_le hu _
 
 theorem blocks_length_le {m d : ℕ} (hd : d ≤ m) {u W : ℕ} (hu : 0 < u) (hW : 0 < W) :
-    (blocks hd u W).length ≤ 8 * m := by
+    (blocks hd u W).length ≤ 11 * m := by
   let bs := gridSelection u W (activeDepths m d)
   have he : (blocks hd u W).length = bs.length := by
     change _ = (gridSelection u W (activeDepths m d)).length
@@ -320,16 +320,16 @@ def checks {m d : ℕ} (hd : d ≤ m) (u W : ℕ) : ℕ :=
     (blocks hd u W).length * m + (GridJobs.jobs hd u W).length * (m + 1) + m ^ 2
 
 theorem checks_le {m d : ℕ} (hd : d ≤ m) {u W : ℕ} (hu : 0 < u) (hW : 0 < W) :
-    checks hd u W ≤ 407 * (m + 1) ^ 2 := by
+    checks hd u W ≤ 422 * (m + 1) ^ 2 := by
   have hsq : m ^ 2 ≤ (m + 1) ^ 2 := Nat.pow_le_pow_left (Nat.le_succ _) _
   have hg : (GridJobs.jobs hd u W).length * (m + 1) ≤ 305 * (m + 1) ^ 2 := by
     calc
       _ ≤ (305 * (m + 1)) * (m + 1) :=
         Nat.mul_le_mul_right (m + 1) (gridJobs_length_le hd u hW)
       _ = _ := by ring
-  have hb : (blocks hd u W).length * m ≤ 8 * m ^ 2 := by
+  have hb : (blocks hd u W).length * m ≤ 11 * m ^ 2 := by
     calc
-      _ ≤ (8 * m) * m := Nat.mul_le_mul_right m (blocks_length_le hd hu hW)
+      _ ≤ (11 * m) * m := Nat.mul_le_mul_right m (blocks_length_le hd hu hW)
       _ = _ := by ring
   have hs : m / W + 1 ≤ (m + 1) ^ 2 :=
     (Nat.succ_le_succ (Nat.div_le_self ..)).trans (by

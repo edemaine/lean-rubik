@@ -16,17 +16,6 @@ def evalOptions {S : Type*} (stages : List (Bool → Equiv.Perm S)) (bits : List
     Equiv.Perm S :=
   eval id (stages.zipWith (fun t b => t b) bits)
 
-private theorem exists_evalOptions {S : Type*} (stages : List (Bool → Equiv.Perm S))
-    (q r : S) (h : Routes stages q r) :
-    ∃ choices : List Bool, choices.length = stages.length ∧ evalOptions stages choices q = r := by
-  induction stages generalizing q with
-  | nil => exact ⟨[], rfl, h⟩
-  | cons t ts ih =>
-    obtain ⟨b, hb⟩ := h
-    obtain ⟨choices, hlen, hc⟩ := ih _ hb
-    refine ⟨b :: choices, by simp [hlen], ?_⟩
-    simpa only [evalOptions, List.zipWith_cons_cons, eval_cons, Equiv.Perm.mul_apply, id_eq] using hc
-
 private theorem evalOptions_append {S : Type*} (a b : List (Bool → Equiv.Perm S))
     (x y : List Bool) (h : x.length = a.length) :
     evalOptions (a ++ b) (x ++ y) = evalOptions b y * evalOptions a x := by
@@ -83,28 +72,6 @@ private theorem evalOptions_right {n m : ℕ} (stages : List (Bool → Equiv.Per
 
 noncomputable section
 
-private def afterSecondSplit (q : BalancedColoring) : Fin 16 → Color :=
-  eval colorSwap (chosenSwaps split16 (split16ChoiceWord (secondInput q))) (rightColoring q)
-
-private theorem second_split_reorders (q : BalancedColoring) :
-    Reorders (pairTarget 2 3) (afterSecondSplit q ∘ Fin.castAdd 8) ∧
-      Reorders (pairTarget 4 5) (afterSecondSplit q ∘ Fin.natAdd 8) := by
-  let swaps := chosenSwaps split16 (split16ChoiceWord (secondInput q))
-  have hs : Reorders tailTarget (afterSecondSplit q) :=
-    (rightColoring_reorders q).trans ⟨_, colorSwap_word swaps _⟩
-  have hp : pack (secondFlag ∘ afterSecondSplit q) = 255#16 := by
-    change pack (secondFlag ∘ eval colorSwap swaps (rightColoring q)) = _
-    rw [packing_commutes]
-    exact split16ChoiceWord_routes (secondInput q)
-  have htarget : pack (secondFlag ∘ tailTarget) = 255#16 := by decide
-  have hf : secondFlag ∘ afterSecondSplit q = secondFlag ∘ tailTarget := by
-    funext i
-    simpa only [getLsbD_pack] using
-      congrArg (fun x : BitVec 16 => x.getLsbD i.val) (hp.trans htarget.symm)
-  have hl (i : Fin 8) : secondFlag (pairTarget 2 3 i) = true := by fin_cases i <;> decide
-  have hr (i : Fin 8) : secondFlag (pairTarget 4 5 i) = false := by fin_cases i <;> decide
-  exact hs.restrict secondFlag hl hr hf
-
 /-- The full route uses the checked rare bits at the sparse stages. -/
 theorem exists_plan (q : BalancedColoring) : ∃ bits : List Bool,
     bits.length = 61 ∧ evalOptions stages bits q.val = orbitTarget ∧
@@ -114,12 +81,21 @@ theorem exists_plan (q : BalancedColoring) : ∃ bits : List Bool,
   let x := colorStages (finish 0)
   let y := colorStages (finish 1)
   let z := colorStages (finish 2)
-  obtain ⟨a, ha, hA⟩ := exists_evalOptions x (leftColoring q) (pairTarget 0 1)
-    (finish_routes 0 0 1 (by decide) _ (splitColoring_reorders q).1)
-  obtain ⟨b, hb, hB⟩ := exists_evalOptions y (afterSecondSplit q ∘ Fin.castAdd 8)
-    (pairTarget 2 3) (finish_routes 1 2 3 (by decide) _ (second_split_reorders q).1)
-  obtain ⟨c, hc, hC⟩ := exists_evalOptions z (afterSecondSplit q ∘ Fin.natAdd 8)
-    (pairTarget 4 5) (finish_routes 2 4 5 (by decide) _ (second_split_reorders q).2)
+  let a := finisherWord 0 (finisherInput 0 q)
+  let b := finisherWord 1 (finisherInput 1 q)
+  let c := finisherWord 2 (finisherInput 2 q)
+  have ha : a.length = x.length := finisherWord_length _ _
+  have hb : b.length = y.length := finisherWord_length _ _
+  have hc : c.length = z.length := finisherWord_length _ _
+  have hA : evalOptions x a (leftColoring q) = pairTarget 0 1 := by
+    rw [show x = colorStages (finish 0) from rfl, evalOptions_colorStages]
+    exact finisherWord_routes 0 (by decide) (firstFinisherInput q)
+  have hB : evalOptions y b (afterSecondSplit q ∘ Fin.castAdd 8) = pairTarget 2 3 := by
+    rw [show y = colorStages (finish 1) from rfl, evalOptions_colorStages]
+    exact finisherWord_routes 1 (by decide) (secondFinisherInput q)
+  have hC : evalOptions z c (afterSecondSplit q ∘ Fin.natAdd 8) = pairTarget 4 5 := by
+    rw [show z = colorStages (finish 2) from rfl, evalOptions_colorStages]
+    exact finisherWord_routes 2 (by decide) (thirdFinisherInput q)
   have h24 := split24ChoiceWord_length (firstInput q)
   have h16 := split16ChoiceWord_length (secondInput q)
   change p24.length = split24.length at h24
@@ -173,7 +149,7 @@ theorem exists_plan (q : BalancedColoring) : ∃ bits : List Bool,
   · intro i hi
     have h24bits := split24ChoiceWord_bits (firstInput q)
     have h16bits := split16ChoiceWord_bits (secondInput q)
-    rcases (mem_sparseStageList i).mp hi with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rcases (mem_sparseStageList i).mp hi with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     · change ((p24 ++ a) ++ (p16 ++ b ++ c))[0]? = _
       rw [List.getElem?_append_left (by simp [hlen24, hlenA]),
           List.getElem?_append_left (by simp [hlen24])]
@@ -194,6 +170,10 @@ theorem exists_plan (q : BalancedColoring) : ∃ bits : List Bool,
       rw [List.getElem?_append_left (by simp [hlen24, hlenA]),
           List.getElem?_append_left (by simp [hlen24])]
       exact h24bits.2.2
+    · change ((p24 ++ a) ++ (p16 ++ b ++ c))[24]? = _
+      rw [List.getElem?_append_left (by simp [hlen24, hlenA]),
+        List.getElem?_append_right (by simp [hlen24])]
+      simpa [rareBit, hlen24] using finisherWord_first 0 (finisherInput 0 q)
     · change ((p24 ++ a) ++ (p16 ++ b ++ c))[31]? = _
       rw [List.getElem?_append_right (by simp [hlen24, hlenA])]
       simp only [List.length_append, hlen24, hlenA, Nat.reduceAdd, Nat.reduceSub]
@@ -212,6 +192,18 @@ theorem exists_plan (q : BalancedColoring) : ∃ bits : List Bool,
       rw [List.getElem?_append_left (by simp [hlen16, hlenB]),
           List.getElem?_append_left (by simp [hlen16])]
       exact h16bits.2.2
+    · change ((p24 ++ a) ++ (p16 ++ b ++ c))[47]? = _
+      rw [List.getElem?_append_right (by simp [hlen24, hlenA])]
+      simp only [List.length_append, hlen24, hlenA, Nat.reduceAdd, Nat.reduceSub]
+      rw [List.getElem?_append_left (by simp [hlen16, hlenB]),
+        List.getElem?_append_right (by simp [hlen16])]
+      simpa [rareBit, hlen16] using finisherWord_first 1 (finisherInput 1 q)
+    · change ((p24 ++ a) ++ (p16 ++ b ++ c))[54]? = _
+      rw [List.getElem?_append_right (by simp [hlen24, hlenA])]
+      simp only [List.length_append, hlen24, hlenA, Nat.reduceAdd, Nat.reduceSub]
+      rw [List.getElem?_append_right (by simp [hlen16, hlenB])]
+      simpa [rareBit, hlen16, hlenB] using
+        finisherWord_first 2 (finisherInput 2 q)
 
 end
 

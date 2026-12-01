@@ -129,11 +129,11 @@ def depthVisits {m : ℕ} (blocks : List (SelectionBlock m)) (j : Fin m) : ℕ :
   blocks.length + m * (blocks.map fun b => if j ∈ b.rows then 1 else 0).sum
 
 /-- Inspect every nonempty block once per depth, and scan the columns only at
-row incidences. The eight sparse stages charge at most sixteen quadratic passes. -/
+row incidences. The eleven sparse stages charge at most twenty-two quadratic passes. -/
 theorem gridDepthVisits_le {m u W : ℕ} (hu : 0 < u) (D : Finset (Fin m)) :
-    ∑ j : Fin m, depthVisits (gridSelection u W D) j ≤ 16 * m ^ 2 := by
+    ∑ j : Fin m, depthVisits (gridSelection u W D) j ≤ 22 * m ^ 2 := by
   let bs := gridSelection u W D
-  have hr : (bs.map fun b => b.rows.card).sum ≤ 8 * m := by
+  have hr : (bs.map fun b => b.rows.card).sum ≤ 11 * m := by
     rw [gridSelection_rows hu D]
     exact Nat.mul_le_mul_left _ ((Finset.card_le_univ D).trans_eq (Fintype.card_fin m))
   have hb : bs.length ≤ (bs.map fun b => b.rows.card).sum := by
@@ -205,14 +205,14 @@ private theorem one_strip_contains {m W : ℕ} (D : Finset (Fin m)) (j : Fin m) 
   split <;> simp
 
 theorem rowIncidences_le {m u W : ℕ} (hu : 0 < u) (D : Finset (Fin m)) (j : Fin m) :
-    ((gridSelection u W D).map fun b => if j ∈ b.rows then (1 : ℕ) else 0).sum ≤ 8 := by
+    ((gridSelection u W D).map fun b => if j ∈ b.rows then (1 : ℕ) else 0).sum ≤ 11 := by
   simp only [gridSelection, partitionStrips, List.flatMap_def, List.map_flatten,
     List.sum_flatten, List.map_map, Function.comp_def]
   have he (k : ℕ) : ((sparseStages.map fun i =>
       ((chunkSelection i u (depthList (stripRowsWithin D W k))
         (depthList (D \ stripRowsWithin D W k))).map fun b =>
           if j ∈ b.rows then (1 : ℕ) else 0).sum).sum) =
-        8 * (depthList (stripRowsWithin D W k)).count j.succ := by
+        11 * (depthList (stripRowsWithin D W k)).count j.succ := by
     let R := depthList (stripRowsWithin D W k)
     have hh (i : Fin 61) := count_in_chunks i hu R (depthList (D \ stripRowsWithin D W k))
       (depthList_nonzero _) (depthList_nodup _) j
@@ -232,12 +232,12 @@ private theorem grid_columns_nodup {m u W : ℕ} (D : Finset (Fin m))
   rw [map_succ_innerDepths _ (depthList_nonzero _)]
   exact depthList_nodup _
 
-/-- A depth is a row in at most eight blocks and a column at most once
+/-- A depth is a row in at most eleven blocks and a column at most once
 per other block. Its complete incidence list has linear length. -/
 theorem gridAdjacent_length_le {m u W : ℕ} (hu : 0 < u) (D : Finset (Fin m)) (j : Fin m) :
-    (adjacent (gridSelection u W D) j).length ≤ 16 * m := by
+    (adjacent (gridSelection u W D) j).length ≤ 22 * m := by
   let bs := gridSelection u W D
-  have hlen : bs.length ≤ 8 * m := by
+  have hlen : bs.length ≤ 11 * m := by
     have hl : bs.length = (bs.map fun _ => (1 : ℕ)).sum := by simp
     calc
       _ ≤ (bs.map fun b => b.rows.card).sum := by
@@ -263,7 +263,7 @@ theorem gridAdjacent_length_le {m u W : ℕ} (hu : 0 < u) (D : Finset (Fin m)) (
     _ = bs.length + m * (bs.map fun b => if j ∈ b.rows then 1 else 0).sum := by
       rw [List.sum_map_add, List.sum_map_mul_left]
       simp
-    _ ≤ 8 * m + m * 8 := Nat.add_le_add hlen (Nat.mul_le_mul_left _ (rowIncidences_le hu D j))
+    _ ≤ 11 * m + m * 11 := Nat.add_le_add hlen (Nat.mul_le_mul_left _ (rowIncidences_le hu D j))
     _ = _ := by ring
 
 private theorem stage_row_incidence {m u W : ℕ} (hu : 0 < u) (D : Finset (Fin m))

@@ -25,14 +25,14 @@ def tableHeight (m u : ℕ) (i : Fin 61) : ℕ := min m (substripWidth i u)
 def weightSeed (i : Fin 61) (u : ℕ) : ℕ :=
   inverse ^ substripLimit i u * den ^ (11440 * u - substripLimit i u)
 
-theorem weightSeed_le (i : Fin 61) (u : ℕ) : weightSeed i u ≤ (2 ^ 44) ^ (11440 * u) := by
+theorem weightSeed_le (i : Fin 61) (u : ℕ) : weightSeed i u ≤ (2 ^ 56) ^ (11440 * u) := by
   have hcut : substripLimit i u ≤ 11440 * u := by
     simpa using block_exponent_le i u (∅ : Finset (Fin 0)) (by simp)
-  have hi : inverse ≤ 2 ^ 44 := by decide
-  have hd : den ≤ 2 ^ 44 := by decide
+  have hi : inverse ≤ 2 ^ 56 := by decide
+  have hd : den ≤ 2 ^ 56 := by decide
   unfold weightSeed
   calc
-    _ ≤ (2 ^ 44) ^ substripLimit i u * (2 ^ 44) ^ (11440 * u - substripLimit i u) :=
+    _ ≤ (2 ^ 56) ^ substripLimit i u * (2 ^ 56) ^ (11440 * u - substripLimit i u) :=
       Nat.mul_le_mul (Nat.pow_le_pow_left hi _) (Nat.pow_le_pow_left hd _)
     _ = _ := by rw [← pow_add, Nat.add_sub_of_le hcut]
 
@@ -86,18 +86,18 @@ theorem exec {m u w : ℕ} (i : Fin 61) (x : Data 7)
   let c := substripLimit i u
   have hcut : c ≤ B := by
     simpa using block_exponent_le i u (∅ : Finset (Fin 0)) (by simp)
-  have hsize : 44 * B < w := lt_of_lt_of_le (by unfold scoreWordWidth; dsimp [B]; omega) hw
+  have hsize : 56 * B < w := lt_of_lt_of_le (by unfold scoreWordWidth; dsimp [B]; omega) hw
   have hmem : Fits w B := lt_trans (by
-    have hpow : 44 * B < 2 ^ (44 * B) := Nat.lt_two_pow_self
+    have hpow : 56 * B < 2 ^ (56 * B) := Nat.lt_two_pow_self
     exact lt_of_le_of_lt (by omega) hpow) (Nat.pow_lt_pow_right (by decide) hsize)
   have hfit (j : ℕ) (hj : j ≤ B) : Fits w (partialSeed c j) := by
-    have hi : inverse ≤ 2 ^ 44 := by decide
-    have hd : den ≤ 2 ^ 44 := by decide
+    have hi : inverse ≤ 2 ^ 56 := by decide
+    have hd : den ≤ 2 ^ 56 := by decide
     unfold partialSeed
     calc
-      _ ≤ (2 ^ 44) ^ min j c * (2 ^ 44) ^ (j - c) :=
+      _ ≤ (2 ^ 56) ^ min j c * (2 ^ 56) ^ (j - c) :=
         Nat.mul_le_mul (Nat.pow_le_pow_left hi _) (Nat.pow_le_pow_left hd _)
-      _ = 2 ^ (44 * j) := by
+      _ = 2 ^ (56 * j) := by
         rw [← pow_add, ← pow_mul, show min j c + (j - c) = j by omega]
       _ < _ := Nat.pow_lt_pow_right (by decide) ((Nat.mul_le_mul_left _ hj).trans_lt hsize)
   let P (j : ℕ) (y : Data 7) :=
@@ -175,14 +175,14 @@ theorem exec_weight_table {m u W out : ℕ} (i : Fin 61) (x : Data 12)
         (by rw [Finset.card_univ, Fintype.card_fin]
             exact min_le_right m (substripWidth i u))
   have hu := unset_le i
-  have hd : 2 * den ≤ 2 ^ 44 := by norm_num [den]
+  have hd : 2 * den ≤ 2 ^ 56 := by norm_num [den]
   have hprod : Fits W (unset i ^ (h + 1)) := by
     apply (Nat.pow_le_pow_left (hu.trans hd) _).trans_lt
     rw [← pow_mul]
     apply Nat.pow_lt_pow_right (by decide)
-    have hw : 44 * (B + 1) < scoreWordWidth m u := by unfold scoreWordWidth; dsimp [B]; omega
+    have hw : 56 * (B + 1) < scoreWordWidth m u := by unfold scoreWordWidth; dsimp [B]; omega
     exact (Nat.mul_le_mul_left _ (by omega : h + 1 ≤ B + 1)).trans_lt (hw.trans_le hwidth)
-  have hseed : weightSeed i u ≤ (2 ^ 44) ^ B := weightSeed_le i u
+  have hseed : weightSeed i u ≤ (2 ^ 56) ^ B := weightSeed_le i u
   let l := (m + 1).log2 + 1
   have hm : m + 1 < 2 ^ l := (Nat.log2_lt (by omega)).mp (Nat.lt_succ_self _)
   have hm' : h + 2 ≤ 2 ^ (l + 1) := by
@@ -192,7 +192,7 @@ theorem exec_weight_table {m u W out : ℕ} (i : Fin 61) (x : Data 12)
     apply (Nat.mul_le_mul hm' hseed).trans_lt
     rw [← pow_mul, ← pow_add]
     apply Nat.pow_lt_pow_right (by decide)
-    have hlo : l + 1 + 44 * B < scoreWordWidth m u := by unfold scoreWordWidth; dsimp [l, B]; omega
+    have hlo : l + 1 + 56 * B < scoreWordWidth m u := by unfold scoreWordWidth; dsimp [l, B]; omega
     exact hlo.trans_le hwidth
   obtain ⟨y, hy, hvals, hframe⟩ := ColumnWeightTableRAM.exec x hr hc hp
     (by simpa only [ColumnWeightTableRAM.scaleAt, Nat.sub_zero, weightSeed] using hs)

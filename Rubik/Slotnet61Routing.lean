@@ -67,34 +67,31 @@ def split16 : List (SwapOptions 16) := [
 ]
 
 def finishFirst : List (SwapOptions 8) := [
-  chooseSwaps [(1, 3), (1, 6), (1, 4)] [(2, 3), (2, 6), (2, 5)],
-  chooseSwaps [(0, 7), (0, 1), (0, 3)] [(1, 6), (1, 4), (1, 7)],
-  chooseSwaps [(1, 2), (1, 5), (1, 3)] [(2, 6), (2, 4), (2, 3)],
-  chooseSwaps [(0, 1), (0, 7), (0, 4)] [(1, 6), (1, 4), (1, 7)],
-  chooseSwaps [(1, 5), (1, 3), (1, 2)] [(2, 5), (2, 6), (2, 4)],
-  chooseSwaps [(0, 7), (0, 1), (0, 4)] [(0, 1), (0, 6), (0, 3)],
-  chooseSwaps [(2, 4), (2, 3), (2, 6)] [(3, 6), (3, 5), (3, 4)]
-]
+  chooseSwaps [(1, 3), (1, 6), (1, 4)] [(1, 2), (1, 3), (1, 5)],
+  chooseSwaps [(0, 7), (0, 1), (0, 3)] [(3, 6), (3, 4), (3, 7)],
+  chooseSwaps [(1, 2), (1, 5), (1, 3)] [(2, 6), (2, 3), (2, 5)],
+  chooseSwaps [(0, 1), (0, 7), (0, 4)] [(0, 3), (0, 7), (0, 1)],
+  chooseSwaps [(1, 5), (1, 3), (1, 2)] [(1, 3), (1, 4), (1, 6)],
+  chooseSwaps [(0, 7), (0, 1), (0, 4)] [(1, 6), (1, 4), (1, 7)],
+  chooseSwaps [(2, 4), (2, 3), (2, 6)] [(1, 4), (1, 6), (1, 5)]]
 
 def finishSecond : List (SwapOptions 8) := [
-  chooseSwaps [(0, 6), (0, 3), (0, 5)] [(1, 4), (1, 3), (1, 6)],
-  chooseSwaps [(0, 3), (0, 2), (0, 7)] [(1, 6), (1, 3), (1, 2)],
-  chooseSwaps [(1, 3), (1, 5), (1, 6)] [(0, 5), (0, 2), (0, 3)],
-  chooseSwaps [(2, 3), (2, 4), (2, 7)] [(0, 1), (0, 7), (0, 4)],
-  chooseSwaps [(0, 6), (0, 4), (0, 2)] [(1, 2), (1, 6), (1, 3)],
-  chooseSwaps [(0, 4), (0, 1), (0, 3)] [(2, 4), (2, 3), (2, 7)],
-  chooseSwaps [(1, 3), (1, 5), (1, 6)] [(0, 1), (0, 3), (0, 5)]
-]
+  chooseSwaps [(0, 6), (0, 3), (0, 5)] [(0, 3), (0, 1), (0, 2)],
+  chooseSwaps [(0, 3), (0, 2), (0, 7)] [(1, 7), (1, 3), (1, 4)],
+  chooseSwaps [(1, 3), (1, 5), (1, 6)] [(1, 3), (1, 2), (1, 4)],
+  chooseSwaps [(2, 3), (2, 4), (2, 7)] [(0, 1), (0, 3), (0, 7)],
+  chooseSwaps [(0, 6), (0, 4), (0, 2)] [(1, 5), (1, 3), (1, 6)],
+  chooseSwaps [(0, 4), (0, 1), (0, 3)] [(1, 2), (1, 3), (1, 7)],
+  chooseSwaps [(1, 3), (1, 5), (1, 6)] [(2, 3), (2, 4), (2, 5)]]
 
 def finishThird : List (SwapOptions 8) := [
-  chooseSwaps [(0, 5), (0, 2), (0, 7)] [(0, 6), (0, 1), (0, 2)],
-  chooseSwaps [(0, 3), (0, 7), (0, 1)] [(3, 4), (3, 7), (3, 5)],
-  chooseSwaps [(2, 5), (2, 3), (2, 6)] [(1, 6), (1, 5), (1, 7)],
-  chooseSwaps [(1, 2), (3, 7)] [(1, 7), (2, 6)],
-  chooseSwaps [(1, 5), (1, 3), (1, 2)] [(1, 4), (1, 5), (1, 2)],
-  chooseSwaps [(1, 3), (1, 7), (1, 5)] [(0, 3), (0, 2), (0, 5)],
-  chooseSwaps [(0, 4), (0, 7), (0, 2)] [(3, 5), (3, 4), (3, 7)]
-]
+  chooseSwaps [(3, 7), (3, 6), (3, 5)] [(0, 6), (0, 2), (0, 5)],
+  chooseSwaps [(0, 3), (0, 7), (0, 5)] [(0, 7), (0, 2), (0, 1)],
+  chooseSwaps [(0, 2), (0, 5), (0, 3)] [(1, 7), (1, 2), (1, 3)],
+  chooseSwaps [(0, 6), (1, 7)] [(0, 1), (3, 7)],
+  chooseSwaps [(2, 5), (2, 7), (2, 3)] [(0, 3), (0, 2), (0, 7)],
+  chooseSwaps [(0, 1), (0, 6), (0, 3)] [(0, 7), (0, 3), (0, 5)],
+  chooseSwaps [(0, 4), (0, 3), (0, 2)] [(1, 2), (1, 4), (1, 5)]]
 
 def finish (g : Fin 3) : List (SwapOptions 8) :=
   if g = 0 then finishFirst else if g = 1 then finishSecond else finishThird
@@ -122,7 +119,7 @@ set_option maxRecDepth 32768 in
 theorem split16Checked : binaryReachable split16 255#16 = weightBitmap 16 8 := by
   decide +kernel
 
-private theorem finishChecked (g : Fin 3) :
+theorem finishChecked (g : Fin 3) :
     binaryReachable (finish g) 15#8 = weightBitmap 8 4 := by
   fin_cases g <;> decide +kernel
 

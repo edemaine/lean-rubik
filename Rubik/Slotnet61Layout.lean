@@ -57,12 +57,7 @@ theorem stageNumber_stageAt (i : Fin 61) : stageNumber (stageAt i) = i := by
 
 theorem substripWidth_pos (stage : Fin 61) {u : ℕ} (hu : 0 < u) :
     0 < substripWidth stage u := by
-  unfold substripWidth
-  split
-  · positivity
-  split
-  · positivity
-  split <;> positivity
+  exact (Nat.mul_pos (by decide : 0 < 176) hu).trans_le (substripWidth_bounds stage u).1
 
 /-- Compile this stage with a width and weight limit chosen from its index. -/
 noncomputable def compileStage {m : ℕ} (i : Fin 61) (unit : ℕ)
@@ -91,58 +86,58 @@ theorem compileStage_action {m : ℕ} (hm : 2 ≤ m) (i : Fin 61) {u : ℕ} (hu 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 0 in
 private theorem batch0_word_limits :
-    physicalBatch0.all (fun t => decide (t.baseline.length ≤ 64 ∧ t.switch.length ≤ 16)) = true := by
+    physicalBatch0.all (fun t => decide (t.baseline.length ≤ 64 ∧ t.switch.length ≤ 52)) = true := by
   decide +kernel
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 0 in
 private theorem batch1_word_limits :
-    physicalBatch1.all (fun t => decide (t.baseline.length ≤ 64 ∧ t.switch.length ≤ 16)) = true := by
+    physicalBatch1.all (fun t => decide (t.baseline.length ≤ 64 ∧ t.switch.length ≤ 52)) = true := by
   decide +kernel
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 0 in
 private theorem batch2_word_limits :
-    physicalBatch2.all (fun t => decide (t.baseline.length ≤ 64 ∧ t.switch.length ≤ 16)) = true := by
+    physicalBatch2.all (fun t => decide (t.baseline.length ≤ 64 ∧ t.switch.length ≤ 52)) = true := by
   decide +kernel
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 0 in
 private theorem batch3_word_limits :
-    physicalBatch3.all (fun t => decide (t.baseline.length ≤ 64 ∧ t.switch.length ≤ 16)) = true := by
+    physicalBatch3.all (fun t => decide (t.baseline.length ≤ 64 ∧ t.switch.length ≤ 52)) = true := by
   decide +kernel
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 0 in
 private theorem batch4_word_limits :
-    physicalBatch4.all (fun t => decide (t.baseline.length ≤ 64 ∧ t.switch.length ≤ 16)) = true := by
+    physicalBatch4.all (fun t => decide (t.baseline.length ≤ 64 ∧ t.switch.length ≤ 52)) = true := by
   decide +kernel
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 0 in
 private theorem batch5_word_limits :
-    physicalBatch5.all (fun t => decide (t.baseline.length ≤ 64 ∧ t.switch.length ≤ 16)) = true := by
+    physicalBatch5.all (fun t => decide (t.baseline.length ≤ 64 ∧ t.switch.length ≤ 52)) = true := by
   decide +kernel
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 0 in
 private theorem batch6_word_limits :
-    physicalBatch6.all (fun t => decide (t.baseline.length ≤ 64 ∧ t.switch.length ≤ 16)) = true := by
+    physicalBatch6.all (fun t => decide (t.baseline.length ≤ 64 ∧ t.switch.length ≤ 52)) = true := by
   decide +kernel
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 0 in
 private theorem batch7_word_limits :
-    physicalBatch7.all (fun t => decide (t.baseline.length ≤ 64 ∧ t.switch.length ≤ 16)) = true := by
+    physicalBatch7.all (fun t => decide (t.baseline.length ≤ 64 ∧ t.switch.length ≤ 52)) = true := by
   decide +kernel
 
 private theorem physical_word_limits :
-    physicalStages.all (fun t => decide (t.baseline.length ≤ 64 ∧ t.switch.length ≤ 16)) = true := by
+    physicalStages.all (fun t => decide (t.baseline.length ≤ 64 ∧ t.switch.length ≤ 52)) = true := by
   simp only [physicalStages, List.all_append, batch0_word_limits, batch1_word_limits,
     batch2_word_limits, batch3_word_limits, batch4_word_limits, batch5_word_limits,
     batch6_word_limits, batch7_word_limits, Bool.and_self]
 
-theorem stageWord_limits (i : Fin 61) : (stageAt i).baseline.length ≤ 64 ∧ (stageAt i).switch.length ≤ 16 :=
+theorem stageWord_limits (i : Fin 61) : (stageAt i).baseline.length ≤ 64 ∧ (stageAt i).switch.length ≤ 52 :=
   of_decide_eq_true (List.all_eq_true.mp physical_word_limits _ (stageAt_mem i))
 
 def overweightCost {m : ℕ} (i : Fin 61) (unit : ℕ) (cols : List (Fin (m + 1)))
@@ -157,7 +152,7 @@ theorem compileStage_length_le {m : ℕ} (i : Fin 61) {u : ℕ} (hu : 0 < u)
     (compileStage i u rows cols choice).length ≤
       (blocks.length + OneTurnStage.padding blocks.length) * cols.length +
         404 * (rows.length + blocks.length) +
-        64 * (rows.length * 2 ^ (176 * u) + overweightCost i u cols choice blocks) := by
+        208 * (rows.length * 2 ^ (176 * u) + overweightCost i u cols choice blocks) := by
   let blocks := RowChunks.chunks (substripWidth i u) rows
   let K := substripLimit i u
   let patterns := fun block => OneTurnStage.sparsePatterns block cols K choice
@@ -166,14 +161,14 @@ theorem compileStage_length_le {m : ℕ} (i : Fin 61) {u : ℕ} (hu : 0 < u)
   have hblock (b : List (Fin (m + 1))) (hb : b ∈ blocks) (index : ℕ) :
       ((SlotnetColumnFrame.framedStage (stageAt i) index).sparseStripWord b cols (patterns b) choice).length ≤
         cols.length + 404 * (b.length + 1) +
-          64 * (b.length * Z +
+          208 * (b.length * Z +
             b.length * (OneTurnStage.heavyColumns b cols K choice).length) := by
     have bInfo := RowChunks.mem_chunks _ _ _ hb
     have hB := SlotnetColumnFrame.framedStage_baseline_length (stageAt i) index
     have hbase : (SlotnetColumnFrame.framedStage (stageAt i) index).baseline.length ≤ 202 := by omega
     have hwalk := OneTurnStage.sparseStripWord_length_le
       (SlotnetColumnFrame.framedStage (stageAt i) index) b cols (patterns b) choice
-      202 16 hbase hlim.2
+      202 52 hbase hlim.2
     have hpat : (patterns b).length ≤ Z + (OneTurnStage.heavyColumns b cols K choice).length := by
       change (OneTurnStage.sparsePatterns b cols K choice).length ≤ _
       rw [OneTurnStage.sparsePatterns_length b cols (bInfo.1.nodup hr)]
@@ -181,14 +176,14 @@ theorem compileStage_length_le {m : ℕ} (i : Fin 61) {u : ℕ} (hu : 0 < u)
     calc
       _ ≤ cols.length + 2 * (202 * (b.length + 1)) +
           (Z + (OneTurnStage.heavyColumns b cols K choice).length) *
-            (2 * (b.length * (16 * 2))) := by
+            (2 * (b.length * (52 * 2))) := by
         apply hwalk.trans
         exact Nat.add_le_add_left (Nat.mul_le_mul_right _ hpat) _
       _ = _ := by ring
   have hfold (bs : List (List (Fin (m + 1)))) (hs : ∀ b ∈ bs, b ∈ blocks) (j : ℕ) :
       (OneTurnStage.framedBlocks (stageAt i) cols choice patterns j bs).length ≤
         bs.length * cols.length + 404 * (bs.flatten.length + bs.length) +
-          64 * (bs.flatten.length * Z + overweightCost i u cols choice bs) := by
+          208 * (bs.flatten.length * Z + overweightCost i u cols choice bs) := by
     induction bs generalizing j with
     | nil => simp [OneTurnStage.framedBlocks, overweightCost]
     | cons b rest ih =>
@@ -208,7 +203,7 @@ theorem compileStage_length_le {m : ℕ} (i : Fin 61) {u : ℕ} (hu : 0 < u)
     List.map_replicate, List.sum_replicate, List.length_map, nsmul_eq_mul, Nat.cast_id]
   apply (Nat.add_le_add_right hw _).trans_eq
   change _ = (blocks.length + OneTurnStage.padding blocks.length) * cols.length +
-    404 * (rows.length + blocks.length) + 64 * (rows.length * Z + overweightCost i u cols choice blocks)
+    404 * (rows.length + blocks.length) + 208 * (rows.length * Z + overweightCost i u cols choice blocks)
   ring
 
 /-- All stages for this strip, in the physical table order. -/

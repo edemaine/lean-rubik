@@ -42,7 +42,7 @@ def step : Code .standard 204 := .seq prepare (.seq (SelectorWorker.code.rename 
 
 def code : Code .standard 204 := .loop (.lt cursor stop) step
 
-def timeCoeff : ℕ := 19457 + 16 * (83 * letters + 22) * letters + 9 * letters + 134
+def timeCoeff : ℕ := 22292 + 22 * (83 * letters + 22) * letters + 9 * letters + 134
 
 noncomputable def words {m d : ℕ} (hd : d ≤ m) (u W raw routes origin : ℕ) (rank : EvenWires ≃ Fin letters) : List ℕ :=
   (List.finRange m).flatMap (SelectorDepth.wordsAt hd u W raw routes origin rank)
@@ -98,14 +98,14 @@ theorem exec {w origin raw routes gridBase scratch rankBase weightBase out : ℕ
       (GridJobs.jobs hd l.unit l.superWidth).length scratch rankBase weightBase)
     (hStart : x.regs cursor = 0) (hStop : x.regs stop = l.side)
     (hOut : x.regs dest = out) (hOne : x.regs one = 1)
-    (hCoords : Fits w (l.side + l.superWidth)) (hScratch : Fits w (scratch + 64 * l.side))
+    (hCoords : Fits w (l.side + l.superWidth)) (hScratch : Fits w (scratch + 88 * l.side))
     (hWord : Fits w (DepthPass.wordLimit origin l.side))
     (hWeightFit : Fits w (weightBase + 122 * (l.side + 1)))
     (hBeforeGrid : out + (words hd l.unit l.superWidth raw routes origin rank).length ≤ gridBase)
     (hAfterGrid : gridBase + (GridJobs.jobs hd l.unit l.superWidth).length * GridIncidenceFields.stride ≤ origin)
     (hRank : rankBase + letters ≤ out) (hRaw : raw + 24 * (l.side * l.side) ≤ origin)
     (hAfterHeader : origin + 3 * l.side ≤ scratch)
-    (hWeightGap : weightBase + 122 * (l.side + 1) ≤ out ∨ scratch + 64 * l.side ≤ weightBase)
+    (hWeightGap : weightBase + 122 * (l.side + 1) ≤ out ∨ scratch + 88 * l.side ≤ weightBase)
     (hGrid : ∀ k : Fin (GridJobs.jobs hd l.unit l.superWidth).length,
       Block.HoldsList (gridBase + k.val * GridIncidenceFields.stride)
         ((GridHeaders.fields l ((GridJobs.jobs hd l.unit l.superWidth).get k)).map Prod.snd) x.mem)
@@ -119,15 +119,15 @@ theorem exec {w origin raw routes gridBase scratch rankBase weightBase out : ℕ
       y.regs dest = out + ws.length ∧ Block.HoldsList out ws y.mem ∧
       (∀ j : Fin l.side, Block.HoldsList (origin + 3 * j.val) (depthHeader l origin j) y.mem) ∧
       ∀ a, (a < out ∨ out + ws.length ≤ a) → (a < origin ∨ origin + 3 * l.side ≤ a) →
-        (a < scratch ∨ scratch + 64 * l.side ≤ a) → y.mem a = x.mem a := by
+        (a < scratch ∨ scratch + 88 * l.side ≤ a) → y.mem a = x.mem a := by
   intro ws
-  let T := 19457 + 16 * (83 * letters + 22) * letters + 9 * letters + 23
+  let T := 22292 + 22 * (83 * letters + 22) * letters + 9 * letters + 23
   let jobs := GridJobs.jobs hd l.unit l.superWidth
   let vals := SelectorWorker.template l origin raw routes gridBase jobs.length scratch rankBase weightBase
   let row := SelectorDepth.wordsAt hd l.unit l.superWidth raw routes origin rank
   let written (k : ℕ) := ((List.finRange l.side).take k).flatMap row
   let safe (a : ℕ) := (a < out ∨ out + ws.length ≤ a) ∧
-    (a < origin ∨ origin + 3 * l.side ≤ a) ∧ (a < scratch ∨ scratch + 64 * l.side ≤ a)
+    (a < origin ∨ origin + 3 * l.side ≤ a) ∧ (a < scratch ∨ scratch + 88 * l.side ≤ a)
   let P (k : ℕ) (y : Data 204) :=
     y.regs ∘ frozen = vals ∧ y.regs stop = l.side ∧ y.regs one = 1 ∧
     y.regs dest = out + (written k).length ∧ Block.HoldsList out (written k) y.mem ∧
@@ -212,7 +212,7 @@ theorem exec {w origin raw routes gridBase scratch rankBase weightBase out : ℕ
           have hc := hb.trans_le ((Nat.le_add_right ..).trans hLower)
           exact ⟨.inl hb, .inl hc, .inl (hc.trans_le hScratch')⟩
         · have hb := h.trans h₁
-          have hc := (Nat.le_add_right .. : scratch ≤ scratch + 64 * l.side).trans hb
+          have hc := (Nat.le_add_right .. : scratch ≤ scratch + 88 * l.side).trans hb
           exact ⟨.inr (hLower.trans (hScratch'.trans hc)), .inr (hAfterHeader.trans hc), .inr hb⟩
       change b.mem addr = _ ∧ b.mem (addr + 1) = _
       rw [hbMem, hyMem _ (hSafe _ hl (by omega)), hyMem _ (hSafe _ (by omega) hu')]
@@ -227,7 +227,7 @@ theorem exec {w origin raw routes gridBase scratch rankBase weightBase out : ℕ
     have hKeep (r : Fin 204) (hr : 100 ≤ r.val) : c.regs r = y.regs r :=
       (hcRegs r (fun i => bank_ne_large i hr)).trans (hbRegs _ hr)
     let z := (c.set dest (p + (row j).length)).set cursor (k + 1)
-    have hhi := hScratch.of_le (show k + 1 ≤ scratch + 64 * l.side by
+    have hhi := hScratch.of_le (show k + 1 ≤ scratch + 88 * l.side by
       have hk' : k < l.side := hk
       omega)
     have hA : ExecWithin w advance c z 2 := advance_exec c (hKeep _ (by decide)) hcDest
@@ -245,7 +245,7 @@ theorem exec {w origin raw routes gridBase scratch rankBase weightBase out : ℕ
         (Data.set_regs_of_ne (by decide) _).trans (Data.set_regs_self ..)
       rw [hD, hP', hAdd, List.length_append, Nat.add_assoc]
     have hLocalFrame (loc : ℕ) (h₁ : loc < p ∨ p + (row j).length ≤ loc)
-        (h₂ : loc < dhead ∨ dhead + 3 ≤ loc) (h₃ : loc < scratch ∨ scratch + 64 * l.side ≤ loc) :
+        (h₂ : loc < dhead ∨ dhead + 3 ≤ loc) (h₃ : loc < scratch ∨ scratch + 88 * l.side ≤ loc) :
         z.mem loc = y.mem loc := (hcFrame loc h₁ h₂ h₃).trans (congrFun hbMem loc)
     have hHold' : Block.HoldsList out (written (k + 1)) z.mem := by
       rw [hAdd]

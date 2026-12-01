@@ -93,7 +93,7 @@ theorem cacheIndex_distinct {u W : ℕ} (hu : 0 < u) (D : Finset (Fin m))
   have he := entry_unique hu D ha hb (Fin.ext h₃.1) (Fin.ext h₃.2) (Fin.ext h₂.2)
   exact Prod.ext he (rank.injective (Fin.ext h₁.2))
 
-def depthCapacity (m : ℕ) : ℕ := 16 * letters * m * letters
+def depthCapacity (m : ℕ) : ℕ := 22 * letters * m * letters
 def cacheStart (base m : ℕ) : ℕ := base + 4 * m + letters
 def selectorStart (base m : ℕ) : ℕ := cacheStart base m + 61 * m * m * letters
 def termStart (base m : ℕ) : ℕ := selectorStart base m + m * (2 * depthCapacity m)
@@ -120,7 +120,7 @@ theorem layout_valid {u W width base : ℕ} (hu : 0 < u) (D : Finset (Fin m))
   let cap := depthCapacity m
   let n (j : Fin m) := termCount bs j
   have hn (j : Fin m) : n j * letters ≤ cap := by
-    have hh : n j ≤ letters * (16 * m) := by
+    have hh : n j ≤ letters * (22 * m) := by
       unfold n termCount
       rw [trialList_length]
       exact Nat.mul_le_mul_left _ (gridAdjacent_length_le hu D j)
@@ -176,7 +176,7 @@ theorem layout_valid {u W width base : ℕ} (hu : 0 < u) (D : Finset (Fin m))
     simpa only [DepthSelection.termBase, Nat.mul_assoc] using hfit.of_le (hterm j)
   · exact hfit.of_le (by omega)
 
-def layoutWordsConstant : ℕ := 61 * letters + 96 * letters ^ 2 + letters + 8
+def layoutWordsConstant : ℕ := 61 * letters + 132 * letters ^ 2 + letters + 8
 
 theorem wordLimit_le (base m : ℕ) : wordLimit base m ≤ base + layoutWordsConstant * (m + 1) ^ 2 := by
   have hm : m ≤ m + 1 := Nat.le_succ _
@@ -188,18 +188,18 @@ theorem wordLimit_le (base m : ℕ) : wordLimit base m ≤ base + layoutWordsCon
   calc
     wordLimit base m =
       base + (4 * m + (letters + 4)) +
-        ((61 * letters + 32 * letters ^ 2) * (m * m) + 64 * letters ^ 2 * ((m + 1) * m)) := by
+        ((61 * letters + 44 * letters ^ 2) * (m * m) + 88 * letters ^ 2 * ((m + 1) * m)) := by
       unfold wordLimit termStart selectorStart cacheStart depthCapacity
       ring
     _ ≤ base + (4 * ((m + 1) * (m + 1)) + (letters + 4) * ((m + 1) * (m + 1))) +
-        ((61 * letters + 32 * letters ^ 2) * ((m + 1) * (m + 1)) +
-          64 * letters ^ 2 * ((m + 1) * (m + 1))) := by
+        ((61 * letters + 44 * letters ^ 2) * ((m + 1) * (m + 1)) +
+          88 * letters ^ 2 * ((m + 1) * (m + 1))) := by
       exact Nat.add_le_add (Nat.add_le_add_left (Nat.add_le_add
         (Nat.mul_le_mul_left _ hl) (Nat.le_mul_of_pos_right _ hs)) _) (Nat.add_le_add
         (Nat.mul_le_mul_left _ hsq) (Nat.mul_le_mul_left _ hmix))
     _ = _ := by unfold layoutWordsConstant; ring
 
-def sweepTimeConstant : ℕ := (37 * letters + 14) * (16 * letters) + 11 * letters + 38
+def sweepTimeConstant : ℕ := (37 * letters + 14) * (22 * letters) + 11 * letters + 38
 
 theorem budget_le (m : ℕ) : budget m * m + 2 ≤ sweepTimeConstant * (m + 1) ^ 2 := by
   have hn : m ≤ (m + 1) ^ 2 :=
@@ -207,10 +207,10 @@ theorem budget_le (m : ℕ) : budget m * m + 2 ≤ sweepTimeConstant * (m + 1) ^
   have hm : m ^ 2 ≤ (m + 1) ^ 2 := Nat.pow_le_pow_left (Nat.le_succ _) _
   have h1 : 0 < (m + 1) ^ 2 := pow_pos (Nat.succ_pos _) _
   calc
-    _ = ((37 * letters + 14) * (16 * letters)) * m ^ 2 + (11 * letters + 36) * m + 2 := by
+    _ = ((37 * letters + 14) * (22 * letters)) * m ^ 2 + (11 * letters + 36) * m + 2 := by
       unfold budget
       ring
-    _ ≤ ((37 * letters + 14) * (16 * letters)) * (m + 1) ^ 2 +
+    _ ≤ ((37 * letters + 14) * (22 * letters)) * (m + 1) ^ 2 +
         (11 * letters + 36) * (m + 1) ^ 2 + 2 * (m + 1) ^ 2 :=
       Nat.add_le_add (Nat.add_le_add (Nat.mul_le_mul_left _ hm) (Nat.mul_le_mul_left _ hn))
         (Nat.le_mul_of_pos_right _ h1)
