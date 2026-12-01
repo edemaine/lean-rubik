@@ -398,19 +398,22 @@ theorem room_le (l : Layout) (w : List (Move 2)) (keys : List ℕ) :
   exact Nat.mul_le_mul_left w.length ((Nat.add_le_add_right h _).trans_eq (by ring))
 
 /-- The running time of emitting all turns is linear in the strip's cells. -/
-theorem budget_le (l : Layout) (w : List (Move 2)) (keys : List ℕ) (hw : w.length ≤ 40) :
-    budget l w (runs l.cols keys) ≤ (951 + 520 * l.height) * keys.length + 2 := by
+theorem budget_le_of_length (l : Layout) (w : List (Move 2)) (keys : List ℕ) {cap : ℕ} (hw : w.length ≤ cap) :
+    budget l w (runs l.cols keys) ≤ (31 + 23 * cap + 13 * cap * l.height) * keys.length + 2 := by
   rw [budget_eq, runs_flatten]
   have h₁ : (24 + w.length * (13 * l.height + 12)) * (runs l.cols keys).length ≤
-      (24 + 40 * (13 * l.height + 12)) * keys.length := by
+      (24 + cap * (13 * l.height + 12)) * keys.length := by
     gcongr
     exact runs_length_le _ _
-  have h₂ : (7 + 11 * w.length) * keys.length ≤ 447 * keys.length := by
+  have h₂ : (7 + 11 * w.length) * keys.length ≤ (7 + 11 * cap) * keys.length := by
     gcongr
-    omega
   calc
-    _ ≤ 2 + (24 + 40 * (13 * l.height + 12)) * keys.length + 447 * keys.length :=
+    _ ≤ 2 + (24 + cap * (13 * l.height + 12)) * keys.length + (7 + 11 * cap) * keys.length :=
       Nat.add_le_add (Nat.add_le_add_left h₁ _) h₂
     _ = _ := by ring
+
+theorem budget_le (l : Layout) (w : List (Move 2)) (keys : List ℕ) (hw : w.length ≤ 40) :
+    budget l w (runs l.cols keys) ≤ (951 + 520 * l.height) * keys.length + 2 :=
+  budget_le_of_length l w keys hw
 
 end Rubik.Cube.StripTurnsRAM
