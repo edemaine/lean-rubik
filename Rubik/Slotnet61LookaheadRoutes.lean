@@ -49,6 +49,16 @@ theorem Route.reachable {n : ℕ} {stages : List (SwapOptions n)} {input target 
 def score (weights : List ℤ) (word : List Bool) : ℤ :=
   (weights.zipWith (fun w b => if b then w else 0) word).sum
 
+/-- Merge two ranked branches, retaining at most the requested number of
+routes. Consume the false branch first when the scores agree. -/
+def mergeTop {α : Type} (cost : α → ℤ) : ℕ → List α → List α → List α
+  | 0, _, _ => []
+  | n + 1, [], ys => ys.take (n + 1)
+  | n + 1, xs, [] => xs.take (n + 1)
+  | n + 1, x :: xs, y :: ys =>
+    if cost x ≤ cost y then x :: mergeTop cost n xs (y :: ys)
+    else y :: mergeTop cost n (x :: xs) ys
+
 /-- Keep up to `limit` routes with the cheapest scores. Ties favor the false
 branch at the first differing position. -/
 def rankedRoutes {n : ℕ} (target : BitVec n) (limit : ℕ) :
@@ -60,8 +70,7 @@ def rankedRoutes {n : ℕ} (target : BitVec n) (limit : ℕ) :
     let extend (b : Bool) :=
       (rankedRoutes target limit rest weights.tail (eval bitSwap (stage b) input)).map
         (Route.prepend stage b)
-    ((extend false ++ extend true).mergeSort
-      (fun x y => decide (score weights x.word ≤ score weights y.word))).take limit
+    mergeTop (fun x => score weights x.word) limit (extend false) (extend true)
 
 /-- Compute backward support bitmaps once, for all requests to the same splitter. -/
 def suffixSupports {n : ℕ} (target : BitVec n) : List (SwapOptions n) → List ℕ
@@ -95,8 +104,7 @@ def rankedWithSupports {n : ℕ} (target : BitVec n) (limit : ℕ) :
       if (tail.head?.getD 0).testBit next.toNat then
         (rankedWithSupports target limit rest tail weights.tail next).map (Route.prepend stage b)
       else []
-    ((extend false ++ extend true).mergeSort
-      (fun x y => decide (score weights x.word ≤ score weights y.word))).take limit
+    mergeTop (fun x => score weights x.word) limit (extend false) (extend true)
 
 theorem rankedWithSupports_eq {n : ℕ} (target : BitVec n) (limit : ℕ)
     (stages : List (SwapOptions n)) (weights : List ℤ) (input : BitVec n) :
