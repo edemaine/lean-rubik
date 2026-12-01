@@ -15,10 +15,13 @@ namespace Rubik.Cube.Slotnet61
 
 open Finset Network
 
-abbrev EightMask (n : ℕ) := {x : BitVec n // x.cpop.toNat = 8}
+abbrev WeightMask (n k : ℕ) := {x : BitVec n // x.cpop.toNat = k}
 
-def eightMaskEquiv (n : ℕ) :
-    EightMask n ≃ ↥((univ : Finset (Fin n)).powersetCard 8) where
+abbrev EightMask (n : ℕ) := WeightMask n 8
+abbrev FourMask := WeightMask 8 4
+
+def weightMaskEquiv (n k : ℕ) :
+    WeightMask n k ≃ ↥((univ : Finset (Fin n)).powersetCard k) where
   toFun x := ⟨Slotnet59.marked x.val, mem_powersetCard.mpr
     ⟨subset_univ _, (Slotnet59.marked_card x.val).trans x.property⟩⟩
   invFun s := ⟨pack fun i => decide (i ∈ s.val), by
@@ -39,12 +42,18 @@ def eightMaskEquiv (n : ℕ) :
     simp only [Slotnet59.marked, mem_filter, mem_univ, true_and, getLsbD_pack,
       decide_eq_true_eq]
 
-instance eightMaskFintype (n : ℕ) : Fintype (EightMask n) :=
-  Fintype.ofEquiv _ (eightMaskEquiv n).symm
+instance weightMaskFintype (n k : ℕ) : Fintype (WeightMask n k) :=
+  Fintype.ofEquiv _ (weightMaskEquiv n k).symm
 
-theorem eightMask_card (n : ℕ) : Fintype.card (EightMask n) = n.choose 8 := by
-  rw [Fintype.card_congr (eightMaskEquiv n), Fintype.card_coe, card_powersetCard,
+theorem weightMask_card (n k : ℕ) : Fintype.card (WeightMask n k) = n.choose k := by
+  rw [Fintype.card_congr (weightMaskEquiv n k), Fintype.card_coe, card_powersetCard,
     card_univ, Fintype.card_fin]
+
+abbrev eightMaskEquiv (n : ℕ) := weightMaskEquiv n 8
+abbrev eightMaskFintype (n : ℕ) : Fintype (EightMask n) := weightMaskFintype n 8
+
+theorem eightMask_card (n : ℕ) : Fintype.card (EightMask n) = n.choose 8 :=
+  weightMask_card n 8
 
 def markedMasks (n : ℕ) (bits : ℕ) : Finset (EightMask n) :=
   univ.filter fun x => bits.testBit x.val.toNat

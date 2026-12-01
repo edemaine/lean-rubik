@@ -47,6 +47,11 @@ def greedyWord {n : ℕ} (target : BitVec n) : List (SwapOptions n) → BitVec n
     let b := greedyBit t ts target x
     b :: greedyWord target ts (eval bitSwap (t b) x)
 
+theorem greedyWord_first {n : ℕ} (target : BitVec n) (t : SwapOptions n)
+    (ts : List (SwapOptions n)) (x : BitVec n) :
+    (greedyWord target (t :: ts) x)[0]? = some (greedyBit t ts target x) := by
+  simp only [greedyWord, List.getElem?_cons_zero]
+
 theorem greedyWord_routes {n : ℕ} (target : BitVec n) (ts : List (SwapOptions n)) (x : BitVec n)
     (h : Routes (ts.map fun t b => eval bitSwap (t b)) x target) :
     eval bitSwap (chosenSwaps ts (greedyWord target ts x)) x = target := by
