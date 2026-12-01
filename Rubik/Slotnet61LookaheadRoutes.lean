@@ -1,0 +1,78 @@
+module
+
+public import Rubik.Slotnet61ChoiceWords
+
+/-! Weighted binary routes for the color-aware Slotnet selector. A word
+returned by the search carries its length and routing correctness proof. -/
+
+@[expose] public section
+
+namespace Rubik.Cube.Slotnet61.Lookahead
+
+open Network TwoOptionNetwork
+
+structure Route {n : ℕ} (stages : List (SwapOptions n)) (input target : BitVec n) where
+  word : List Bool
+  length_eq : word.length = stages.length
+  routes : eval bitSwap (chosenSwaps stages word) input = target
+
+def Route.prepend {n : ℕ} {stages : List (SwapOptions n)} {input target : BitVec n}
+    (stage : SwapOptions n) (bit : Bool)
+    (route : Route stages (eval bitSwap (stage bit) input) target) :
+    Route (stage :: stages) input target where
+  word := bit :: route.word
+  length_eq := by simp [route.length_eq]
+  routes := by rw [eval_chosenSwaps_cons]; exact route.routes
+
+def Route.greedy {n : ℕ} (stages : List (SwapOptions n)) (input target : BitVec n)
+    (h : Routes (stages.map fun t b => eval bitSwap (t b)) input target) :
+    Route stages input target :=
+  ⟨greedyWord target stages input, greedyWord_length _ _ _, greedyWord_routes _ _ _ h⟩
+
+def score (weights : List ℤ) (word : List Bool) : ℤ :=
+  (weights.zipWith (fun w b => if b then w else 0) word).sum
+
+/-- Keep up to `limit` routes with the cheapest scores. Ties favor the false
+branch at the first differing position. -/
+def rankedRoutes {n : ℕ} (target : BitVec n) (limit : ℕ) :
+    (stages : List (SwapOptions n)) → List ℤ → (input : BitVec n) →
+      List (Route stages input target)
+  | [], _, input =>
+    if h : input = target then [⟨[], rfl, h⟩].take limit else []
+  | stage :: rest, weights, input =>
+    let extend (b : Bool) :=
+      (rankedRoutes target limit rest weights.tail (eval bitSwap (stage b) input)).map
+        (Route.prepend stage b)
+    ((extend false ++ extend true).mergeSort
+      (fun x y => decide (score weights x.word ≤ score weights y.word))).take limit
+
+/-- Minimize the score of a route together with the score of its continuation.
+The ranked list is processed in order, with the earliest candidate winning a tie. -/
+def select {α : Type} (cost : α → ℤ) (candidates : List α) (fallback : α) : α :=
+  (candidates.foldr (fun a found =>
+    some (found.elim a fun b => if cost a ≤ cost b then a else b)) none).getD fallback
+
+def firstWeights : List ℤ :=
+  [55524, -16746, 31758, 3909, 2556, -8472, 1682, -1733, 1478, -705, -2875, -1634,
+    1297, -2057, 189, 1122, 1148, 392, -2659, 1487, 1304, 96, -1442, -100]
+
+def secondWeights : List ℤ :=
+  [18356, 9666, 1889, -4177, 1317, -1669, 8, 39, 0, 0, 601, 0, 21, 225, -32, 0]
+
+def finisherWeights (g : Fin 3) : List ℤ :=
+  match g.val with
+  | 0 => [-93415, -556, 1696, 70, -2568, -171, -229]
+  | 1 => [43583, 323, -192, 502, 223, 0, 0]
+  | _ => [44445, 221, 165, -42, 446, 0, 0]
+
+def finisher (g : Fin 3) (x : FourMask) : Route (finish g) x.val 15#8 :=
+  ((rankedRoutes 15#8 1 (finish g) (finisherWeights g) x.val).head?).getD
+    (Route.greedy _ _ _ (routes_of_binaryReachable_eq (finishChecked g) x.property))
+
+def firstCandidates (x : EightMask 24) : List (Route split24 x.val 255#24) :=
+  rankedRoutes 255#24 8 split24 firstWeights x.val
+
+def secondCandidates (x : EightMask 16) : List (Route split16 x.val 255#16) :=
+  rankedRoutes 255#16 8 split16 secondWeights x.val
+
+end Rubik.Cube.Slotnet61.Lookahead
