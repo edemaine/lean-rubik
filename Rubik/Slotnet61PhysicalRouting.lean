@@ -118,7 +118,7 @@ private theorem colorStages_lift_left {n m : ℕ} (options : List (SwapOptions n
   funext b
   exact (lift_left_word (stage b)).symm
 
-private theorem colorStages_lift_right {n m : ℕ} (options : List (SwapOptions m)) :
+theorem colorStages_lift_right {n m : ℕ} (options : List (SwapOptions m)) :
     colorStages (options.map (liftOptions (Fin.natAdd n))) =
       (colorStages options).map (fun stage b => onRight (n := n) (stage b)) := by
   simp only [colorStages, List.map_map, Function.comp_def, liftOptions]
@@ -134,7 +134,7 @@ private theorem colorStages_append {n : ℕ} (a b : List (SwapOptions n)) :
 private theorem tailOptions_color : colorStages tailOptions = tail := by
   simp only [tailOptions, tail, colorStages_append, colorStages_lift_left, colorStages_lift_right]
 
-private theorem fullOptions_color : colorStages fullOptions = stages := by
+theorem fullOptions_color : colorStages fullOptions = stages := by
   simp only [fullOptions, stages, colorStages_append, colorStages_lift_left,
     colorStages_lift_right, tailOptions_color]
 
