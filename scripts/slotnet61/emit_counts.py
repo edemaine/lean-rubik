@@ -134,29 +134,7 @@ def emit_assembly(output, stages, counts):
     emit_phase(output, stages, counts[24], 24, "first", 0)
     emit_phase(output, stages, counts[16], 16, "second", 31)
     path = output / "Rubik" / "Slotnet61LookaheadCertified.lean"
-    path.write_text("""module
-
-public import Rubik.Slotnet61Certificate24.All
-public import Rubik.Slotnet61Certificate16.All
-
-/-! The checked tables give the unconditional 13.6784 slice-turn bounds. -/
-
-@[expose] public section
-
-namespace Rubik.Cube.Slotnet61.Lookahead.Certified
-
-noncomputable def tables : PacketTable :=
-  ⟨firstChoices, secondChoices, firstValid, secondValid⟩
-
-theorem rates : CertifiedRates tables.policy :=
-  tables.certifiedRates firstCounts secondCounts
-
-theorem even_cube_upper := even_cube_upper_of_rates rates
-
-theorem odd_cube_upper := odd_cube_upper_of_rates rates
-
-end Rubik.Cube.Slotnet61.Lookahead.Certified
-""", encoding="utf-8", newline="\n")
+    path.write_bytes(Path(__file__).with_name("Certified.lean").read_bytes())
 
 
 def main():
