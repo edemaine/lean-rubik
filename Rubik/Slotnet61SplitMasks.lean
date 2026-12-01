@@ -614,17 +614,18 @@ theorem finisherWord_first (g : Fin 3) (x : FourMask) :
   rw [greedyWord_first]
   exact congrArg some (forcedMask_bit _ _ _ _ h).symm
 
-theorem finisherWord_routes (g : Fin 3) {a b : Color} (hab : a ≠ b) (q : PairColoring a b) :
-    eval colorSwap (chosenSwaps (finish g) (finisherWord g (pairMask hab q))) q.val =
-      pairTarget a b := by
-  let x := pairMask hab q
-  let swaps := chosenSwaps (finish g) (finisherWord g x)
-  have h := greedyWord_routes 15#8 (finish g) x.val
-    (routes_of_binaryReachable_eq (finishChecked g) x.property)
-  change eval colorSwap swaps q.val = pairTarget a b
+theorem sort_pair_of_mask {a b : Color} (hab : a ≠ b) (q : PairColoring a b)
+    (swaps : List (Fin 8 × Fin 8)) (h : eval bitSwap swaps (pairMask hab q).val = 15#8) :
+    eval colorSwap swaps q.val = pairTarget a b := by
   apply pairFlag_inj (r := pairTarget a b) (q.property.trans ⟨_, colorSwap_word swaps _⟩) ⟨Equiv.refl _, rfl⟩
   rw [packing_commutes, pairFlag_target hab]
   exact h
+
+theorem finisherWord_routes (g : Fin 3) {a b : Color} (hab : a ≠ b) (q : PairColoring a b) :
+    eval colorSwap (chosenSwaps (finish g) (finisherWord g (pairMask hab q))) q.val =
+      pairTarget a b :=
+  sort_pair_of_mask hab q _ (greedyWord_routes 15#8 (finish g) (pairMask hab q).val
+    (routes_of_binaryReachable_eq (finishChecked g) (pairMask hab q).property))
 
 end
 

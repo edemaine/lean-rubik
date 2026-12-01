@@ -16,13 +16,13 @@ def evalOptions {S : Type*} (stages : List (Bool → Equiv.Perm S)) (bits : List
     Equiv.Perm S :=
   eval id (stages.zipWith (fun t b => t b) bits)
 
-private theorem evalOptions_append {S : Type*} (a b : List (Bool → Equiv.Perm S))
+theorem evalOptions_append {S : Type*} (a b : List (Bool → Equiv.Perm S))
     (x y : List Bool) (h : x.length = a.length) :
     evalOptions (a ++ b) (x ++ y) = evalOptions b y * evalOptions a x := by
   unfold evalOptions
   rw [List.zipWith_append h.symm, eval_append]
 
-private theorem evalOptions_colorStages {n : ℕ} (stages : List (SwapOptions n))
+theorem evalOptions_colorStages {n : ℕ} (stages : List (SwapOptions n))
     (choices : List Bool) :
     evalOptions (colorStages stages) choices = eval colorSwap (chosenSwaps stages choices) := by
   induction stages generalizing choices with
@@ -36,7 +36,7 @@ private theorem evalOptions_colorStages {n : ℕ} (stages : List (SwapOptions n)
         List.flatten_cons, eval_cons, eval_append, id_eq] at hrec ⊢
       rw [hrec]
 
-private theorem evalOptions_left {n m : ℕ} (stages : List (Bool → Equiv.Perm (Fin n → Color)))
+theorem evalOptions_left {n m : ℕ} (stages : List (Bool → Equiv.Perm (Fin n → Color)))
     (bits : List Bool) (q : Fin n → Color) (r : Fin m → Color) :
     evalOptions (stages.map fun s b => onLeft (m := m) (s b)) bits ((groups n m Color).symm (q, r)) =
       (groups n m Color).symm (evalOptions stages bits q, r) := by
@@ -53,7 +53,7 @@ private theorem evalOptions_left {n m : ℕ} (stages : List (Bool → Equiv.Perm
       rw [hs]
       exact ih bits (s b q)
 
-private theorem evalOptions_right {n m : ℕ} (stages : List (Bool → Equiv.Perm (Fin m → Color)))
+theorem evalOptions_right {n m : ℕ} (stages : List (Bool → Equiv.Perm (Fin m → Color)))
     (bits : List Bool) (q : Fin n → Color) (r : Fin m → Color) :
     evalOptions (stages.map fun s b => onRight (n := n) (s b)) bits ((groups n m Color).symm (q, r)) =
       (groups n m Color).symm (q, evalOptions stages bits r) := by
