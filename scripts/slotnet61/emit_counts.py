@@ -1,0 +1,178 @@
+"""Emit kernel checks for the rare branch counts, and assemble their totals."""
+
+import argparse
+from pathlib import Path
+import re
+
+
+def rare_stages():
+    source = Path("Rubik/Slotnet61LookaheadParameters.lean").read_text(encoding="utf-8")
+    return {
+        int(stage): (int(numerator), marked)
+        for stage, numerator, marked in re.findall(
+            r"\| (\d+) => ⟨\d+, \d+, \d+, \d+, (\d+), \d+, (true|false)⟩", source
+        )
+    }
+
+
+def emit_count(inputs, source, phase, index, size, length, offset, stages):
+    directory = source / "Rubik" / f"Slotnet61Certificate{phase}"
+    module = f"Rubik.Slotnet61Certificate{phase}.Packet{index:02}"
+    namespace = f"Rubik.Cube.Slotnet61.Lookahead.Certificate{phase}.Packet{index:02}"
+    file = inputs / f"{phase}-{index:02}.bin"
+    packet = file.read_bytes()
+    stride = (size + 7) // 8
+    assert len(packet) == length * stride
+    block = []
+    proofs = []
+    mask = (1 << size) - 1
+    for i in range(length):
+        if offset + i not in stages:
+            block.append(0)
+            continue
+        _, complement = stages[offset + i]
+        raw = int.from_bytes(packet[stride * i : stride * (i + 1)], "little") & mask
+        count = raw.bit_count() if complement == "false" else size - raw.bit_count()
+        block.append(count)
+        proofs.append(f"""theorem branch{i} :
+    packetBranchCount {size} (acts[{i}]?.getD 0) {complement} = {count} := by
+  decide +kernel
+""")
+    head = f"""module
+
+public import {module}
+public import Rubik.Slotnet61LookaheadCount
+
+@[expose] public section
+
+namespace {namespace}
+
+set_option maxHeartbeats 0
+set_option maxRecDepth 65536
+
+"""
+    p = directory / f"Count{index:02}.lean"
+    p.write_text(head + "\n".join(proofs) + f"\nend {namespace}\n", encoding="utf-8", newline="\n")
+    return p.relative_to(source).as_posix(), block
+
+
+def namespace(phase, index):
+    return f"Certificate{phase}.Packet{index:02}"
+
+
+def emit_phase(output, stages, counts, phase, name, offset):
+    imports = "\n".join(
+        f"public import Rubik.Slotnet61Certificate{phase}.Count{index:02}"
+        for index in range(70)
+    )
+    lines = [f"""module
+
+public import Rubik.Slotnet61LookaheadTable
+{imports}
+import Mathlib.Tactic
+
+@[expose] public section
+
+namespace Rubik.Cube.Slotnet61.Lookahead.Certified
+
+open Finset
+
+set_option maxRecDepth 65536
+set_option maxHeartbeats 0
+
+noncomputable def {name}Choices (j : Fin paletteSize) : List Nat :=
+  match j.val with"""]
+    for index in range(70):
+        lines.append(f"  | {index} => {namespace(phase, index)}.acts")
+    lines.append("  | _ => []")
+    lines.append(f"""
+theorem {name}Valid (j : Fin paletteSize) :
+    {name}PacketCheck j.val ({name}Choices j) = true := by
+  fin_cases j""")
+    for index in range(70):
+        lines.append(f"  · exact {namespace(phase, index)}.valid")
+    for i, (numerator, complement) in stages.items():
+        if (i < 31) != (offset == 0):
+            continue
+        local = i - offset
+        vals = ", ".join(str(row[local]) for row in counts)
+        expr = f"packetTotal {name}PacketSize {name}Choices {local} {complement}"
+        lines.append(f"""
+theorem count{i} : {expr} ≤ {numerator} := by
+  calc
+    _ = ∑ j : Fin paletteSize, ([{vals}] : List Nat)[j.val]?.getD 0 := by
+      unfold packetTotal
+      apply Finset.sum_congr rfl
+      intro j _
+      fin_cases j""")
+        for index in range(70):
+            lines.append(f"      · exact {namespace(phase, index)}.branch{local}")
+        lines.append("    _ ≤ _ := by decide +kernel")
+    condition = "i.val < 31" if name == "first" else "31 ≤ i.val"
+    stage = "i.val" if name == "first" else "(i.val - 31)"
+    indices = [i for i in stages if (i < 31) == (name == "first")]
+    stages_list = ", ".join(map(str, indices))
+    lines.append(f"""
+theorem {name}Counts (i : Fin 61) (hi : {condition}) (hs : (parameters i).limit < (parameters i).width) :
+    packetTotal {name}PacketSize {name}Choices {stage} (parameters i).complement ≤
+      (parameters i).numerator := by
+  have h : i.val ∈ [{stages_list}] :=
+    (by decide : ∀ i : Fin 61, {condition} → (parameters i).limit < (parameters i).width →
+      i.val ∈ [{stages_list}]) i hi hs
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at h
+  rcases h with {" | ".join("h" for _ in indices)}""")
+    for i in indices:
+        lines.append(f"  · have e : i = {i} := Fin.ext h")
+        lines.append("    subst i")
+        lines.append(f"    exact count{i}")
+    lines.append("\nend Rubik.Cube.Slotnet61.Lookahead.Certified\n")
+    path = output / "Rubik" / f"Slotnet61Certificate{phase}" / "All.lean"
+    path.write_text("\n".join(lines), encoding="utf-8", newline="\n")
+
+
+def emit_assembly(output, stages, counts):
+    emit_phase(output, stages, counts[24], 24, "first", 0)
+    emit_phase(output, stages, counts[16], 16, "second", 31)
+    path = output / "Rubik" / "Slotnet61LookaheadCertified.lean"
+    path.write_text("""module
+
+public import Rubik.Slotnet61Certificate24.All
+public import Rubik.Slotnet61Certificate16.All
+
+/-! The checked tables give the unconditional 13.6784 slice-turn bounds. -/
+
+@[expose] public section
+
+namespace Rubik.Cube.Slotnet61.Lookahead.Certified
+
+noncomputable def tables : PacketTable :=
+  ⟨firstChoices, secondChoices, firstValid, secondValid⟩
+
+theorem rates : CertifiedRates tables.policy :=
+  tables.certifiedRates firstCounts secondCounts
+
+theorem even_cube_upper := even_cube_upper_of_rates rates
+
+theorem odd_cube_upper := odd_cube_upper_of_rates rates
+
+end Rubik.Cube.Slotnet61.Lookahead.Certified
+""", encoding="utf-8", newline="\n")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("inputs", type=Path)
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    stages = rare_stages()
+    counts = {24: [], 16: []}
+    for phase, size, length, offset in [(24, 735471, 31, 0), (16, 900900, 30, 31)]:
+        for j in range(70):
+            path, local_counts = emit_count(args.inputs, args.output, phase, j, size, length, offset, stages)
+            counts[phase].append(local_counts)
+            print(path)
+    emit_assembly(args.output, stages, counts)
+
+
+if __name__ == "__main__":
+    main()
