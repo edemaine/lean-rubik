@@ -8,7 +8,8 @@ meta import Rubik.Slotnet61Routing
 meta import Rubik.NetworkBitmap
 
 /-! Evaluate closed bitmap expressions into checkpoint values for replay.
-The equalities checking the checkpoints are ordinary kernel proofs. -/
+The equalities checking the checkpoints are ordinary kernel proofs.
+The literal checkpoint values are proof data, so they need no executable code. -/
 
 public meta section
 
@@ -41,9 +42,9 @@ open Network TwoOptionNetwork
 def reachSnapshotInputs : List Nat :=
   (List.range 25).map fun i => binaryReachable (split24.drop i) 255#24
 
-private def snapshotTable : List Nat := bitmap_checkpoints% reachSnapshotInputs
+private noncomputable def snapshotTable : List Nat := bitmap_checkpoints% reachSnapshotInputs
 
-private def snapshot (i : ℕ) : Nat := snapshotTable[i]?.getD 0
+private noncomputable def snapshot (i : ℕ) : Nat := snapshotTable[i]?.getD 0
 
 private def backStep (stage : SwapOptions 24) (data : ℕ) : ℕ :=
   stagePreimageBitmap (stage false) data ||| stagePreimageBitmap (stage true) data
@@ -73,16 +74,16 @@ private theorem snapshot_sound (i : ℕ) (hi : i ≤ 24) : binaryReachable (spli
       _ = _ := snapshot_step j
   · rfl
 
-private def cachedPrefix (a b : Bool) : Nat :=
+private noncomputable def cachedPrefix (a b : Bool) : Nat :=
   stagePreimageBitmap (split24[0]! a) (stagePreimageBitmap (split24[1]! b) (snapshot 2))
 
 private theorem cachedPrefix_spec (a b : Bool) : split24Prefix a b = cachedPrefix a b := by
   simp only [split24Prefix, cachedPrefix, snapshot_sound 2 (by decide)]
 
-private def prefix00 : Nat := bitmap_checkpoint% cachedPrefix false false
-private def prefix10 : Nat := bitmap_checkpoint% cachedPrefix true false
-private def prefix01 : Nat := bitmap_checkpoint% cachedPrefix false true
-private def prefix11 : Nat := bitmap_checkpoint% cachedPrefix true true
+private noncomputable def prefix00 : Nat := bitmap_checkpoint% split24Prefix false false
+private noncomputable def prefix10 : Nat := bitmap_checkpoint% split24Prefix true false
+private noncomputable def prefix01 : Nat := bitmap_checkpoint% split24Prefix false true
+private noncomputable def prefix11 : Nat := bitmap_checkpoint% split24Prefix true true
 
 private theorem prefix00_spec : split24Prefix false false = prefix00 :=
   (cachedPrefix_spec _ _).trans rfl
@@ -94,11 +95,9 @@ private theorem prefix11_spec : split24Prefix true true = prefix11 :=
   (cachedPrefix_spec _ _).trans rfl
 
 
-private def firstOn : ℕ := bitmap_checkpoint%
-  (subtractBitmap prefix10 prefix00 ||| subtractBitmap prefix11 (prefix00 ||| prefix10 ||| prefix01))
+private noncomputable def firstOn : ℕ := bitmap_checkpoint% split24FirstOn
 
-private def secondOn : ℕ := bitmap_checkpoint%
-  (subtractBitmap (prefix01 ||| prefix11) (prefix00 ||| prefix10))
+private noncomputable def secondOn : ℕ := bitmap_checkpoint% split24SecondOn
 
 private theorem firstOn_spec : split24FirstOn = firstOn := by
   rw [split24FirstOn, prefix00_spec, prefix10_spec, prefix01_spec, prefix11_spec]
@@ -108,7 +107,7 @@ private theorem secondOn_spec : split24SecondOn = secondOn := by
   rw [split24SecondOn, prefix00_spec, prefix10_spec, prefix01_spec, prefix11_spec]
   rfl
 
-private def preimage (data : ℕ) : ℕ :=
+private noncomputable def preimage (data : ℕ) : ℕ :=
   controlledPrefixPreimage (snapshot 0) firstOn secondOn split24[0]! split24[1]! data
 
 private theorem preimage_spec (data : ℕ) : prefix24Preimage data = preimage data := by
@@ -132,49 +131,56 @@ private theorem pull_spec (s : SwapOptions 24) (ts : List (SwapOptions 24))
     greedyPreimage s ts 255#24 data = pull s tail data := by
   simp only [greedyPreimage, defaultMask, pull, h]
 
-private def force2 : ℕ := bitmap_checkpoint% (force split24[2]! (snapshot 3))
+private noncomputable def force2 : ℕ := bitmap_checkpoint% forcedMask split24[2]! (split24.drop 3) 255#24
 
 private theorem force2_spec : forcedMask split24[2]! (split24.drop 3) 255#24 = force2 :=
   (force_spec _ _ _ (snapshot_sound 3 (by decide))).trans rfl
 
-def cachedThirdOn : ℕ := bitmap_checkpoint% (preimage force2)
+noncomputable def cachedThirdOn : ℕ := bitmap_checkpoint% split24ThirdOn
 
 theorem cachedThirdOn_spec : split24ThirdOn = cachedThirdOn := by
   rw [split24ThirdOn, preimage_spec, force2_spec]
   rfl
 
-private def force3 : ℕ := bitmap_checkpoint% (force split24[3]! (snapshot 4))
+private noncomputable def force3 : ℕ := bitmap_checkpoint% forcedMask split24[3]! (split24.drop 4) 255#24
 
 private theorem force3_spec : forcedMask split24[3]! (split24.drop 4) 255#24 = force3 :=
   (force_spec _ _ _ (snapshot_sound 4 (by decide))).trans rfl
 
-private def pull3_2 : ℕ := bitmap_checkpoint% (pull split24[2]! (snapshot 3) force3)
+private noncomputable def pull3_2 : ℕ := bitmap_checkpoint%
+  greedyPreimage split24[2]! (split24.drop 3) 255#24
+    (forcedMask split24[3]! (split24.drop 4) 255#24)
 
 private theorem pull3_2_spec : greedyPreimage split24[2]! (split24.drop 3) 255#24 force3 = pull3_2 :=
   (pull_spec _ _ _ _ (snapshot_sound 3 (by decide))).trans rfl
 
-def cachedFourthOn : ℕ := bitmap_checkpoint% (preimage pull3_2)
+noncomputable def cachedFourthOn : ℕ := bitmap_checkpoint% split24FourthOn
 
 theorem cachedFourthOn_spec : split24FourthOn = cachedFourthOn := by
   rw [split24FourthOn, preimage_spec, force3_spec, pull3_2_spec]
   rfl
 
-private def force4 : ℕ := bitmap_checkpoint% (force split24[4]! (snapshot 5))
+private noncomputable def force4 : ℕ := bitmap_checkpoint% forcedMask split24[4]! (split24.drop 5) 255#24
 
 private theorem force4_spec : forcedMask split24[4]! (split24.drop 5) 255#24 = force4 :=
   (force_spec _ _ _ (snapshot_sound 5 (by decide))).trans rfl
 
-private def pull4_3 : ℕ := bitmap_checkpoint% (pull split24[3]! (snapshot 4) force4)
+private noncomputable def pull4_3 : ℕ := bitmap_checkpoint%
+  greedyPreimage split24[3]! (split24.drop 4) 255#24
+    (forcedMask split24[4]! (split24.drop 5) 255#24)
 
 private theorem pull4_3_spec : greedyPreimage split24[3]! (split24.drop 4) 255#24 force4 = pull4_3 :=
   (pull_spec _ _ _ _ (snapshot_sound 4 (by decide))).trans rfl
 
-private def pull4_2 : ℕ := bitmap_checkpoint% (pull split24[2]! (snapshot 3) pull4_3)
+private noncomputable def pull4_2 : ℕ := bitmap_checkpoint%
+  greedyPreimage split24[2]! (split24.drop 3) 255#24
+    (greedyPreimage split24[3]! (split24.drop 4) 255#24
+      (forcedMask split24[4]! (split24.drop 5) 255#24))
 
 private theorem pull4_2_spec : greedyPreimage split24[2]! (split24.drop 3) 255#24 pull4_3 = pull4_2 :=
   (pull_spec _ _ _ _ (snapshot_sound 3 (by decide))).trans rfl
 
-def cachedFifthOn : ℕ := bitmap_checkpoint% (preimage pull4_2)
+noncomputable def cachedFifthOn : ℕ := bitmap_checkpoint% split24FifthOn
 
 theorem cachedFifthOn_spec : split24FifthOn = cachedFifthOn := by
   rw [split24FifthOn, preimage_spec, force4_spec, pull4_3_spec, pull4_2_spec]
