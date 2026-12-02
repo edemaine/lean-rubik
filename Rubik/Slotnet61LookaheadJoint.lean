@@ -220,17 +220,28 @@ theorem JointTable.count_first (p : JointTable) (i : Fin 61) (hi : i.val < 31) :
     filter_first_card p.pairedDomain (p.firstEvent i.val (parameters i).complement)
 
 omit [BlockBudget] in
+/-- A prefix that selects a cut state using only `r` and transports the remaining
+coordinates by an equivalence preserves uniformity within each fiber. Count a
+suffix statistic once per cut state and weight it by that state's multiplicity. -/
+theorem sum_cut_fibers {R S A B M : Type*} [Fintype R] [Fintype S] [DecidableEq S]
+    [Fintype A] [Fintype B] [AddCommMonoid M]
+    (cut : R → S) (transport : R → A ≃ B) (value : S → B → M) :
+    (∑ r : R, ∑ a : A, value (cut r) (transport r a)) =
+      ∑ s : S, (Finset.univ.filter fun r => cut r = s).card • ∑ b : B, value s b := by
+  calc
+    _ = ∑ r : R, ∑ b : B, value (cut r) b :=
+      Finset.sum_congr rfl fun r _ => Fintype.sum_equiv (transport r) _ _ (fun _ => rfl)
+    _ = ∑ s : S, ∑ r ∈ Finset.univ with cut r = s, ∑ b : B, value s b :=
+      (Finset.sum_fiberwise' Finset.univ cut fun s => ∑ b : B, value s b).symm
+    _ = _ := by simp only [Finset.sum_const]
+
+omit [BlockBudget] in
 theorem sum_by_output {A B : Type} [Fintype A] [Fintype B] [DecidableEq B]
     (output : A → B) (count : B → Nat) :
     (∑ k : A, count (output k)) =
       ∑ x : B, (Finset.univ.filter fun k => output k = x).card * count x := by
-  rw [← Finset.sum_fiberwise_of_maps_to (g := output) (t := Finset.univ)
-    (fun _ _ => Finset.mem_univ _) (f := fun k => count (output k))]
-  apply Finset.sum_congr rfl
-  intro x _
-  apply Finset.sum_const_nat
-  intro k hk
-  exact congrArg count (Finset.mem_filter.mp hk).2
+  simpa only [Fintype.sum_unique, nsmul_eq_mul, Nat.cast_id] using
+    sum_cut_fibers output (fun _ => Equiv.refl Unit) (fun b _ => count b)
 
 theorem JointTable.count_second (p : JointTable) (i : Fin 61) (hi : 31 ≤ i.val) :
     (Finset.univ.filter fun q => rareEvent p.policy i q).card =
