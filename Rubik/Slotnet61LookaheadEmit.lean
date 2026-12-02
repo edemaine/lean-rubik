@@ -96,11 +96,11 @@ theorem emitStage_length {m : ℕ} (i : Fin 61) {u : ℕ} (hu : 0 < u)
     (emitStage i u rows cols choice).length ≤
       (blocks.length + OneTurnStage.padding blocks.length) * cols.length +
         404 * (rows.length + blocks.length) +
-        208 * (rows.length * 2 ^ (176 * u) +
+        208 * (rows.length * 2 ^ (5632 * u) +
           (blocks.map fun b => b.length * (heavies i u b cols choice).length).sum) := by
   let blocks := RowChunks.chunks (blockWidth i u) rows
   have h := stage_length_of_pattern_count i cols blocks choice
-    (fun block => visitPatterns i u block cols choice) (2 ^ (176 * u))
+    (fun block => visitPatterns i u block cols choice) (2 ^ (5632 * u))
     (fun b => (heavies i u b cols choice).length) (by
       intro b hb
       have hblock := RowChunks.mem_chunks _ _ _ hb
