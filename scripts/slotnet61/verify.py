@@ -1,4 +1,4 @@
-"""Build the unconditional 13.6784 theorems using freshly generated witnesses."""
+"""Build the unconditional 13.674 theorems using freshly generated witnesses."""
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor

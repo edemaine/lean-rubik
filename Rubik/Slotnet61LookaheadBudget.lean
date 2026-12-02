@@ -151,7 +151,7 @@ private theorem mean_stage_length {m : ℕ} (i : Fin 61) {u : ℕ} {policy : Rou
     _ = _ := by dsimp [rho]; ring
 
 private theorem column_rate_sum (m : ℝ) {u : ℕ} (hu : 0 < u) :
-    (∑ i : Fin 61, m / (blockWidth i u : ℝ)) = (58935591997202100105310603 / 1077168701425558178634080) * (m / (176 * u)) := by
+    (∑ i : Fin 61, m / (blockWidth i u : ℝ)) = (18181341949500807520728801533 / 332407528955543344187860625) * (m / (176 * u)) := by
   rw [← stage_width_cost_real, sum_mul]
   apply sum_congr rfl
   intro i _
@@ -167,7 +167,7 @@ private theorem mean_strip_length {m : ℕ} {u : ℕ} {policy : RoutingPolicy} (
     (hc0 : 0 ∉ cols) (hdis : List.Disjoint rows cols) (hcols : cols.length ≤ m) :
     mean (fun a : Fin m → EvenWires =>
       ((emitStrip u rows cols (choicesFor policy (scramble ++ sampleRows a))).length : ℝ)) ≤
-      rows.length * ((58935591997202100105310603 / 1077168701425558178634080) * ((m : ℝ) / (176 * u)) +
+      rows.length * ((18181341949500807520728801533 / 332407528955543344187860625) * ((m : ℝ) / (176 * u)) +
         61 * (808 + 208 * (2 : ℝ) ^ (176 * u) + 208 * m * (4095 / 4096 : ℝ) ^ u)) +
         61 * (4 * m + 404) := by
   let bound (i : Fin 61) : ℝ :=
@@ -194,7 +194,7 @@ private theorem mean_strip_length {m : ℕ} {u : ℕ} {policy : RoutingPolicy} (
 
 /-- The expected cost bound for the grid plus the preliminary row words. -/
 noncomputable def gridBudget (m u W : ℕ) : ℝ :=
-  m * ((58935591997202100105310603 / 1077168701425558178634080) * ((m : ℝ) / (176 * u)) +
+  m * ((18181341949500807520728801533 / 332407528955543344187860625) * ((m : ℝ) / (176 * u)) +
     61 * (808 + 208 * (2 : ℝ) ^ (176 * u) + 208 * m * (4095 / 4096 : ℝ) ^ u)) +
     ((m : ℝ) / W + 1) * (61 * (4 * m + 404)) + m * sampleWordBound
 
@@ -203,7 +203,7 @@ theorem exists_grid_budget {m : ℕ} {u W : ℕ} {policy : RoutingPolicy} (rates
     ∃ a : Fin m → EvenWires,
       ((sampleRows a).length : ℝ) +
         (emitGrid u W D (choicesFor policy (scramble ++ sampleRows a))).length ≤ gridBudget m u W := by
-  let coefficient : ℝ := (58935591997202100105310603 / 1077168701425558178634080) * ((m : ℝ) / (176 * u)) +
+  let coefficient : ℝ := (18181341949500807520728801533 / 332407528955543344187860625) * ((m : ℝ) / (176 * u)) +
     61 * (808 + 208 * (2 : ℝ) ^ (176 * u) + 208 * m * (4095 / 4096 : ℝ) ^ u)
   let fixed : ℝ := 61 * (4 * m + 404)
   let strips := partitionStrips D W

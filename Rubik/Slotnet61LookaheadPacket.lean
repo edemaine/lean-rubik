@@ -2,7 +2,6 @@ module
 
 public import Rubik.Slotnet61LookaheadIndex
 public import Rubik.Slotnet61LookaheadPacked
-public import Rubik.Slotnet61LookaheadEmit
 public import Lean.Elab.Term.TermElabM
 public import Lean.Meta.AppBuilder
 meta import Lean
