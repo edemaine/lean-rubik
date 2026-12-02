@@ -90,4 +90,54 @@ theorem RectangularPolicy.tail_rectangle_count {R G : Type} [Fintype G] [Decidab
   have h := sum_by_class (p.classify x) (fun _ => true) weight
   simpa only [Bool.true_eq, ↓reduceIte, filter_true] using h
 
+/-- If a proposal succeeds whenever three independent palette conditions hold,
+subtracting the earlier proposal requires only the three pairwise overlaps. -/
+theorem rectangle_sdiff_card {A B C : Type*} [DecidableEq A] [DecidableEq B] [DecidableEq C]
+    (a b : Finset A) (c d : Finset B) (e f : Finset C) :
+    ((a ×ˢ (c ×ˢ e)) \ (b ×ˢ (d ×ˢ f))).card =
+      a.card * (c.card * e.card) - (a ∩ b).card * ((c ∩ d).card * (e ∩ f).card) := by
+  have h : (b ×ˢ (d ×ˢ f)) ∩ (a ×ˢ (c ×ˢ e)) =
+      (a ∩ b) ×ˢ ((c ∩ d) ×ˢ (e ∩ f)) := by
+    ext ⟨x,y,z⟩
+    simp only [mem_inter, mem_product]
+    tauto
+  rw [card_sdiff, h]
+  simp only [card_product]
+
+private theorem card_good_inter (a b : Finset (Fin 70)) (ha : a.card = 6) (hb : b.card = 6) :
+    (aᶜ ∩ bᶜ).card = 58 + (a ∩ b).card := by
+  have h : aᶜ ∩ bᶜ = (a ∪ b)ᶜ := by ext x; simp
+  rw [h, card_compl, Fintype.card_fin]
+  have he := card_inter_add_card_union a b
+  omega
+
+/-- With six excluded palettes per finisher, selecting the second route when it
+passes all three finishers and the first route fails depends on three integers. -/
+theorem second_choice_card (a b c d e f : Finset (Fin 70))
+    (ha : a.card = 6) (hb : b.card = 6) (hc : c.card = 6)
+    (hd : d.card = 6) (he : e.card = 6) (hf : f.card = 6) :
+    ((bᶜ ×ˢ (dᶜ ×ˢ fᶜ)) \ (aᶜ ×ˢ (cᶜ ×ˢ eᶜ))).card =
+      64 ^ 3 - (58 + (b ∩ a).card) * ((58 + (d ∩ c).card) * (58 + (f ∩ e).card)) := by
+  rw [rectangle_sdiff_card, card_good_inter b a hb ha,
+    card_good_inter d c hd hc, card_good_inter f e hf he]
+  simp [card_compl, hb, hd, hf]
+
+/-- After a fallback to the first route, a finisher fails only on its own first
+bad set with the second route's entire good rectangle removed. -/
+theorem fallback_first_finisher_card (a b d f : Finset (Fin 70))
+    (ha : a.card = 6) (hd : d.card = 6) (hf : f.card = 6) :
+    ((a ×ˢ (univ ×ˢ univ)) \ (bᶜ ×ˢ (dᶜ ×ˢ fᶜ))).card =
+      6 * (70 * 70) - (6 - (a ∩ b).card) * (64 * 64) := by
+  have hab : a ∩ bᶜ = a \ b := by ext x; simp
+  rw [rectangle_sdiff_card, hab, card_sdiff, inter_comm b a]
+  simp [ha, hd, hf, card_compl]
+
+/-- The preferred first decision is on for the first finisher and off for the
+other two. With that decision fixed, exactly sixty-four palettes are sortable. -/
+theorem preferred_finisher_count (g : Fin 3) :
+    ((BitVec.ofNat 256 (TwoOptionNetwork.binaryReachable
+      ((fun _ => ((finish g).headD (fun _ => [])) (g == 0)) :: (finish g).tail)
+      15#8)).cpop).toNat = 64 := by
+  fin_cases g <;> decide +kernel
+
 end Rubik.Cube.Slotnet61.Lookahead

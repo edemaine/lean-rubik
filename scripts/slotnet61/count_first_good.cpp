@@ -1,0 +1,178 @@
+// Independent, untrusted census of the two-finalist rectangle policy.
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <cassert>
+#include <cstdint>
+#include <fstream>
+#include <iostream>
+#ifdef __BMI2__
+#include <immintrin.h>
+#endif
+#include <vector>
+#include <omp.h>
+
+using Mask=uint16_t;
+using Count=uint64_t;
+constexpr Count population=70*70*70, good=64*64*64;
+struct Route { uint32_t word; std::array<uint8_t,24> pos; };
+static_assert(sizeof(Route)==28);
+struct Tail { Mask word; std::array<std::array<Mask,6>,2> bad; };
+static_assert(sizeof(Tail)==26);
+struct Bits {
+    uint64_t lo=0, hi=0;
+    void add(unsigned i) { if(i<64) lo|=1ull<<i; else hi|=1ull<<(i-64); }
+    unsigned intersect(Bits b) const { return std::popcount(lo&b.lo)+std::popcount(hi&b.hi); }
+};
+struct Choice {
+    std::array<Mask,256> lo,hi,backLo,backHi;
+    Bits bad;
+    int cost;
+    unsigned primary;
+};
+struct Totals {
+    std::array<Count,12> stages{};
+    Count all=0;
+};
+std::array<uint8_t,256> rank8;
+
+Choice prepare(const Route& route,const std::array<Mask,6>& bad,int weight) {
+    Choice c;
+    std::array<unsigned,16> inv;
+    for(unsigned j=0;j<16;++j) inv[route.pos[8+j]-8]=j;
+    for(unsigned x=0;x<256;++x) {
+        unsigned a=0,b=0,d=0,e=0;
+        for(unsigned j=0;j<8;++j) if(x>>j&1) {
+            a|=1u<<(route.pos[8+j]-8); b|=1u<<(route.pos[16+j]-8);
+            d|=1u<<inv[j]; e|=1u<<inv[8+j];
+        }
+        c.lo[x]=a; c.hi[x]=b; c.backLo[x]=d; c.backHi[x]=e;
+    }
+    for(Mask x:bad) {
+        unsigned y=0;
+        for(unsigned j=0;j<8;++j) y|=((x>>route.pos[j])&1)<<j;
+        c.bad.add(rank8[y]);
+    }
+    c.primary=route.word>>2&1;
+    c.cost=weight*int(c.primary);
+    return c;
+}
+unsigned compact(unsigned bits, unsigned selection) {
+#ifdef __BMI2__
+    return _pext_u32(bits,selection);
+#else
+    unsigned result=0;
+    unsigned position=0;
+    while(selection) {
+        unsigned source=std::countr_zero(selection);
+        result|=((bits>>source)&1u)<<position;
+        selection&=selection-1;
+        ++position;
+    }
+    return result;
+#endif
+}
+
+Bits pull(const Choice& c,const std::array<Mask,6>& src,unsigned coarse) {
+    Bits result;
+    for(Mask m:src) {
+        unsigned input=c.backLo[m&255]|c.backHi[m>>8];
+        unsigned ordinal=rank8[compact(input,coarse)];
+        result.add(ordinal);
+    }
+    return result;
+}
+int weighted(unsigned word,const std::array<int,61>& w) {
+    int cost=0;
+    for(unsigned j=0;j<6;++j) if(word>>j&1) cost+=w[31+j];
+    return cost;
+}
+template<class T> void get(std::ifstream& in,T* x,size_t n) {
+    in.read(reinterpret_cast<char*>(x),sizeof(T)*n); assert(in);
+}
+int main(int argc,char**argv) {
+    std::ifstream file(argv[1],std::ios::binary);
+    std::array<uint32_t,2> sizes; get(file,sizes.data(),2);
+    std::array<int,61> weights; get(file,weights.data(),weights.size());
+    std::array<Mask,6> tip; get(file,tip.data(),tip.size());
+    std::vector<Mask> mass(sizes[0]),len(sizes[0]); get(file,mass.data(),mass.size()); get(file,len.data(),len.size());
+    std::vector<Route> routes(sizes[1]); get(file,routes.data(),routes.size());
+    auto tail=std::vector<Tail>(65536); get(file,tail.data(),tail.size());
+    std::vector<unsigned> start(sizes[0]+1);
+    for(unsigned i=0;i<len.size();++i) start[i+1]=start[i]+len[i];
+    assert(start.back()==routes.size());
+    unsigned p=0;
+    for(unsigned i=0;i<256;++i) if(std::popcount(i)==4) rank8[i]=p++;
+    std::vector<Mask> masks;
+    std::vector<int> costs(65536);
+    for(unsigned i=0;i<65536;++i) if(std::popcount(i)==8) {
+        masks.push_back(i); costs[i]=weighted(tail[i].word,weights);
+    }
+    unsigned begin=argc>=3?std::stoul(argv[2]):0;
+    unsigned end=argc>=4?std::min<unsigned>(len.size(),std::stoul(argv[3])):len.size();
+    auto time=omp_get_wtime();
+    Totals total;
+    constexpr unsigned chunk=4096;
+    for(unsigned base=begin;base<end;base+=chunk) {
+        #pragma omp parallel
+        {
+            Totals worker;
+            std::vector<Choice> options;
+            #pragma omp for schedule(dynamic,16)
+            for(int x=base;x<int(std::min(base+chunk,end));++x) {
+                if(mass[x]==0) continue;
+                options.clear();
+                for(unsigned r=start[x];r<start[x+1];++r) options.push_back(prepare(routes[r],tip,weights[2]));
+                assert(!options.empty());
+                Totals local;
+                for(Mask y:masks) {
+                    int score0=1<<30,score1=1<<30;
+                    unsigned a=0,b=0,ya=0,yb=0;
+                    for(unsigned j=0;j<options.size();++j) {
+                        const Choice& c=options[j];
+                        unsigned dest=c.lo[y&255]|c.hi[y>>8];
+                        int cost=c.cost+costs[dest];
+                        if(cost<score0) {
+                            score1=score0;b=a;yb=ya;
+                            score0=cost;a=j;ya=dest;
+                        } else if(cost<score1) { score1=cost;b=j;yb=dest; }
+                    }
+                    // Each overlap counts input palettes that fail both candidates'
+                    // corresponding preferred finisher.
+                    std::array<unsigned,3> overlap{6,6,6};
+                    if(options.size()>1) {
+                        overlap[0]=options[a].bad.intersect(options[b].bad);
+                        const unsigned left=y,right=65535^y;
+                        overlap[1]=pull(options[a],tail[ya].bad[0],left).intersect(pull(options[b],tail[yb].bad[0],left));
+                        overlap[2]=pull(options[a],tail[ya].bad[1],right).intersect(pull(options[b],tail[yb].bad[1],right));
+                    } else { b=a;yb=ya; }
+                    // Switch to the second route on G1 ∖ G0, where each Gi is
+                    // a product of three 64-element good-palette sets.
+                    const unsigned second=good-(58+overlap[0])*(58+overlap[1])*(58+overlap[2]);
+                    const unsigned first=population-second;
+                    local.stages[2]+=first*options[a].primary+second*options[b].primary;
+                    unsigned wa=tail[ya].word, wb=tail[yb].word;
+                    for(unsigned j=0;j<6;++j) local.stages[4+j]+=first*(wa>>j&1)+second*(wb>>j&1);
+                    // On any first-route bad palette, G0 already fails. Remove
+                    // the assignments on which the second route fixes all three.
+                    local.stages[3]+=6*70*70-(6-overlap[0])*64*64;
+                    local.stages[10]+=6*70*70-(6-overlap[1])*64*64;
+                    local.stages[11]+=6*70*70-(6-overlap[2])*64*64;
+                }
+                local.all=population*masks.size();
+                worker.all+=mass[x]*local.all;
+                for(unsigned j=0;j<worker.stages.size();++j) worker.stages[j]+=mass[x]*local.stages[j];
+            }
+            #pragma omp critical
+            {
+                total.all+=worker.all;
+                for(unsigned j=0;j<worker.stages.size();++j) total.stages[j]+=worker.stages[j];
+            }
+        }
+        if(base+chunk>=end || (base-begin)/chunk%8==0) {
+            std::cout<<std::min(base+chunk,end)<<' '<<total.all;
+            for(Count x:total.stages) std::cout<<' '<<x;
+            std::cout<<" seconds "<<(omp_get_wtime()-time)<<std::endl;
+        }
+    }
+}
