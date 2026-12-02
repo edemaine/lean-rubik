@@ -192,6 +192,33 @@ theorem rightFinisher_count (a b : StandardBadSets)
   congr 1
   ring
 
+/-- A bad palette and its complement represent the same bipartition. When
+each family contains one representative per complementary pair, its overlap
+with the other family is twice the number of matching bipartitions. -/
+theorem pairedPalette_overlap {X : Type*} [DecidableEq X] (flip : Equiv.Perm X)
+    (involution : Function.Involutive flip) (a b : Finset X)
+    (ha : Disjoint a (a.map flip.toEmbedding)) :
+    (((a ∪ a.map flip.toEmbedding) ∩ (b ∪ b.map flip.toEmbedding)).card) =
+      2 * (a.filter fun x => x ∈ b ∨ flip x ∈ b).card := by
+  let matched := a.filter fun x => x ∈ b ∨ flip x ∈ b
+  have mem_flip (t : Finset X) (x : X) : x ∈ t.map flip.toEmbedding ↔ flip x ∈ t := by
+    rw [Finset.mem_map]
+    constructor
+    · rintro ⟨y, hy, hf⟩
+      change flip y = x at hf
+      rwa [← hf, involution]
+    · intro hx
+      exact ⟨flip x, hx, involution x⟩
+  have hmerge : (a ∪ a.map flip.toEmbedding) ∩ (b ∪ b.map flip.toEmbedding) =
+      matched ∪ matched.map flip.toEmbedding := by
+    ext x
+    simp only [Finset.mem_inter, Finset.mem_union, mem_flip, matched, Finset.mem_filter]
+    rw [involution x]
+    tauto
+  have hs : matched ⊆ a := Finset.filter_subset _ _
+  rw [hmerge, Finset.card_union_of_disjoint (ha.mono hs (Finset.map_subset_map.mpr hs)),
+    Finset.card_map, two_mul]
+
 private theorem overlap_product_lower (a b c : ℝ)
     (ha : 0 ≤ a) (hb : 0 ≤ b) (hc : 0 ≤ c) :
     58 ^ 3 + 3364 * (a + b + c) ≤ (58 + a) * (58 + b) * (58 + c) := by
@@ -230,6 +257,37 @@ theorem secondChoice_envelope (a b c : Nat) (ha : a ≤ 6) (hb : b ≤ 6) (hc : 
   have heq (v : Nat) : 64 ^ 3 - (58 ^ 3 + v) = 67032 - v := by omega
   exact ⟨heq _ ▸ Nat.sub_le_sub_left hhi _, heq _ ▸ Nat.sub_le_sub_left hlo _⟩
 
+
+def overlapTotal (a b : StandardBadSets) : Nat :=
+  (a.first ∩ b.first).card + (a.left ∩ b.left).card + (a.right ∩ b.right).card
+
+/-- The linear upper estimate for a splitter decision. Only the sum of the
+three overlap sizes is needed when the finalist bits differ. -/
+def splitterCensusUpper (first second : Bool) (overlap : Nat) : Nat :=
+  match first, second with
+  | false, false => 0
+  | false, true => 67032 - 3364 * overlap
+  | true, false => 343000 - (67032 - 3724 * overlap)
+  | true, true => 343000
+
+theorem splitterCensus_le_upper (a b : StandardBadSets)
+    (ha : a.sixEach) (hb : b.sixEach) (first second : Bool) :
+    splitterCensus a b first second ≤ splitterCensusUpper first second (overlapTotal a b) := by
+  have h (x y : Finset (Fin 70)) (hx : x.card = 6) : (x ∩ y).card ≤ 6 :=
+    (card_le_card inter_subset_left).trans_eq hx
+  have hbnd := secondChoice_envelope _ _ _ (h a.first b.first ha.1)
+    (h a.left b.left ha.2.1) (h a.right b.right ha.2.2)
+  rw [← secondWinners_card a b ha hb] at hbnd
+  have hs : (secondWinners a b).card ≤ 343000 := by
+    have hu := card_le_card (subset_univ (secondWinners a b))
+    simpa only [card_univ, Fintype.card_prod, Fintype.card_fin] using hu
+  cases first <;> cases second <;>
+    simp only [splitterCensus, splitterCensusUpper, overlapTotal, Fintype.card_prod,
+      Fintype.card_fin, Bool.false_eq_true, ↓reduceIte, Nat.zero_add, Nat.add_zero]
+  · exact Nat.le_refl _
+  · exact hbnd.2
+  · exact Nat.sub_le_sub_left hbnd.1 _
+  · exact le_of_eq (Nat.sub_add_cancel hs)
 
 open Network PackedChoose TwoOptionNetwork
 
