@@ -163,25 +163,23 @@ theorem routeWord_sorts (q : BalancedColoring) :
     simpa only [colorStages, List.length_map] using f.length_eq
   have hls : s.word.length = (colorStages split16).length := by
     simpa only [colorStages, List.length_map] using s.length_eq
-  have hpa : (f.word ++ a).length =
-      (colorStages split24 ++ X.map (fun t b => onLeft (m := 16) (t b))).length := by
-    simp only [List.length_append, List.length_map, hlf, hla]
-  have hpb : (s.word ++ b).length =
-      (colorStages split16 ++ Y.map (fun t b => onLeft (m := 8) (t b))).length := by
-    simp only [List.length_append, List.length_map, hls, hlb]
-  have htail : evalOptions tail (s.word ++ b ++ c) r.val = tailTarget := by
-    change evalOptions (colorStages split16 ++ Y.map (fun t b => onLeft (m := 8) (t b)) ++
-      Z.map (fun t b => onRight (n := 8) (t b))) (s.word ++ b ++ c) r.val = _
-    rw [evalOptions_append _ _ _ _ hpb, evalOptions_append _ _ _ _ hls,
+  have htail : evalOptions tail (s.word ++ (b ++ c)) r.val = tailTarget := by
+    have hstages : tail = colorStages split16 ++
+        (Y.map (fun t b => onLeft (m := 8) (t b)) ++ Z.map (fun t b => onRight (n := 8) (t b))) := by
+      simp only [tail, Y, Z, List.append_assoc]
+    rw [hstages, evalOptions_append _ _ _ _ hls, evalOptions_append _ _ _ _ (by simpa using hlb),
       Equiv.Perm.mul_apply, Equiv.Perm.mul_apply, applyColors_eq,
       ← (groups 8 8 Color).symm_apply_apply (s.applyColors r.val)]
     rw [evalOptions_left, show ((groups 8 8 Color) (s.applyColors r.val)).1 = secondLeft r s from rfl,
       hB, evalOptions_right,
       show ((groups 8 8 Color) (s.applyColors r.val)).2 = secondRight r s from rfl, hC]
     rfl
-  change evalOptions (colorStages split24 ++ X.map (fun t b => onLeft (m := 16) (t b)) ++
-    tail.map (fun t b => onRight (n := 8) (t b))) (f.word ++ a ++ (s.word ++ b ++ c)) q.val = _
-  rw [evalOptions_append _ _ _ _ hpa, evalOptions_append _ _ _ _ hlf,
+  have hstages : stages = colorStages split24 ++
+      (X.map (fun t b => onLeft (m := 16) (t b)) ++ tail.map (fun t b => onRight (n := 8) (t b))) := by
+    simp only [stages, X, List.append_assoc]
+  have hword : routeWord q = f.word ++ (a ++ (s.word ++ (b ++ c))) := by
+    simp only [routeWord, f, r, s, a, b, c, List.append_assoc]
+  rw [hstages, hword, evalOptions_append _ _ _ _ hlf, evalOptions_append _ _ _ _ (by simpa using hla),
     Equiv.Perm.mul_apply, Equiv.Perm.mul_apply, applyColors_eq,
     ← (groups 8 16 Color).symm_apply_apply (f.applyColors q.val)]
   rw [evalOptions_left, show ((groups 8 16 Color) (f.applyColors q.val)).1 = firstLeft q f from rfl,
