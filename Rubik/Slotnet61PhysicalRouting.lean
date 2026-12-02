@@ -109,7 +109,7 @@ def fullOptions : List (SwapOptions 24) :=
   split24 ++ ((finish 0).map (liftOptions (Fin.castAdd 16))) ++
     (tailOptions.map (liftOptions (Fin.natAdd 8)))
 
-private theorem colorStages_lift_left {n m : ℕ} (options : List (SwapOptions n)) :
+theorem colorStages_lift_left {n m : ℕ} (options : List (SwapOptions n)) :
     colorStages (options.map (liftOptions (Fin.castAdd m))) =
       (colorStages options).map (fun stage b => onLeft (m := m) (stage b)) := by
   simp only [colorStages, List.map_map, Function.comp_def, liftOptions]
