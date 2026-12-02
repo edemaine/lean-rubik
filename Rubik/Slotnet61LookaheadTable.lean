@@ -221,6 +221,12 @@ theorem PacketTable.event_second (p : PacketTable) (i : Fin 61) (hi : 31 ≤ i.v
   rw [laneWord_bit]
   rfl
 
+section
+
+set_option linter.concreteInstances false
+
+variable [BlockBudget]
+
 theorem event_rate_from_count (i : Fin 61) {d c a : Nat} (hd : (parameters i).denominator = d)
     (hc : c ≤ (parameters i).numerator) (h : a * d = c * Fintype.card BalancedColoring) :
     (a : ℝ) ≤ rate i * Fintype.card BalancedColoring := by
@@ -231,6 +237,8 @@ theorem event_rate_from_count (i : Fin 61) {d c a : Nat} (hd : (parameters i).de
   apply (le_div_iff₀ hpos).mpr
   rw [hr]
   exact mul_le_mul_of_nonneg_right (by exact_mod_cast hc) (Nat.cast_nonneg _)
+
+end
 
 theorem PacketTable.certifiedRates (p : PacketTable)
     (firstCounts : ∀ i : Fin 61, i.val < 31 → (parameters i).limit < (parameters i).width →

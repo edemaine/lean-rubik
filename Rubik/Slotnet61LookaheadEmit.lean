@@ -15,8 +15,6 @@ namespace Rubik.Cube.Slotnet61.Lookahead
 
 open Finset Slotnet59 Network
 
-def rareChoice (i : Fin 61) (bit : Bool) : Bool := bit ^^ (parameters i).complement
-
 /-- A word on the physical stages together with a proof of its action. -/
 structure RoutingPolicy
     (options : List (Bool → Equiv.Perm (Fin 24 → Color)) := colorStages refinedOptions) where
@@ -40,6 +38,12 @@ theorem bitAt_sorts (policy : RoutingPolicy) (q : BalancedColoring) :
 noncomputable def choicesFor {m : ℕ} (policy : RoutingPolicy) (scramble : List (Move m))
     (t : OneTurnStage) (e d : Fin (m + 1)) : Bool :=
   bitAt policy (reachableColoring e d scramble) t
+
+set_option linter.concreteInstances false
+
+variable [BlockBudget]
+
+def rareChoice (i : Fin 61) (bit : Bool) : Bool := bit ^^ (parameters i).complement
 
 private theorem restore_setting {m : ℕ} (i : Fin 61) (rows : List (Fin (m + 1)))
     (choice : Fin (m + 1) → Fin (m + 1) → Bool) (col : Fin (m + 1)) :
@@ -99,11 +103,11 @@ theorem emitStage_length {m : ℕ} (i : Fin 61) {u : ℕ} (hu : 0 < u)
     (emitStage i u rows cols choice).length ≤
       (blocks.length + OneTurnStage.padding blocks.length) * cols.length +
         404 * (rows.length + blocks.length) +
-        208 * (rows.length * 2 ^ (90112 * u) +
+        208 * (rows.length * 2 ^ (BlockBudget.bits * u) +
           (blocks.map fun b => b.length * (heavies i u b cols choice).length).sum) := by
   let blocks := RowChunks.chunks (blockWidth i u) rows
   have h := stage_length_of_pattern_count_of (refinedStageAt i) (refinedStage_limits i) cols blocks choice
-    (fun block => visitPatterns i u block cols choice) (2 ^ (90112 * u))
+    (fun block => visitPatterns i u block cols choice) (2 ^ (BlockBudget.bits * u))
     (fun b => (heavies i u b cols choice).length) (by
       intro b hb
       have hblock := RowChunks.mem_chunks _ _ _ hb

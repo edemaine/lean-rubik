@@ -12,6 +12,10 @@ namespace Rubik.Cube.Slotnet61.Lookahead
 
 open Finset Slotnet59 Network
 
+set_option linter.concreteInstances false
+
+variable [BlockBudget]
+
 noncomputable def rareEvent {options : List (Bool → Equiv.Perm (Fin 24 → Color))}
     (policy : RoutingPolicy options) (i : Fin 61) (q : BalancedColoring) : Bool :=
   rareChoice i (bitAt policy q (refinedStageAt i))
@@ -107,7 +111,7 @@ private theorem mean_stage_length {m : ℕ} (i : Fin 61) {u : ℕ} {policy : Rou
     (hr0 : 0 ∉ rows) (hc0 : 0 ∉ cols) (hdis : List.Disjoint rows cols) (hcols : cols.length ≤ m) :
     mean (fun a : Fin m → EvenWires =>
       ((emitStage i u rows cols (choicesFor policy (scramble ++ sampleRows a) (refinedStageAt i))).length : ℝ)) ≤
-      rows.length * ((m : ℝ) / blockWidth i u + 808 + 208 * (2 : ℝ) ^ (90112 * u) +
+      rows.length * ((m : ℝ) / blockWidth i u + 808 + 208 * (2 : ℝ) ^ (BlockBudget.bits * u) +
         208 * m * (72057594037927935 / 72057594037927936 : ℝ) ^ u) + (4 * m + 404) := by
   let blocks := RowChunks.chunks (blockWidth i u) rows
   let choices (a : Fin m → EvenWires) := choicesFor policy (scramble ++ sampleRows a) (refinedStageAt i)
@@ -138,7 +142,7 @@ private theorem mean_stage_length {m : ℕ} (i : Fin 61) {u : ℕ} {policy : Rou
     _ ≤ mean (fun a : Fin m → EvenWires =>
         (blocks.length + (OneTurnStage.padding blocks.length : ℝ)) * cols.length +
           404 * (rows.length + (blocks.length : ℝ)) +
-          208 * (rows.length * (2 : ℝ) ^ (90112 * u) + overweightCost i u cols (choices a) blocks)) := by
+          208 * (rows.length * (2 : ℝ) ^ (BlockBudget.bits * u) + overweightCost i u cols (choices a) blocks)) := by
       apply mean_mono
       intro a
       simpa only [overweightCost, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_pow] using
@@ -146,14 +150,14 @@ private theorem mean_stage_length {m : ℕ} (i : Fin 61) {u : ℕ} {policy : Rou
           ((emitStage i u rows cols (choices a)).length : ℝ) ≤ _)
     _ ≤ ((rows.length : ℝ) / blockWidth i u + 4) * m +
         404 * (rows.length + (rows.length + 1)) +
-        208 * (rows.length * (2 : ℝ) ^ (90112 * u) + rows.length * m * rho) := by
+        208 * (rows.length * (2 : ℝ) ^ (BlockBudget.bits * u) + rows.length * m * rho) := by
       rw [mean_add, mean_const, mean_mul, mean_add, mean_const]
       push_cast at hcount
       gcongr
     _ = _ := by dsimp [rho]; ring
 
 private theorem column_rate_sum (m : ℝ) {u : ℕ} (hu : 0 < u) :
-    (∑ i : Fin 61, m / (blockWidth i u : ℝ)) = (widthScore : ℝ) * (m / (90112 * u)) := by
+    (∑ i : Fin 61, m / (blockWidth i u : ℝ)) = (widthScore : ℝ) * (m / (BlockBudget.bits * u)) := by
   rw [← stage_width_cost_real, sum_mul]
   apply sum_congr rfl
   intro i _
@@ -161,6 +165,7 @@ private theorem column_rate_sum (m : ℝ) {u : ℕ} (hu : 0 < u) :
   have hp : (blockWidth i 1 : ℝ) ≠ 0 := by
     exact_mod_cast (width_positive i Nat.one_pos).ne'
   have hp' : (u : ℝ) ≠ 0 := by exact_mod_cast hu.ne'
+  have hb : (BlockBudget.bits : ℝ) ≠ 0 := by exact_mod_cast BlockBudget.bits_pos.ne'
   rw [he, Nat.cast_mul]
   field_simp
 
@@ -169,11 +174,11 @@ private theorem mean_strip_length {m : ℕ} {u : ℕ} {policy : RoutingPolicy} (
     (hc0 : 0 ∉ cols) (hdis : List.Disjoint rows cols) (hcols : cols.length ≤ m) :
     mean (fun a : Fin m → EvenWires =>
       ((emitStrip u rows cols (choicesFor policy (scramble ++ sampleRows a))).length : ℝ)) ≤
-      rows.length * ((widthScore : ℝ) * ((m : ℝ) / (90112 * u)) +
-        61 * (808 + 208 * (2 : ℝ) ^ (90112 * u) + 208 * m * (72057594037927935 / 72057594037927936 : ℝ) ^ u)) +
+      rows.length * ((widthScore : ℝ) * ((m : ℝ) / (BlockBudget.bits * u)) +
+        61 * (808 + 208 * (2 : ℝ) ^ (BlockBudget.bits * u) + 208 * m * (72057594037927935 / 72057594037927936 : ℝ) ^ u)) +
         61 * (4 * m + 404) := by
   let bound (i : Fin 61) : ℝ :=
-    rows.length * ((m : ℝ) / blockWidth i u + 808 + 208 * (2 : ℝ) ^ (90112 * u) +
+    rows.length * ((m : ℝ) / blockWidth i u + 808 + 208 * (2 : ℝ) ^ (BlockBudget.bits * u) +
       208 * m * (72057594037927935 / 72057594037927936 : ℝ) ^ u) + (4 * m + 404)
   have hs := mean_list_le refinedStages
     (fun (a : Fin m → EvenWires) t => ((emitStage (refinedStageNumber t) u rows cols
@@ -196,8 +201,8 @@ private theorem mean_strip_length {m : ℕ} {u : ℕ} {policy : RoutingPolicy} (
 
 /-- The expected cost bound for the grid plus the preliminary row words. -/
 noncomputable def gridBudget (m u W : ℕ) : ℝ :=
-  m * ((widthScore : ℝ) * ((m : ℝ) / (90112 * u)) +
-    61 * (808 + 208 * (2 : ℝ) ^ (90112 * u) + 208 * m * (72057594037927935 / 72057594037927936 : ℝ) ^ u)) +
+  m * ((widthScore : ℝ) * ((m : ℝ) / (BlockBudget.bits * u)) +
+    61 * (808 + 208 * (2 : ℝ) ^ (BlockBudget.bits * u) + 208 * m * (72057594037927935 / 72057594037927936 : ℝ) ^ u)) +
     ((m : ℝ) / W + 1) * (61 * (4 * m + 404)) + m * sampleWordBound
 
 theorem exists_grid_budget {m : ℕ} {u W : ℕ} {policy : RoutingPolicy} (rates : CertifiedRates policy) (hu : 0 < u) (hW : 0 < W)
@@ -205,8 +210,8 @@ theorem exists_grid_budget {m : ℕ} {u W : ℕ} {policy : RoutingPolicy} (rates
     ∃ a : Fin m → EvenWires,
       ((sampleRows a).length : ℝ) +
         (emitGrid u W D (choicesFor policy (scramble ++ sampleRows a))).length ≤ gridBudget m u W := by
-  let coefficient : ℝ := (widthScore : ℝ) * ((m : ℝ) / (90112 * u)) +
-    61 * (808 + 208 * (2 : ℝ) ^ (90112 * u) + 208 * m * (72057594037927935 / 72057594037927936 : ℝ) ^ u)
+  let coefficient : ℝ := (widthScore : ℝ) * ((m : ℝ) / (BlockBudget.bits * u)) +
+    61 * (808 + 208 * (2 : ℝ) ^ (BlockBudget.bits * u) + 208 * m * (72057594037927935 / 72057594037927936 : ℝ) ^ u)
   let fixed : ℝ := 61 * (4 * m + 404)
   let strips := partitionStrips D W
   let cost (a : Fin m → EvenWires) : ℝ :=

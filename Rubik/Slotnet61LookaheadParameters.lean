@@ -26,7 +26,130 @@ structure BlockParameters where
   denominator : ℕ
   complement : Bool
 
-def parameters (stage : Fin 61) : BlockParameters :=
+def EncodingCheck (b : Nat) (p : BlockParameters) : Prop :=
+  p.limit ≤ p.width ∧ p.onWeight ≤ p.offWeight ∧ 0 < p.onWeight ∧
+    (p.offWeight + p.onWeight) ^ p.width ≤
+      2 ^ b * (p.offWeight ^ (p.width - p.limit) * p.onWeight ^ p.limit)
+
+-- Store an upper bound as its numerator over a common power-of-two denominator.
+-- Rounding each product upward keeps the numbers small even for wide blocks.
+def scale : ℕ := 2 ^ 80
+
+def roundDiv (a b : ℕ) : ℕ := a / b + if a % b = 0 then 0 else 1
+
+private theorem le_roundDiv_mul (a : ℕ) {b : ℕ} (hb : 0 < b) :
+    a ≤ roundDiv a b * b := by
+  rw [roundDiv, Nat.add_mul]
+  have h := Nat.mod_add_div a b
+  rw [Nat.mul_comm b] at h
+  have hm := Nat.mod_lt a hb
+  split <;> simp only [Nat.zero_mul, Nat.one_mul] <;> omega
+
+private theorem le_roundRatio (a : ℕ) {b : ℕ} (hb : 0 < b) :
+    (a : ℝ) / b ≤ (roundDiv (a * scale) b : ℝ) / scale := by
+  have hb' : 0 < (b : ℝ) := by exact_mod_cast hb
+  have hs : 0 < (scale : ℝ) := by norm_num [scale]
+  apply (div_le_div_iff₀ hb' hs).mpr
+  exact_mod_cast le_roundDiv_mul (a * scale) hb
+
+def roundMul (a b : ℕ) : ℕ := roundDiv (a * b) scale
+
+private theorem roundMul_le (a b : ℕ) :
+    ((a : ℝ) / scale) * ((b : ℝ) / scale) ≤ (roundMul a b : ℝ) / scale := by
+  have hs : 0 < (scale : ℝ) := by norm_num [scale]
+  have h : (a : ℝ) * b ≤ (roundMul a b : ℝ) * scale := by
+    exact_mod_cast le_roundDiv_mul (a * b) (by decide : 0 < scale)
+  rw [div_mul_div_comm]
+  apply (div_le_div_iff₀ (mul_pos hs hs) hs).mpr
+  simpa only [mul_assoc] using mul_le_mul_of_nonneg_right h hs.le
+
+def roundPow (a n : ℕ) : ℕ :=
+  if n = 0 then scale
+  else
+    let half := roundPow a (n / 2)
+    let square := roundMul half half
+    if n % 2 = 0 then square else roundMul square a
+termination_by n
+decreasing_by omega
+
+private theorem roundPow_le {a : ℕ} {x : ℝ} (hx : 0 ≤ x) (ha : x ≤ (a : ℝ) / scale) (n : ℕ) :
+    x ^ n ≤ (roundPow a n : ℝ) / scale := by
+  induction n using Nat.strong_induction_on with
+  | ind n ih =>
+    rw [roundPow]
+    by_cases hz : n = 0
+    · simp [hz, show (scale : ℝ) ≠ 0 by norm_num [scale]]
+    rw [ite_eq_right hz]
+    let half := roundPow a (n / 2)
+    have hhalf := ih (n / 2) (by omega)
+    have hsq : x ^ (n / 2) * x ^ (n / 2) ≤ (roundMul half half : ℝ) / scale :=
+      (mul_le_mul hhalf hhalf (pow_nonneg hx _) (by positivity)).trans (roundMul_le half half)
+    by_cases he : n % 2 = 0
+    · rw [ite_eq_left he]
+      rw [← pow_add] at hsq
+      exact (by simpa only [show n / 2 + n / 2 = n by omega] using hsq)
+    · rw [ite_eq_right he]
+      have hp : x ^ n = (x ^ (n / 2) * x ^ (n / 2)) * x := by
+        rw [← pow_add, ← pow_succ, show n / 2 + n / 2 + 1 = n by omega]
+      rw [hp]
+      exact (mul_le_mul hsq ha hx (by positivity)).trans (roundMul_le _ _)
+
+def RoundedEncodingCheck (b : Nat) (p : BlockParameters) : Prop :=
+  p.limit ≤ p.width ∧ p.onWeight ≤ p.offWeight ∧ 0 < p.onWeight ∧
+    roundMul (roundPow (roundDiv ((p.offWeight + p.onWeight) * scale) p.offWeight) p.width)
+        (roundPow (roundDiv (p.offWeight * scale) p.onWeight) p.limit) ≤ 2 ^ b * scale
+
+instance (b : Nat) (p : BlockParameters) : Decidable (RoundedEncodingCheck b p) := by
+  unfold RoundedEncodingCheck
+  infer_instance
+
+theorem encoding_of_rounded {bits : Nat} (p : BlockParameters) (h : RoundedEncodingCheck bits p) :
+    EncodingCheck bits p := by
+  obtain ⟨hlim, hweight, hon, hcheck⟩ := h
+  refine ⟨hlim, hweight, hon, ?_⟩
+  have hoff : 0 < p.offWeight := hon.trans_le hweight
+  let a : ℝ := p.offWeight
+  let b : ℝ := p.onWeight
+  have ha : 0 < a := by dsimp only [a]; exact_mod_cast hoff
+  have hb : 0 < b := by dsimp only [b]; exact_mod_cast hon
+  have hs : 0 < (scale : ℝ) := by norm_num [scale]
+  have hw := roundPow_le (by positivity) (le_roundRatio (p.offWeight + p.onWeight) hoff) p.width
+  have hk := roundPow_le (by positivity) (le_roundRatio p.offWeight hon) p.limit
+  push_cast at hw
+  have hle := (mul_le_mul hw hk (by positivity) (by positivity)).trans (roundMul_le _ _)
+  have hbound : ((a + b) / a) ^ p.width * (a / b) ^ p.limit ≤ (2 : ℝ) ^ bits := by
+    apply hle.trans
+    apply (div_le_iff₀ hs).mpr
+    exact_mod_cast hcheck
+  have hfactor : (a + b) ^ p.width =
+      (((a + b) / a) ^ p.width * (a / b) ^ p.limit) *
+        (a ^ (p.width - p.limit) * b ^ p.limit) := by
+    rw [div_pow, div_pow, show a ^ p.width = a ^ (p.width - p.limit) * a ^ p.limit by
+      rw [← pow_add, Nat.sub_add_cancel hlim]]
+    field_simp
+  have hh := (le_of_eq hfactor).trans (mul_le_mul_of_nonneg_right hbound (by positivity))
+  dsimp only [a, b] at hh
+  exact_mod_cast hh
+
+def TailCheck (p : BlockParameters) : Prop :=
+  (p.width : ℚ) * (p.numerator / (16777216 * (p.denominator : ℚ))) + 1 / 72057594037927935 ≤
+    p.limit * (2 / 33554433)
+
+instance (p : BlockParameters) : Decidable (TailCheck p) := by
+  unfold TailCheck
+  infer_instance
+
+/-- Finite encoding and tail estimates for a choice of block sizes. -/
+class BlockBudget where
+  bits : Nat
+  bits_pos : 0 < bits
+  stages : Fin 61 → BlockParameters
+  width_pos : ∀ i, 0 < (stages i).width
+  denominator_pos : ∀ i, 0 < (stages i).denominator
+  encodes : ∀ i, EncodingCheck bits (stages i)
+  tail : ∀ i, TailCheck (stages i)
+
+def defaultParameters (stage : Fin 61) : BlockParameters :=
   match stage.val with
   | 0 => ⟨7076263, 8027, 7068236, 8027, 58400, 51482970, false⟩
   | 1 => ⟨175092, 20126, 154966, 20126, 5917434, 51482970, true⟩
@@ -81,6 +204,33 @@ def parameters (stage : Fin 61) : BlockParameters :=
   | 58 => ⟨90162, 43827, 46335, 43827, 30653896, 63063000, false⟩
   | _ => ⟨90112, 90112, 1, 1, 0, 1, false⟩
 
+set_option maxRecDepth 32768 in
+set_option maxHeartbeats 0 in
+theorem defaultEncoding : ∀ i : Fin 61, RoundedEncodingCheck 90112 (defaultParameters i) := by
+  decide +kernel
+
+set_option maxRecDepth 32768 in
+set_option maxHeartbeats 0 in
+theorem defaultTail : ∀ i : Fin 61, TailCheck (defaultParameters i) := by
+  decide +kernel
+
+instance defaultBudget : BlockBudget where
+  bits := 90112
+  bits_pos := by decide
+  stages := defaultParameters
+  width_pos := by decide
+  denominator_pos := by decide
+  encodes i := encoding_of_rounded _ (defaultEncoding i)
+  tail := defaultTail
+
+section
+
+set_option linter.concreteInstances false
+
+variable [BlockBudget]
+
+def parameters (i : Fin 61) : BlockParameters := BlockBudget.stages i
+
 def blockWidth (stage : Fin 61) (unit : ℕ) : ℕ := (parameters stage).width * unit
 
 def blockLimit (stage : Fin 61) (unit : ℕ) : ℕ := (parameters stage).limit * unit
@@ -88,126 +238,13 @@ def blockLimit (stage : Fin 61) (unit : ℕ) : ℕ := (parameters stage).limit *
 noncomputable def rate (stage : Fin 61) : ℝ :=
   ((parameters stage).numerator : ℝ) / (parameters stage).denominator
 
-private def EncodingCheck (p : BlockParameters) : Prop :=
-  p.limit ≤ p.width ∧ p.onWeight ≤ p.offWeight ∧ 0 < p.onWeight ∧
-    (p.offWeight + p.onWeight) ^ p.width ≤
-      2 ^ 90112 * (p.offWeight ^ (p.width - p.limit) * p.onWeight ^ p.limit)
-
--- Store an upper bound as its numerator over a common power-of-two denominator.
--- Rounding each product upward keeps the numbers small even for wide blocks.
-private def scale : ℕ := 2 ^ 80
-
-private def roundDiv (a b : ℕ) : ℕ := a / b + if a % b = 0 then 0 else 1
-
-private theorem le_roundDiv_mul (a : ℕ) {b : ℕ} (hb : 0 < b) :
-    a ≤ roundDiv a b * b := by
-  rw [roundDiv, Nat.add_mul]
-  have h := Nat.mod_add_div a b
-  rw [Nat.mul_comm b] at h
-  have hm := Nat.mod_lt a hb
-  split <;> simp only [Nat.zero_mul, Nat.one_mul] <;> omega
-
-private theorem le_roundRatio (a : ℕ) {b : ℕ} (hb : 0 < b) :
-    (a : ℝ) / b ≤ (roundDiv (a * scale) b : ℝ) / scale := by
-  have hb' : 0 < (b : ℝ) := by exact_mod_cast hb
-  have hs : 0 < (scale : ℝ) := by norm_num [scale]
-  apply (div_le_div_iff₀ hb' hs).mpr
-  exact_mod_cast le_roundDiv_mul (a * scale) hb
-
-private def roundMul (a b : ℕ) : ℕ := roundDiv (a * b) scale
-
-private theorem roundMul_le (a b : ℕ) :
-    ((a : ℝ) / scale) * ((b : ℝ) / scale) ≤ (roundMul a b : ℝ) / scale := by
-  have hs : 0 < (scale : ℝ) := by norm_num [scale]
-  have h : (a : ℝ) * b ≤ (roundMul a b : ℝ) * scale := by
-    exact_mod_cast le_roundDiv_mul (a * b) (by decide : 0 < scale)
-  rw [div_mul_div_comm]
-  apply (div_le_div_iff₀ (mul_pos hs hs) hs).mpr
-  simpa only [mul_assoc] using mul_le_mul_of_nonneg_right h hs.le
-
-private def roundPow (a n : ℕ) : ℕ :=
-  if n = 0 then scale
-  else
-    let half := roundPow a (n / 2)
-    let square := roundMul half half
-    if n % 2 = 0 then square else roundMul square a
-termination_by n
-decreasing_by omega
-
-private theorem roundPow_le {a : ℕ} {x : ℝ} (hx : 0 ≤ x) (ha : x ≤ (a : ℝ) / scale) (n : ℕ) :
-    x ^ n ≤ (roundPow a n : ℝ) / scale := by
-  induction n using Nat.strong_induction_on with
-  | ind n ih =>
-    rw [roundPow]
-    by_cases hz : n = 0
-    · simp [hz, show (scale : ℝ) ≠ 0 by norm_num [scale]]
-    rw [ite_eq_right hz]
-    let half := roundPow a (n / 2)
-    have hhalf := ih (n / 2) (by omega)
-    have hsq : x ^ (n / 2) * x ^ (n / 2) ≤ (roundMul half half : ℝ) / scale :=
-      (mul_le_mul hhalf hhalf (pow_nonneg hx _) (by positivity)).trans (roundMul_le half half)
-    by_cases he : n % 2 = 0
-    · rw [ite_eq_left he]
-      rw [← pow_add] at hsq
-      exact (by simpa only [show n / 2 + n / 2 = n by omega] using hsq)
-    · rw [ite_eq_right he]
-      have hp : x ^ n = (x ^ (n / 2) * x ^ (n / 2)) * x := by
-        rw [← pow_add, ← pow_succ, show n / 2 + n / 2 + 1 = n by omega]
-      rw [hp]
-      exact (mul_le_mul hsq ha hx (by positivity)).trans (roundMul_le _ _)
-
-private def RoundedEncodingCheck (p : BlockParameters) : Prop :=
-  p.limit ≤ p.width ∧ p.onWeight ≤ p.offWeight ∧ 0 < p.onWeight ∧
-    roundMul (roundPow (roundDiv ((p.offWeight + p.onWeight) * scale) p.offWeight) p.width)
-        (roundPow (roundDiv (p.offWeight * scale) p.onWeight) p.limit) ≤ 2 ^ 90112 * scale
-
-private instance (p : BlockParameters) : Decidable (RoundedEncodingCheck p) := by
-  unfold RoundedEncodingCheck
-  infer_instance
-
-set_option maxRecDepth 32768 in
-set_option maxHeartbeats 0 in
-private theorem roundedEncodingChecked : ∀ i : Fin 61, RoundedEncodingCheck (parameters i) := by
-  decide +kernel
-
-private theorem encoding_of_rounded (p : BlockParameters) (h : RoundedEncodingCheck p) :
-    EncodingCheck p := by
-  obtain ⟨hlim, hweight, hon, hcheck⟩ := h
-  refine ⟨hlim, hweight, hon, ?_⟩
-  have hoff : 0 < p.offWeight := hon.trans_le hweight
-  let a : ℝ := p.offWeight
-  let b : ℝ := p.onWeight
-  have ha : 0 < a := by dsimp only [a]; exact_mod_cast hoff
-  have hb : 0 < b := by dsimp only [b]; exact_mod_cast hon
-  have hs : 0 < (scale : ℝ) := by norm_num [scale]
-  have hw := roundPow_le (by positivity) (le_roundRatio (p.offWeight + p.onWeight) hoff) p.width
-  have hk := roundPow_le (by positivity) (le_roundRatio p.offWeight hon) p.limit
-  push_cast at hw
-  have hle := (mul_le_mul hw hk (by positivity) (by positivity)).trans (roundMul_le _ _)
-  have hbound : ((a + b) / a) ^ p.width * (a / b) ^ p.limit ≤ (2 : ℝ) ^ 90112 := by
-    apply hle.trans
-    apply (div_le_iff₀ hs).mpr
-    exact_mod_cast hcheck
-  have hfactor : (a + b) ^ p.width =
-      (((a + b) / a) ^ p.width * (a / b) ^ p.limit) *
-        (a ^ (p.width - p.limit) * b ^ p.limit) := by
-    rw [div_pow, div_pow, show a ^ p.width = a ^ (p.width - p.limit) * a ^ p.limit by
-      rw [← pow_add, Nat.sub_add_cancel hlim]]
-    field_simp
-  have hh := (le_of_eq hfactor).trans (mul_le_mul_of_nonneg_right hbound (by positivity))
-  dsimp only [a, b] at hh
-  exact_mod_cast hh
-
-private theorem encodingChecked (i : Fin 61) : EncodingCheck (parameters i) :=
-  encoding_of_rounded _ (roundedEncodingChecked i)
-
 theorem pattern_count_le (stage : Fin 61) (unit rows : ℕ)
     (hrows : rows ≤ blockWidth stage unit) :
-    (SparseRowPatterns.patterns rows (blockLimit stage unit)).card ≤ 2 ^ (90112 * unit) := by
+    (SparseRowPatterns.patterns rows (blockLimit stage unit)).card ≤ 2 ^ (BlockBudget.bits * unit) := by
   let p := parameters stage
-  obtain ⟨hlimit, hweights, hon, hblock⟩ := encodingChecked stage
+  obtain ⟨hlimit, hweights, hon, hblock⟩ := BlockBudget.encodes stage
   have hfull := SparseRowPatterns.card_le_of_ratio_block_bound p.width p.limit
-    90112 p.offWeight p.onWeight unit hlimit hweights hon hblock
+    BlockBudget.bits p.offWeight p.onWeight unit hlimit hweights hon hblock
   apply le_trans _ hfull
   simp only [SparseRowPatterns.patterns_card]
   apply Finset.sum_le_sum
@@ -215,47 +252,31 @@ theorem pattern_count_le (stage : Fin 61) (unit rows : ℕ)
   exact Nat.choose_le_choose i hrows
 
 theorem width_positive (i : Fin 61) {u : ℕ} (hu : 0 < u) : 0 < blockWidth i u :=
-  Nat.mul_pos ((by decide : ∀ i : Fin 61, 0 < (parameters i).width) i) hu
+  Nat.mul_pos (BlockBudget.width_pos i) hu
 
 theorem denominator_positive (i : Fin 61) : 0 < (parameters i).denominator :=
-  (by decide : ∀ i : Fin 61, 0 < (parameters i).denominator) i
+  BlockBudget.denominator_pos i
 
 /-- Sum of reciprocal relative block widths over all 61 stages. -/
-def widthScore : ℚ := ∑ i : Fin 61, 90112 / (blockWidth i 1 : ℚ)
+def widthScore : ℚ := ∑ i : Fin 61, BlockBudget.bits / (blockWidth i 1 : ℚ)
 
 theorem widthScore_nonneg : 0 ≤ (widthScore : ℝ) := by
-  exact_mod_cast (by decide +kernel : 0 ≤ widthScore)
+  rw [widthScore, Rat.cast_sum]
+  positivity
 
 theorem stage_width_cost :
-    (∑ i : Fin 61, 90112 / (blockWidth i 1 : ℚ)) = widthScore := rfl
+    (∑ i : Fin 61, BlockBudget.bits / (blockWidth i 1 : ℚ)) = widthScore := rfl
 
 theorem stage_width_cost_real :
-    (∑ i : Fin 61, 90112 / (blockWidth i 1 : ℝ)) =
+    (∑ i : Fin 61, BlockBudget.bits / (blockWidth i 1 : ℝ)) =
       (widthScore : ℝ) := by
   have h := congrArg (fun q : ℚ => (q : ℝ)) stage_width_cost
   push_cast at h
   exact h
 
-theorem stage_width_coefficient :
-    (∑ i : Fin 61, 90112 / (blockWidth i 1 : ℝ)) / 4 < 1363975 / 100000 := by
-  rw [stage_width_cost_real]
-  have h := (Rat.cast_lt (K := ℝ)).mpr (by decide +kernel : widthScore / 4 < 1363975 / 100000)
-  push_cast at h
-  exact h
-
-private def TailCheck (p : BlockParameters) : Prop :=
-  (p.width : ℚ) * (p.numerator / (16777216 * (p.denominator : ℚ))) + 1 / 72057594037927935 ≤
-    p.limit * (2 / 33554433)
-
-private instance (p : BlockParameters) : Decidable (TailCheck p) := by
-  unfold TailCheck
-  infer_instance
-
-private theorem tailChecked : ∀ i : Fin 61, TailCheck (parameters i) := by
-  decide +kernel
-
 -- Bound the logarithm of the numerator above and that of the tilt below.
 -- This reduces each tail check to small rational products, even for wide blocks.
+omit [BlockBudget] in
 private theorem decay_of_linear_log_bound (x : ℝ) (w k : ℕ) (hx : 0 ≤ x)
     (h : w * x + 1 / 72057594037927935 ≤ k * (2 / 33554433)) :
     (1 + x) ^ w / (16777217 / 16777216 : ℝ) ^ k ≤ 72057594037927935 / 72057594037927936 := by
@@ -277,11 +298,11 @@ private theorem one_block_decay (stage : Fin 61) :
     (1 + rate stage / 16777216) ^ blockWidth stage 1 /
       (16777217 / 16777216 : ℝ) ^ blockLimit stage 1 ≤ 72057594037927935 / 72057594037927936 := by
   apply decay_of_linear_log_bound _ _ _ (by unfold rate; positivity)
-  have h := tailChecked stage
+  have h := BlockBudget.tail stage
   unfold TailCheck at h
   have h := (Rat.cast_le (K := ℝ)).mpr h
   push_cast at h
-  simpa only [blockWidth, blockLimit, Nat.mul_one, rate, div_div, mul_comm (16777216 : ℝ)] using h
+  simpa only [parameters, blockWidth, blockLimit, Nat.mul_one, rate, div_div, mul_comm (16777216 : ℝ)] using h
 
 theorem rarity_decay (stage : Fin 61) (u rows : ℕ) (h : rows ≤ blockWidth stage u) :
     (1 + ((16777217 / 16777216 : ℝ) - 1) * rate stage) ^ rows /
@@ -297,5 +318,13 @@ theorem rarity_decay (stage : Fin 61) (u rows : ℕ) (h : rows ≤ blockWidth st
         (16777217 / 16777216 : ℝ) ^ blockLimit stage 1) ^ u := by
       simp only [blockWidth, blockLimit, Nat.mul_one, pow_mul, div_pow]
     _ ≤ _ := pow_le_pow_left₀ (by positivity) (one_block_decay stage) _
+
+end
+
+theorem stage_width_coefficient :
+    (widthScore : ℝ) / 4 < 1363975 / 100000 := by
+  have h := (Rat.cast_lt (K := ℝ)).mpr (by decide +kernel : widthScore / 4 < 1363975 / 100000)
+  push_cast at h
+  exact h
 
 end Rubik.Cube.Slotnet61.Lookahead

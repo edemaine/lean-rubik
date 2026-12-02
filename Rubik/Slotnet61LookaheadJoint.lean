@@ -188,6 +188,12 @@ def JointTable.tailCount (p : JointTable) (stage : Nat) (complement : Bool)
 noncomputable def JointTable.outputMass (p : JointTable) (x : CoarseTail) : Nat :=
   (Finset.univ.filter fun k => p.nextMask k = x).card
 
+section
+
+set_option linter.concreteInstances false
+
+variable [BlockBudget]
+
 theorem JointTable.event_first (p : JointTable) (i : Fin 61) (hi : i.val < 31)
     (q : BalancedColoring) :
     rareEvent p.policy i q = p.firstEvent i.val (parameters i).complement (p.pairedDomain q).1 := by
@@ -213,6 +219,7 @@ theorem JointTable.count_first (p : JointTable) (i : Fin 61) (hi : i.val < 31) :
   simpa only [← p.event_first i hi] using
     filter_first_card p.pairedDomain (p.firstEvent i.val (parameters i).complement)
 
+omit [BlockBudget] in
 private theorem sum_by_output {A B : Type} [Fintype A] [Fintype B] [DecidableEq B]
     (output : A → B) (count : B → Nat) :
     (∑ k : A, count (output k)) =
@@ -244,5 +251,7 @@ theorem JointTable.count_second (p : JointTable) (i : Fin 61) (hi : 31 ≤ i.val
   change (∑ k : JointKey, ∑ a : TailPalettes, if event (k, a) then 1 else 0) = _
   simp only [event, ← Finset.card_filter]
   exact sum_by_output p.nextMask (p.tailCount (i.val - 31) (parameters i).complement)
+
+end
 
 end Rubik.Cube.Slotnet61.Lookahead
