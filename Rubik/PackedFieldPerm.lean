@@ -81,8 +81,29 @@ theorem eval_liftFieldSwaps {n w : Nat} (s : List (Fin n × Fin n)) (x : BitVec 
     rw [swap_appendLow, ih]
     rfl
 
+/-- Evaluate a packed natural before using it in several bit operations. -/
+def forceNat {A : Type} (n : Nat) (k : Nat → A) : A :=
+  match n with
+  | 0 => k 0
+  | n + 1 => k (n + 1)
+
+theorem forceNat_eq {A : Type} (n : Nat) (k : Nat → A) : forceNat n k = k n := by
+  cases n <;> rfl
+
+def preimageSteps {n : Nat} : List (Fin n × Fin n) → Nat → Nat
+  | [], data => data
+  | (a, b) :: rest, data => forceNat (preimageSteps rest data) (swapInputBitmap a b)
+
+private theorem preimageSteps_eq {n : Nat} (s : List (Fin n × Fin n)) (data : Nat) :
+    preimageSteps s data = stagePreimageBitmap s data := by
+  induction s with
+  | nil => rfl
+  | cons t rest ih =>
+    obtain ⟨a, b⟩ := t
+    simp only [preimageSteps, forceNat_eq, ih, stagePreimageBitmap, List.foldr_cons]
+
 def preimageFields {n : Nat} (indexBits : Nat) (s : List (Fin n × Fin n)) (data : Nat) : Nat :=
-  stagePreimageBitmap (liftFieldSwaps indexBits s) data
+  preimageSteps (liftFieldSwaps indexBits s) data
 
 theorem digit_preimageFields {n : Nat} (w : Nat) (s : List (Fin n × Fin n)) (data : Nat)
     (x : BitVec n) :
@@ -95,7 +116,7 @@ theorem digit_preimageFields {n : Nat} (w : Nat) (s : List (Fin n × Fin n)) (da
     have hl : low.toNat = j := Nat.mod_eq_of_lt hj
     simp only [digit_testBit _ _ _ _ hj]
     rw [show 2 ^ w * x.toNat + j = (appendLow x low).toNat by rw [appendLow_toNat, hl]]
-    rw [preimageFields, stagePreimageBitmap_testBit, eval_liftFieldSwaps, appendLow_toNat, hl]
+    rw [preimageFields, preimageSteps_eq, stagePreimageBitmap_testBit, eval_liftFieldSwaps, appendLow_toNat, hl]
   · simp only [digit, Nat.testBit_mod_two_pow, hj, decide_false, Bool.false_and]
 
 end Rubik.PackedDigits

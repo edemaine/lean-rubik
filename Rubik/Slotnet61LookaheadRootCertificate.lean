@@ -49,20 +49,41 @@ private theorem sum_tailLanes (f : TailLane → Nat) :
 
 def guardLane (i : TailLane) : Nat := 32 * i.val + 31
 
-def tailGuards : Nat := encodeFin 32 (fun i : TailLane =>
-  if (BitVec.ofFin i).cpop.toNat = 8 then 2 ^ 31 else 0)
+/-- The guard fields of the weight filter, with the zero and one cases in
+the lower and upper halves respectively. -/
+def weightGuards : Nat → Nat → Nat
+  | 0, k => if k = 0 then 2 ^ 31 else 0
+  | n + 1, k => appendBitmap (32 * 2 ^ n) (weightGuards n k)
+      (if k = 0 then 0 else weightGuards n (k - 1))
+
+theorem weightGuards_bit (n k : Nat) (x : BitVec n) :
+    (weightGuards n k).testBit (32 * x.toNat + 31) = decide (x.cpop.toNat = k) := by
+  induction n generalizing k with
+  | zero =>
+    have hx : x = 0 := BitVec.eq_of_toNat_eq (Nat.lt_one_iff.mp x.isLt)
+    subst x
+    cases k <;> simp [weightGuards]
+    decide
+  | succ n ih =>
+    let lo := x.setWidth n
+    let bit := x.msb
+    have hx : x = BitVec.cons bit lo := (BitVec.cons_msb_setWidth x).symm
+    rw [hx, BitVec.toNat_cons', BitVec.toNat_cpop_cons, weightGuards]
+    cases bit with
+    | false =>
+      simp only [Bool.toNat_false, Nat.zero_shiftLeft, Nat.zero_add]
+      have h : 32 * lo.toNat + 31 < 32 * 2 ^ n := by have := lo.isLt; omega
+      rw [appendBitmap_testBit_low _ _ _ _ h, ih]
+    | true =>
+      simp only [Bool.toNat_true, Nat.one_shiftLeft, Nat.mul_add, Nat.add_assoc]
+      rw [appendBitmap_testBit_high _ _ _ _ (Nat.le_add_right _ _), Nat.add_sub_cancel_left]
+      cases k <;> simp [ih, Nat.add_comm 1]
+
+def tailGuards : Nat := weightGuards 16 8
 
 theorem tailGuards_bit (i : TailLane) :
-    tailGuards.testBit (guardLane i) = decide ((BitVec.ofFin i).cpop.toNat = 8) := by
-  unfold tailGuards guardLane
-  rw [encodeFin_testBit _ _ (by intro j; split <;> decide) _ _ (by decide)]
-  simp only [i.isLt, dite_true]
-  split
-  · rename_i h
-    simp only [h, decide_true]
-    decide
-  · rename_i h
-    simp [h]
+    tailGuards.testBit (guardLane i) = decide ((BitVec.ofFin i).cpop.toNat = 8) :=
+  weightGuards_bit _ _ (BitVec.ofFin i)
 
 private theorem chosenSwaps_append_eq {n : Nat} (a b : List (SwapOptions n))
     (u v : List Bool) (hlen : a.length = u.length) :
@@ -137,13 +158,143 @@ private theorem PrefixProposal.laneWord_acts (r : PrefixProposal) (j : Palette) 
   intro b _
   cases b <;> simp [Nat.testBit_two_pow_sub_one, j.isLt]
 
+/-- The eight columns of the fixed seventy-palette input table. -/
+def paletteColumn (i : Nat) : Nat :=
+  ([39598293042102769391, 79160521449945279351, 158176784465928834491, 315632277895921496541, 624917267160977931806, 1143734126216965292000, 1180555591954752045056, 1180591620683051565056] : List Nat)[i]?.getD 0
+
+def palettePlane (flag : Fin 3 → Bool) (i : Nat) : Nat :=
+  let full := 2 ^ paletteSize - 1
+  match flag 0, flag 1 with
+  | true, true => full
+  | true, false => paletteColumn i
+  | false, true => full ^^^ paletteColumn i
+  | false, false => 0
+
+private theorem palettePlane_eq (flag : Fin 3 → Bool) (i : Fin 8) :
+    palettePlane flag i.val = (pack fun j : Palette =>
+      if (paletteMask j.val).getLsbD i.val then flag 0 else flag 1).toNat := by
+  have h : ∀ (a b : Bool) (i : Fin 8), palettePlane (fun x => if x.val = 0 then a else b) i.val =
+    (pack fun j : Palette => if (paletteMask j.val).getLsbD i.val then a else b).toNat := by
+    decide +kernel
+  have hflag : palettePlane flag i.val =
+      palettePlane (fun x => if x.val = 0 then flag 0 else flag 1) i.val := by
+    simp [palettePlane]
+  rw [hflag, h]
+
+/-- Use the multiplicative binomial formula when constructing a mask to replay. -/
+def fastMaskUnrank : (n k : Nat) → Fin (n.choose k) → Mask n k
+  | 0, 0, _ => .zero
+  | 0, k + 1, i => Fin.elim0 i
+  | n + 1, 0, _ => .skip (fastMaskUnrank n 0 ⟨0, by simp⟩)
+  | n + 1, k + 1, i =>
+    if h : i.val < Nat.fast_choose n (k + 1) then
+      .skip (fastMaskUnrank n (k + 1) ⟨i.val, by simpa only [← Nat.choose_eq_fast_choose] using h⟩)
+    else
+      .take (fastMaskUnrank n k ⟨i.val - Nat.fast_choose n (k + 1), by
+        have hi := i.isLt
+        have hpas := Nat.choose_succ_succ' n k
+        rw [← Nat.choose_eq_fast_choose] at h ⊢
+        omega⟩)
+
+theorem fastMaskUnrank_eq (n k : Nat) (i : Fin (n.choose k)) :
+    fastMaskUnrank n k i = unrank n k i := by
+  induction n generalizing k with
+  | zero => cases k <;> rfl
+  | succ n ih =>
+    cases k
+    · simp only [fastMaskUnrank, unrank, ih]
+    · simp only [fastMaskUnrank, unrank, ← Nat.choose_eq_fast_choose, ih]
+
+def fastFirstMask (x : FirstMask) : Mask 24 8 :=
+  fastMaskUnrank 24 8 (x.cast firstPacketSize_eq)
+
+theorem fastFirstMask_eq (x : FirstMask) : fastFirstMask x = firstMaskAt x :=
+  fastMaskUnrank_eq _ _ _
+
+def cachedInputWireNumber (x : FirstMask) : Fin 24 → Nat :=
+  (fastFirstMask x).scatter id (8 + ·)
+
+theorem cachedInputWireNumber_eq (x : FirstMask) :
+    cachedInputWireNumber x = inputWireNumber x := by
+  simp only [cachedInputWireNumber, fastFirstMask_eq, inputWireNumber]
+
+def cachedFirstPaletteInput (x : FirstMask) (flag : Fin 3 → Bool) : Nat :=
+  encodePlanes paletteSize ((fastFirstMask x).scatter (palettePlane flag)
+    (fun _ => if flag 2 then 2 ^ paletteSize - 1 else 0))
+
+private theorem cachedFirstPaletteInput_eq (x : FirstMask) (flag : Fin 3 → Bool) :
+    cachedFirstPaletteInput x flag = firstPaletteInput x flag := by
+  unfold cachedFirstPaletteInput firstPaletteInput
+  rw [fastFirstMask_eq]
+  apply congrArg (encodePlanes paletteSize)
+  funext i
+  have hl := (firstMaskAt x).groupIndex_lt i
+  generalize he : (firstMaskAt x).groupIndex i = q at hl
+  obtain ⟨left, j⟩ := q
+  cases left
+  · simp [Mask.scatter, he]
+  · simp only [ite_true] at hl
+    simpa only [Mask.scatter, he, Bool.true_eq, ite_true] using palettePlane_eq flag ⟨j, hl⟩
+
+
+def cachedFirstPaletteCheck (x : FirstMask) (acts : List Nat) : Bool :=
+  packetCheck firstPacketStages paletteSize firstFlags (cachedFirstPaletteInput x) firstPacketTarget acts
+
+theorem cachedFirstPaletteCheck_eq (x : FirstMask) (acts : List Nat) :
+    cachedFirstPaletteCheck x acts = firstPaletteCheck x acts := by
+  unfold cachedFirstPaletteCheck firstPaletteCheck
+  rw [show cachedFirstPaletteInput x = firstPaletteInput x from funext (cachedFirstPaletteInput_eq x)]
+
+/-- Replay all wire labels at once in five-bit fields. -/
+def packedTailSwapCheck (x : FirstMask) (word : List Bool) (swaps : List (Fin 16 × Fin 16)) : Bool :=
+  let labeled := encodePlanes 5 (cachedInputWireNumber x)
+  let output := playBlocks 5 (chosenSwaps firstPacketStages word) labeled
+  let reference := playBlocks 5 swaps (encodePlanes 5 (n := 16) (fun i => 8 + i.val))
+  (output >>> 40) == reference
+
+theorem packedTailSwapCheck_sound (x : FirstMask) (word : List Bool)
+    (swaps : List (Fin 16 × Fin 16)) (h : packedTailSwapCheck x word swaps = true) :
+    tailSwapCheck (⟨0, by decide⟩, x) word swaps = true := by
+  simp only [packedTailSwapCheck, cachedInputWireNumber_eq] at h
+  apply List.all_eq_true.mpr
+  intro i _
+  apply beq_iff_eq.mpr
+  apply Nat.eq_of_testBit_eq
+  intro b
+  by_cases hb : b < 5
+  · have ho := congrFun (readLane_playBlocks hb (chosenSwaps firstPacketStages word)
+      (encodePlanes 5 (inputWireNumber x))) (Fin.natAdd 8 i)
+    have hr := congrFun (readLane_playBlocks hb swaps
+      (encodePlanes 5 (n := 16) (fun j => 8 + j.val))) i
+    rw [readLane_encodePlanes hb, colorSwap_word] at ho hr
+    rw [colorSwap_word, colorSwap_word]
+    change (playBlocks 5 (chosenSwaps firstPacketStages word) (encodePlanes 5 (inputWireNumber x))).testBit
+      ((Fin.natAdd 8 i).val * 5 + b) = _ at ho
+    change (playBlocks 5 swaps (encodePlanes 5 (n := 16) (fun j => 8 + j.val))).testBit
+      (i.val * 5 + b) = _ at hr
+    simp only [Function.comp_apply] at ho hr ⊢
+    rw [← ho, ← hr]
+    have he := congrArg (fun v : Nat => v.testBit (i.val * 5 + b)) (beq_iff_eq.mp h)
+    simp only [Nat.testBit_shiftRight] at he
+    rw [Fin.val_natAdd, show (8 + i.val) * 5 + b = 40 + (i.val * 5 + b) by omega]
+    exact he
+  · rw [colorSwap_word, colorSwap_word]
+    simp only [Function.comp_apply, inputWireNumber_eq]
+    have hl : 24 ≤ 2 ^ b := by
+      exact (by decide : 24 ≤ 2 ^ 5).trans (Nat.pow_le_pow_right (by decide) (Nat.le_of_not_gt hb))
+    rw [Nat.testBit_lt_two_pow (lt_of_lt_of_le (Fin.isLt _) hl),
+      Nat.testBit_lt_two_pow (lt_of_lt_of_le (show 8 + ((wirePermutation swaps).symm i).val < 24 by
+        have := ((wirePermutation swaps).symm i).isLt
+        omega) hl)]
+
 def PrefixProposal.check (x : FirstMask) (r : PrefixProposal) : Bool :=
-  firstPaletteCheck x r.acts &&
-    tailSwapCheck (⟨0, by decide⟩, x) (unpackWord 24 r.splitWord) r.swaps
+  cachedFirstPaletteCheck x r.acts &&
+    packedTailSwapCheck x (unpackWord 24 r.splitWord) r.swaps
 
 def PrefixProposal.route (x : FirstMask) (r : PrefixProposal)
     (h : r.check x = true) (j : Palette) : FirstRoute (j, x) :=
-  FirstRoute.ofPalettePacket x r.acts (Bool.and_eq_true_iff.mp h).1 j
+  FirstRoute.ofPalettePacket x r.acts
+    ((cachedFirstPaletteCheck_eq x r.acts).symm.trans (Bool.and_eq_true_iff.mp h).1) j
 
 theorem PrefixProposal.route_tail (x : FirstMask) (r : PrefixProposal)
     (h : r.check x = true) (j : Palette) (k : CoarseTail) :
@@ -151,7 +302,7 @@ theorem PrefixProposal.route_tail (x : FirstMask) (r : PrefixProposal)
       (eval bitSwap r.swaps (BitVec.ofFin (tailLane k))).toFin := by
   have checked : tailSwapCheck (j, x) (laneWord r.acts j.val) r.swaps = true := by
     rw [r.laneWord_acts, tailSwapCheck_append]
-    · exact (Bool.and_eq_true_iff.mp h).2
+    · exact packedTailSwapCheck_sound x _ _ (Bool.and_eq_true_iff.mp h).2
     · simp [unpackWord]
   have had := (r.route x h j).tailSwapCheck_action r.swaps checked (tailReference k)
   let u := (r.route x h j).remaining (tailReference k)
@@ -522,10 +673,40 @@ def prefixComplement (i : PrefixStage) : Bool :=
   (jointParameters (i.castLE (by decide : 31 ≤ 61))).complement
 
 def PrefixRoot.branchVector (p : PrefixRoot) (r : ProposalIndex) (palettes : Nat) : Nat :=
-  encode 64 ((List.finRange 31).map fun i =>
-    let bits := ((p.proposal r).acts[i.val]?.getD 0) ^^^
-      (if prefixComplement i then 2 ^ paletteSize - 1 else 0)
-    packetBranchCount paletteSize (palettes &&& bits) false)
+  let q := p.proposal r
+  forceNat (packetBranchCount paletteSize palettes false) fun count =>
+    encode 64 ((List.finRange 31).map fun i =>
+      if i.val < 24 then
+        if q.splitWord.testBit i.val ^^ prefixComplement i then count else 0
+      else
+        let bits := (q.finishActs[i.val - 24]?.getD 0) ^^^
+          (if prefixComplement i then 2 ^ paletteSize - 1 else 0)
+        packetBranchCount paletteSize (palettes &&& bits) false)
+
+private theorem PrefixRoot.branchVector_eq (p : PrefixRoot) (r : ProposalIndex) (palettes : Nat) :
+    p.branchVector r palettes = encode 64 ((List.finRange 31).map fun i =>
+      let bits := ((p.proposal r).acts[i.val]?.getD 0) ^^^
+        (if prefixComplement i then 2 ^ paletteSize - 1 else 0)
+      packetBranchCount paletteSize (palettes &&& bits) false) := by
+  simp only [PrefixRoot.branchVector, forceNat_eq]
+  apply congrArg (encode 64)
+  apply List.map_congr_left
+  intro i _
+  by_cases hi : i.val < 24
+  · have hl : i.val < ((unpackWord 24 (p.proposal r).splitWord).map
+        fun b => if b then 2 ^ paletteSize - 1 else 0).length := by
+      simpa [unpackWord_length] using hi
+    rw [ite_eq_left hi, PrefixProposal.acts, List.getElem?_append_left hl]
+    simp only [unpackWord, List.map_map, List.getElem?_map, List.getElem?_range, hi,
+      Option.map_some, Option.getD_some, Function.comp_apply]
+    rw [packetBranchCount_eq (by decide)]
+    rw [packetBranchCount_eq (by decide)]
+    cases hw : (p.proposal r).splitWord.testBit i.val <;> cases hc : prefixComplement i <;>
+      simp
+  · have h : ((unpackWord 24 (p.proposal r).splitWord).map
+        fun b => if b then 2 ^ paletteSize - 1 else 0).length ≤ i.val := by
+      simpa [unpackWord_length] using Nat.le_of_not_gt hi
+    simp [hi, PrefixProposal.acts, List.getElem?_append_right h, unpackWord_length]
 
 /-- Count all prefix stages in one pass through the rectangles. -/
 def PrefixRoot.firstVector (p : PrefixRoot) (valid : Nat) : Nat :=
@@ -545,7 +726,7 @@ private theorem PrefixRoot.firstVector_eq (p : PrefixRoot) (valid : Nat) :
   intro g _
   by_cases hz : p.paletteMask g = 0
   · simp [hz, encodeFin_zero]
-  · simp only [beq_iff_eq, ite_eq_right hz, PrefixRoot.branchVector, List.ofFn_eq_map,
+  · simp only [beq_iff_eq, ite_eq_right hz, PrefixRoot.branchVector_eq, List.ofFn_eq_map,
       encodeFin, ← encode_mul, List.map_map]
     apply congrArg (encode 64)
     apply List.map_congr_left
@@ -601,12 +782,40 @@ def ScoredPrefix.classify (p : ScoredPrefix) (j : Palette) : Palette :=
   ⟨((p.classes >>> (7 * j.val)) % 128) % paletteSize, Nat.mod_lt _ (by decide)⟩
 
 def ScoredPrefix.paletteCacheCheck (p : ScoredPrefix) (palettes : List Nat) : Bool :=
-  (List.finRange paletteSize).all fun g => palettes[g.val]?.getD 0 == classMask p.classify g
+  decide (palettes.Pairwise fun a b => a &&& b = 0) &&
+    (List.finRange paletteSize).all fun j =>
+      (palettes[(p.classify j).val]?.getD 0).testBit j.val
 
 theorem ScoredPrefix.paletteCache_bit (p : ScoredPrefix) (palettes : List Nat)
     (h : p.paletteCacheCheck palettes = true) (g j : Palette) :
     (palettes[g.val]?.getD 0).testBit j.val = (p.classify j == g) := by
-  rw [beq_iff_eq.mp (List.all_eq_true.mp h g (List.mem_finRange g)), classMask_bit]
+  obtain ⟨hd, hc⟩ := Bool.and_eq_true_iff.mp h
+  have hd' := of_decide_eq_true hd
+  let chosen := p.classify j
+  have hj := List.all_eq_true.mp hc j (List.mem_finRange j)
+  change (palettes[chosen.val]?.getD 0).testBit j.val = true at hj
+  by_cases hg : chosen = g
+  · simpa [chosen, hg] using hj
+  · rw [show (p.classify j == g) = false by simpa [chosen] using hg]
+    by_contra he
+    have he' : (palettes[g.val]?.getD 0).testBit j.val = true := by simpa using he
+    have nonempty (i : Palette) (hi : (palettes[i.val]?.getD 0).testBit j.val = true) :
+        i.val < palettes.length := by
+      by_contra hn
+      simp [List.getElem?_eq_none (Nat.le_of_not_lt hn)] at hi
+    have hchosen := nonempty chosen hj
+    have hgvalid := nonempty g he'
+    rw [List.getElem?_eq_getElem hchosen, Option.getD_some] at hj
+    rw [List.getElem?_eq_getElem hgvalid, Option.getD_some] at he'
+    have bad : (palettes[chosen.val] &&& palettes[g.val]).testBit j.val = true := by
+      simp [Nat.testBit_and, hj, he']
+    have heq : palettes[chosen.val] &&& palettes[g.val] = 0 := by
+      rcases lt_trichotomy chosen g with hl | heq | hr
+      · exact hd'.rel_getElem_of_lt hchosen hgvalid hl
+      · exact (hg heq).elim
+      · rw [Nat.land_comm]
+        exact hd'.rel_getElem_of_lt hgvalid hchosen hr
+    simp [heq] at bad
 
 def ScoredPrefix.base (p : ScoredPrefix) (valid : Nat)
     (matrix : List (List (Nat × Nat × Nat))) : PrefixRoot :=
@@ -635,15 +844,6 @@ def ScoredPrefix.makeCached (p : ScoredPrefix) (scores penalty valid : Nat) (pal
   { p.make scores penalty valid with
     paletteMask := fun g => palettes[g.val]?.getD 0
     paletteMask_bit := p.paletteCache_bit palettes h }
-
-/-- Evaluate a packed natural before using it in several bit operations. -/
-def forceNat {A : Type} (n : Nat) (k : Nat → A) : A :=
-  match n with
-  | 0 => k 0
-  | n + 1 => k (n + 1)
-
-private theorem forceNat_eq {A : Type} (n : Nat) (k : Nat → A) : forceNat n k = k n := by
-  cases n <;> rfl
 
 def forceList {A B : Type} (force : A → (A → B) → B) :
     List A → (List A → B) → B

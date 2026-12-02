@@ -111,4 +111,103 @@ theorem prefixWindowsRates
       planes (fun h => digit 32 (tailLane h).val (tailWindow valid rows)) hmass).symm.le).trans
         (htail i hi active)
 
+/-- An executable description of the ballots together with its checked palette cache. -/
+structure PrefixRecipe where
+  scored : ScoredPrefix
+  palettes : List Nat
+  cacheOK : scored.paletteCacheCheck palettes = true
+
+def PrefixRecipe.root (p : PrefixRecipe) (scores penalty valid : Nat) : PrefixRoot :=
+  p.scored.makeCached scores penalty valid p.palettes p.cacheOK
+
+def prefixRows (scores penalty valid : Nat) (recipes : List PrefixRecipe) : List PrefixRoot :=
+  recipes.map (fun p => p.root scores penalty valid)
+
+def PrefixRecipe.withTotals {A : Type} (p : PrefixRecipe) (scores penalty valid start : Nat)
+    (k : Bool → Nat → Nat → A) : A :=
+  p.scored.withRoot scores penalty valid p.palettes p.cacheOK fun root =>
+    let ok := if hi : start < firstPacketSize then root.check ⟨start, hi⟩ valid else false
+    forceNat (root.firstVector valid) fun f =>
+    forceNat (root.tailHistogram valid) fun t =>
+      match ok with
+      | true => k true f t
+      | false => k false f t
+
+theorem PrefixRecipe.withTotals_eq {A : Type} (p : PrefixRecipe) (scores penalty valid start : Nat)
+    (k : Bool → Nat → Nat → A) :
+    p.withTotals scores penalty valid start k =
+      let root := p.root scores penalty valid
+      let ok := if hi : start < firstPacketSize then root.check ⟨start, hi⟩ valid else false
+      k ok (root.firstVector valid) (root.tailHistogram valid) := by
+  simp only [withTotals, ScoredPrefix.withRoot_eq, PrefixRecipe.root, forceNat_eq]
+  generalize (if hi : start < firstPacketSize then
+    (p.scored.makeCached scores penalty valid p.palettes p.cacheOK).check ⟨start, hi⟩ valid
+    else false) = ok
+  cases ok <;> rfl
+
+/-- Count and check a window in one traversal. Force the packed subtotals before
+passing them back to the caller so comparison and addition reuse their values. -/
+def withPrefixCensus {A : Type} (scores penalty valid : Nat) :
+    Nat → List PrefixRecipe → (Bool → Nat → Nat → A) → A
+  | _, [], k => k true 0 0
+  | start, p :: ps, k =>
+    p.withTotals scores penalty valid start fun ok f0 t0 =>
+    withPrefixCensus scores penalty valid (start + 1) ps fun checked f t =>
+    forceNat (f0 + f) fun nextFirst =>
+    forceNat (t0 + t) fun nextTail =>
+      k (ok && checked) nextFirst nextTail
+
+theorem withPrefixCensus_eq {A : Type} (scores penalty valid start : Nat)
+    (recipes : List PrefixRecipe) (k : Bool → Nat → Nat → A) :
+    withPrefixCensus scores penalty valid start recipes k =
+      let roots := prefixRows scores penalty valid recipes
+      k (checkPrefixWindow valid start roots) (firstWindow valid roots) (tailWindow valid roots) := by
+  induction recipes generalizing start k with
+  | nil => rfl
+  | cons p ps ih =>
+    simp only [withPrefixCensus, PrefixRecipe.withTotals_eq, ih, forceNat_eq,
+      prefixRows, List.map_cons, checkPrefixWindow, List.zipIdx_cons, List.all_cons,
+      firstWindow, tailWindow, List.sum_cons]
+
+def prefixCensusCheck (scores penalty valid start : Nat) (recipes : List PrefixRecipe)
+    (first tail : Nat) : Bool :=
+  withPrefixCensus scores penalty valid start recipes fun checked f t =>
+    checked && (f == first) && (t == tail)
+
+theorem prefixCensusCheck_sound (scores penalty valid start : Nat) (recipes : List PrefixRecipe)
+    (first tail : Nat) (h : prefixCensusCheck scores penalty valid start recipes first tail = true) :
+    let rows := prefixRows scores penalty valid recipes
+    checkPrefixWindow valid start rows = true ∧
+      firstWindow valid rows = first ∧ tailWindow valid rows = tail := by
+  simpa [prefixCensusCheck, withPrefixCensus_eq, Bool.and_eq_true, and_assoc] using h
+
+/-- A reusable proof of the census for a consecutive segment of the first-mask space. -/
+structure CheckedPrefixWindow (valid start length : Nat) where
+  rows : List PrefixRoot
+  size_eq : rows.length = length
+  checked : checkPrefixWindow valid start rows = true
+  first : Nat
+  tail : Nat
+  first_eq : firstWindow valid rows = first
+  tail_eq : tailWindow valid rows = tail
+
+def CheckedPrefixWindow.ofCheck (scores penalty valid start length : Nat)
+    (recipes : List PrefixRecipe) (hsize : recipes.length = length) (first tail : Nat)
+    (h : prefixCensusCheck scores penalty valid start recipes first tail = true) :
+    CheckedPrefixWindow valid start length :=
+  let sound := prefixCensusCheck_sound scores penalty valid start recipes first tail h
+  ⟨prefixRows scores penalty valid recipes, by simp [prefixRows, hsize],
+    sound.1, first, tail, sound.2.1, sound.2.2⟩
+
+def CheckedPrefixWindow.append {valid start a b : Nat}
+    (left : CheckedPrefixWindow valid start a)
+    (right : CheckedPrefixWindow valid (start + a) b) : CheckedPrefixWindow valid start (a + b) where
+  rows := left.rows ++ right.rows
+  size_eq := by rw [List.length_append, left.size_eq, right.size_eq]
+  checked := by rw [checkPrefixWindow_append, left.checked, left.size_eq, right.checked]; decide
+  first := left.first + right.first
+  tail := left.tail + right.tail
+  first_eq := by rw [firstWindow_append, left.first_eq, right.first_eq]
+  tail_eq := by rw [tailWindow_append, left.tail_eq, right.tail_eq]
+
 end Rubik.Cube.Slotnet61.Lookahead
