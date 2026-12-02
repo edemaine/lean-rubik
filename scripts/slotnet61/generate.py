@@ -105,7 +105,7 @@ def best_routes(evaluator, net, splitter_weights, width, k, both):
     initial_marked=np.broadcast_to(points,marked.shape)[marked].reshape(-1,8)
     if both:
         initial_marked=np.concatenate((initial_marked,
-            np.broadcast_to(points,marked.shape)[~marked].reshape(-1,8)),axis=1)
+            np.broadcast_to(points,marked.shape)[~marked].reshape(-1,width-8)),axis=1)
     perms=[]
     for stage in net:
         choices_perm=[]
@@ -131,7 +131,7 @@ def best_routes(evaluator, net, splitter_weights, width, k, both):
             idx=np.minimum(np.where(alt,on[idx],off[idx]),n-1)
             rank=rec%k
         valid=candidates[:,i]<INF
-        assert (np.sort(image[valid],axis=1)==np.arange(16 if both else 8)).all()
+        assert (np.sort(image[valid],axis=1)==np.arange(width if both else 8)).all()
         if i:
             image[~valid]=images[0][~valid]
         schedules.append(schedule)
