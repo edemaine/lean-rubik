@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <cassert>
@@ -101,8 +102,43 @@ void run(const Tables& choices,unsigned length,const std::array<Mask,masks16>& i
         for(Word b=choices[i].word;b;b&=b-1) result.first[std::countr_zero(b)]+=ways[i];
 }
 
+void countRoot(const std::array<Route,paths>& routes,const std::array<int,25>& weights,
+               const std::array<int,256>& tip,const std::array<Mask,masks16>& masks,
+               const std::array<Count,1<<14>& scores,Results& result) {
+    Tables options;
+    unsigned length=0;
+    for(const auto& route:routes) {
+        if(route.word==0xffffffffu) break;
+        options[length++]=prepare(route,weights,tip);
+    }
+    assert(length>0);
+    run(options,length,masks,scores,std::abs(weights[24])*denominator,result);
+}
+
+void writeBlocks(const std::vector<std::array<Route,paths>>& roots,const std::array<int,25>& weights,
+                 const std::array<int,256>& tip,const std::array<Mask,masks16>& masks,
+                 const std::array<Count,1<<14>& scores,unsigned blockSize,const char* path) {
+    static_assert(std::endian::native==std::endian::little);
+    assert(blockSize>0 && blockSize*paths*70<65536);
+    std::ofstream output(path,std::ios::binary);
+    assert(output);
+    for(unsigned start=0;start<roots.size();start+=blockSize) {
+        Results total;
+        unsigned end=std::min<unsigned>(start+blockSize,roots.size());
+        for(unsigned i=start;i<end;++i) countRoot(roots[i],weights,tip,masks,scores,total);
+        std::array<std::uint16_t,masks16> dense{};
+        for(unsigned i=0;i<masks.size();++i) {
+            assert(total.second[masks[i]]<65536);
+            dense[i]=total.second[masks[i]];
+        }
+        output.write(reinterpret_cast<const char*>(total.first.data()),sizeof(total.first));
+        output.write(reinterpret_cast<const char*>(dense.data()),sizeof(dense));
+    }
+    assert(output);
+}
+
 int main(int argc,char** argv) {
-    assert(argc==5);
+    assert(argc==5 || argc==7);
     std::ifstream scoring(argv[1]), pathsFile(argv[2],std::ios::binary);
     unsigned lo=std::stoul(argv[3]), hi=std::stoul(argv[4]);
     assert(lo<=hi && hi<=masks24);
@@ -119,21 +155,16 @@ int main(int argc,char** argv) {
     pathsFile.seekg(lo*sizeof(roots[0]));
     pathsFile.read(reinterpret_cast<char*>(roots.data()),roots.size()*sizeof(roots[0]));
     assert(pathsFile);
+    if(argc==7) {
+        writeBlocks(roots,weights,tip,masks,scores,std::stoul(argv[5]),argv[6]);
+        return 0;
+    }
     Results result;
     #pragma omp parallel
     {
         Results local;
         #pragma omp for schedule(dynamic,32)
-        for(unsigned i=0;i<roots.size();++i) {
-            Tables options;
-            unsigned first=0;
-            for(const auto& r:roots[i]) {
-                if(r.word==0xffffffffu) break;
-                options[first++]=prepare(r,weights,tip);
-            }
-            assert(first>0);
-            run(options,first,masks,scores,std::abs(weights[24])*denominator,local);
-        }
+        for(unsigned i=0;i<roots.size();++i) countRoot(roots[i],weights,tip,masks,scores,local);
         #pragma omp critical
         {
             for(unsigned i=0;i<31;++i) result.first[i]+=local.first[i];

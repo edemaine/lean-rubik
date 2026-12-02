@@ -99,11 +99,13 @@ theorem prefixWindowsRates
   dsimp only
   apply JointCover.certifiedRates
   · intro i hi active
-    have he : prefixComplement ⟨i.val, hi⟩ = (jointParameters i).complement := rfl
+    have hi' : i.val < 25 := (by decide : ∀ j : Fin 61, j.val < 31 →
+      (jointParameters j).limit < (jointParameters j).width → j.val < 25) i hi active
+    have he : prefixComplement ⟨i.val, hi'⟩ = (jointParameters i).complement := rfl
     rw [prefixPolicy_first_rectangle _ _ hv, ← he]
     change (∑ x, (windowRoots rows hlen x).firstCount valid
-      (⟨i.val, hi⟩ : PrefixStage).val (prefixComplement ⟨i.val, hi⟩)) ≤ _
-    rw [← prefixFirstVector_digit _ _ hv ⟨i.val, hi⟩, windowRoots_first]
+      (⟨i.val, hi'⟩ : PrefixStage).val (prefixComplement ⟨i.val, hi'⟩)) ≤ _
+    rw [← prefixFirstVector_digit _ _ hv ⟨i.val, hi'⟩, windowRoots_first]
     exact hfirst i hi active
   · intro i hi active
     rw [prefixPolicy_tail_rectangle _ _ hv, windowRoots_tail]
@@ -209,5 +211,25 @@ def CheckedPrefixWindow.append {valid start a b : Nat}
   tail := left.tail + right.tail
   first_eq := by rw [firstWindow_append, left.first_eq, right.first_eq]
   tail_eq := by rw [tailWindow_append, left.tail_eq, right.tail_eq]
+
+/-- Move the densely stored candidate totals to their 32-bit lane positions.
+The masks describe successive shifts by descending powers of two. -/
+def scatterPackedFields (width : Nat) : List Nat → Nat → Nat
+  | [], data => data
+  | mask :: masks, data =>
+    forceNat (data &&& mask) fun moved =>
+    forceNat ((data ^^^ moved) ||| (moved <<< (width * (1 <<< masks.length)))) fun output =>
+      scatterPackedFields width masks output
+
+/-- Replace the sums of a group of windows by their separately checked totals. -/
+def CheckedPrefixWindow.withSums {valid start length : Nat}
+    (window : CheckedPrefixWindow valid start length) (first tail : Nat)
+    (first_eq : window.first = first) (tail_eq : window.tail = tail) :
+    CheckedPrefixWindow valid start length :=
+  { window with
+    first := first
+    tail := tail
+    first_eq := window.first_eq.trans first_eq
+    tail_eq := window.tail_eq.trans tail_eq }
 
 end Rubik.Cube.Slotnet61.Lookahead
