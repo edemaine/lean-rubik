@@ -47,15 +47,15 @@ private theorem sparseStripWord_avoids {m : ℕ} (d : Fin (m + 1)) (hd : d ≠ 0
   · obtain ⟨v, hv, rfl⟩ := List.mem_map.mp hi
     exact inv (batch_avoids d hd rows hr t.baseline v (List.mem_reverse.mp hv))
 
-theorem substripWord_avoids {m : ℕ} (d : Fin (m + 1)) (hd : d ≠ 0)
+theorem substripWord_avoids_of {m : ℕ} (d : Fin (m + 1)) (hd : d ≠ 0)
     (rows cols : List (Fin (m + 1))) (hr : d ∉ rows) (hc : d ∉ cols)
-    (i : Fin 61) (width : ℕ) (choice : Fin (m + 1) → Fin (m + 1) → Bool)
+    (t : OneTurnStage) (width : ℕ) (choice : Fin (m + 1) → Fin (m + 1) → Bool)
     (patterns : List (Fin (m + 1)) → List (Finset (Fin (m + 1)))) :
-    ∀ v ∈ (stageAt i).substripWord cols choice patterns (RowChunks.chunks width rows),
+    ∀ v ∈ t.substripWord cols choice patterns (RowChunks.chunks width rows),
       v.2.1.1 ≠ d := by
   let blocks := RowChunks.chunks width rows
   have hb (bs : List (List (Fin (m + 1)))) (hbs : ∀ b ∈ bs, b ∈ blocks) (j : ℕ) :
-      ∀ v ∈ framedBlocks (stageAt i) cols choice patterns j bs, v.2.1.1 ≠ d := by
+      ∀ v ∈ framedBlocks t cols choice patterns j bs, v.2.1.1 ≠ d := by
     induction bs generalizing j with
     | nil => simp [framedBlocks]
     | cons b bs ih =>
@@ -68,11 +68,19 @@ theorem substripWord_avoids {m : ℕ} (d : Fin (m + 1)) (hd : d ≠ 0)
   rcases List.mem_append.mp hv with h | h
   · exact hb blocks (fun _ h => h) 0 v h
   · obtain ⟨l, hl, hm⟩ := List.mem_flatten.mp h
-    have he : l = cols.map (stageAt i).columnAt := (List.mem_replicate.mp hl).2
+    have he : l = cols.map t.columnAt := (List.mem_replicate.mp hl).2
     rw [he] at hm
     obtain ⟨c, hmem, rfl⟩ := List.mem_map.mp hm
     change c ≠ d
     exact fun he => hc (he ▸ hmem)
+
+theorem substripWord_avoids {m : ℕ} (d : Fin (m + 1)) (hd : d ≠ 0)
+    (rows cols : List (Fin (m + 1))) (hr : d ∉ rows) (hc : d ∉ cols)
+    (i : Fin 61) (width : ℕ) (choice : Fin (m + 1) → Fin (m + 1) → Bool)
+    (patterns : List (Fin (m + 1)) → List (Finset (Fin (m + 1)))) :
+    ∀ v ∈ (stageAt i).substripWord cols choice patterns (RowChunks.chunks width rows),
+      v.2.1.1 ≠ d :=
+  substripWord_avoids_of d hd rows cols hr hc (stageAt i) width choice patterns
 
 theorem compileGrid_avoids {m : ℕ} (u W : ℕ) (D : Finset (Fin m))
     (choice : OneTurnStage → Fin (m + 1) → Fin (m + 1) → Bool)

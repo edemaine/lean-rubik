@@ -145,26 +145,26 @@ def overweightCost {m : ℕ} (i : Fin 61) (unit : ℕ) (cols : List (Fin (m + 1)
   (blocks.map fun rows =>
     rows.length * (OneTurnStage.heavyColumns rows cols (substripLimit i unit) choice).length).sum
 
-theorem stage_length_of_pattern_count {m : ℕ} (i : Fin 61)
+theorem stage_length_of_pattern_count_of {m : ℕ} (t : OneTurnStage)
+    (hlim : t.baseline.length ≤ 64 ∧ t.switch.length ≤ 52)
     (cols : List (Fin (m + 1))) (blocks : List (List (Fin (m + 1))))
     (choice : Fin (m + 1) → Fin (m + 1) → Bool)
     (patterns : List (Fin (m + 1)) → List (Finset (Fin (m + 1))))
     (Z : ℕ) (heavy : List (Fin (m + 1)) → ℕ)
     (hpatterns : ∀ block ∈ blocks, (patterns block).length ≤ Z + heavy block) :
-    ((stageAt i).substripWord cols choice patterns blocks).length ≤
+    (t.substripWord cols choice patterns blocks).length ≤
       (blocks.length + OneTurnStage.padding blocks.length) * cols.length +
         404 * (blocks.flatten.length + blocks.length) +
         208 * (blocks.flatten.length * Z +
           (blocks.map fun b => b.length * heavy b).sum) := by
-  have hlim := stageWord_limits i
   have hblock (b : List (Fin (m + 1))) (hb : b ∈ blocks) (index : ℕ) :
-      ((SlotnetColumnFrame.framedStage (stageAt i) index).sparseStripWord b cols (patterns b) choice).length ≤
+      ((SlotnetColumnFrame.framedStage t index).sparseStripWord b cols (patterns b) choice).length ≤
         cols.length + 404 * (b.length + 1) +
           208 * (b.length * Z + b.length * heavy b) := by
-    have hB := SlotnetColumnFrame.framedStage_baseline_length (stageAt i) index
-    have hbase : (SlotnetColumnFrame.framedStage (stageAt i) index).baseline.length ≤ 202 := by omega
+    have hB := SlotnetColumnFrame.framedStage_baseline_length t index
+    have hbase : (SlotnetColumnFrame.framedStage t index).baseline.length ≤ 202 := by omega
     have hwalk := OneTurnStage.sparseStripWord_length_le
-      (SlotnetColumnFrame.framedStage (stageAt i) index) b cols (patterns b) choice
+      (SlotnetColumnFrame.framedStage t index) b cols (patterns b) choice
       202 52 hbase hlim.2
     calc
       _ ≤ cols.length + 2 * (202 * (b.length + 1)) +
@@ -173,7 +173,7 @@ theorem stage_length_of_pattern_count {m : ℕ} (i : Fin 61)
         exact Nat.add_le_add_left (Nat.mul_le_mul_right _ (hpatterns b hb)) _
       _ = _ := by ring
   have hfold (bs : List (List (Fin (m + 1)))) (hs : ∀ b ∈ bs, b ∈ blocks) (j : ℕ) :
-      (OneTurnStage.framedBlocks (stageAt i) cols choice patterns j bs).length ≤
+      (OneTurnStage.framedBlocks t cols choice patterns j bs).length ≤
         bs.length * cols.length + 404 * (bs.flatten.length + bs.length) +
           208 * (bs.flatten.length * Z + (bs.map fun b => b.length * heavy b).sum) := by
     induction bs generalizing j with
@@ -191,6 +191,19 @@ theorem stage_length_of_pattern_count {m : ℕ} (i : Fin 61)
     List.map_replicate, List.sum_replicate, List.length_map, nsmul_eq_mul, Nat.cast_id]
   refine (Nat.add_le_add_right hw _).trans_eq ?_
   ring
+
+theorem stage_length_of_pattern_count {m : ℕ} (i : Fin 61)
+    (cols : List (Fin (m + 1))) (blocks : List (List (Fin (m + 1))))
+    (choice : Fin (m + 1) → Fin (m + 1) → Bool)
+    (patterns : List (Fin (m + 1)) → List (Finset (Fin (m + 1))))
+    (Z : ℕ) (heavy : List (Fin (m + 1)) → ℕ)
+    (hpatterns : ∀ block ∈ blocks, (patterns block).length ≤ Z + heavy block) :
+    ((stageAt i).substripWord cols choice patterns blocks).length ≤
+      (blocks.length + OneTurnStage.padding blocks.length) * cols.length +
+        404 * (blocks.flatten.length + blocks.length) +
+        208 * (blocks.flatten.length * Z +
+          (blocks.map fun b => b.length * heavy b).sum) :=
+  stage_length_of_pattern_count_of _ (stageWord_limits i) cols blocks choice patterns Z heavy hpatterns
 
 theorem compileStage_length_le {m : ℕ} (i : Fin 61) {u : ℕ} (hu : 0 < u)
     (rows cols : List (Fin (m + 1))) (hr : rows.Nodup)

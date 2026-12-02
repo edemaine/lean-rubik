@@ -143,9 +143,11 @@ private theorem physical_options_checked :
       fullOptions.map (fun t => (t false, t true)) := by
   decide +kernel
 
-theorem physicalStages_color :
-    physicalStages.map (fun t b => Slotnet59.colorOption t b) = stages := by
-  have h := congrArg (List.map fun p => chooseSwaps p.1 p.2) physical_options_checked
+theorem colorStages_of_checked_options (physical : List OneTurnStage) (options : List (SwapOptions 24))
+    (hcheck : physical.map (fun t => (Slotnet59.optionSwaps t false, Slotnet59.optionSwaps t true)) =
+      options.map (fun t => (t false, t true))) :
+    physical.map (fun t b => Slotnet59.colorOption t b) = colorStages options := by
+  have h := congrArg (List.map fun p => chooseSwaps p.1 p.2) hcheck
   simp only [List.map_map] at h
   have hphys :
       (fun t : OneTurnStage => chooseSwaps (Slotnet59.optionSwaps t false)
@@ -157,8 +159,13 @@ theorem physicalStages_color :
     funext t b
     cases b <;> rfl
   simp only [Function.comp_def, hphys, hfull, List.map_id] at h
-  rw [← fullOptions_color, ← h]
+  rw [← h]
   simp [colorStages, Slotnet59.colorOption]
+
+theorem physicalStages_color :
+    physicalStages.map (fun t b => Slotnet59.colorOption t b) = stages := by
+  rw [← fullOptions_color]
+  exact colorStages_of_checked_options _ _ physical_options_checked
 
 theorem physical_sorts (q : Fin 24 → Color) (hq : Reorders orbitTarget q) :
     Routes (physicalStages.map fun t b => Slotnet59.colorOption t b) q orbitTarget := by
