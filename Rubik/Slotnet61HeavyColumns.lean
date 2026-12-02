@@ -28,12 +28,12 @@ private theorem card_columnSetting {m : ℕ} (rows : List (Fin (m + 1))) (hr : r
     exact ⟨i, mem_filter.mpr ⟨mem_univ _, (mem_filter.mp hr').2⟩, rfl⟩
 
 /-- Transfer a uniform coloring event bound to the overweight rate of a sampled column. -/
-theorem heavy_event_column_rate {m k : ℕ} (testColor : BalancedColoring → Bool) (p ρ : ℝ)
+theorem heavy_event_column_rate_of {m k : ℕ} {tilt : ℝ} (testColor : BalancedColoring → Bool) (p ρ : ℝ)
     (hrate : ((univ.filter fun q : BalancedColoring => testColor q).card : ℝ) ≤
       p * Fintype.card BalancedColoring)
     (scramble : List (Move m)) (rows : List (Fin (m + 1))) (hr : rows.Nodup) (hr0 : 0 ∉ rows)
     (col : Fin m) (hcol : col.succ ∉ rows)
-    (htail : (1 + (257 / 256 - 1) * p) ^ rows.length / (257 / 256 : ℝ) ^ k ≤ ρ) :
+    (htilt : 1 ≤ tilt) (htail : (1 + (tilt - 1) * p) ^ rows.length / tilt ^ k ≤ ρ) :
     ((univ.filter fun pick : Fin m → EvenWires => k <
       (OneTurnStage.columnSetting rows
         (fun c r => testColor (reachableColoring c r (scramble ++ sampleRows pick)))
@@ -73,7 +73,19 @@ theorem heavy_event_column_rate {m k : ℕ} (testColor : BalancedColoring → Bo
   simp_rw [hsetting]
   apply (div_le_iff₀ (by
     exact_mod_cast (Fintype.card_pos : 0 < Fintype.card (Fin m → EvenWires)))).mp
-  exact (proportion_heavy_rows_le embed col hout test _ _ _ (by norm_num) htest).trans htail
+  exact (proportion_heavy_rows_le embed col hout test _ _ _ htilt htest).trans htail
+
+theorem heavy_event_column_rate {m k : ℕ} (testColor : BalancedColoring → Bool) (p ρ : ℝ)
+    (hrate : ((univ.filter fun q : BalancedColoring => testColor q).card : ℝ) ≤
+      p * Fintype.card BalancedColoring)
+    (scramble : List (Move m)) (rows : List (Fin (m + 1))) (hr : rows.Nodup) (hr0 : 0 ∉ rows)
+    (col : Fin m) (hcol : col.succ ∉ rows)
+    (htail : (1 + (257 / 256 - 1) * p) ^ rows.length / (257 / 256 : ℝ) ^ k ≤ ρ) :
+    ((univ.filter fun pick : Fin m → EvenWires => k <
+      (OneTurnStage.columnSetting rows
+        (fun c r => testColor (reachableColoring c r (scramble ++ sampleRows pick)))
+        col.succ).card).card : ℝ) ≤ ρ * Fintype.card (Fin m → EvenWires) :=
+  heavy_event_column_rate_of testColor p ρ hrate scramble rows hr hr0 col hcol (by norm_num) htail
 
 theorem heavy_column_rate {m : ℕ} (stage : Fin 61) (u : ℕ) (scramble : List (Move m))
     (rows : List (Fin (m + 1))) (hr : rows.Nodup) (hr0 : 0 ∉ rows)
