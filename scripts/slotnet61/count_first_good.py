@@ -2,6 +2,8 @@
 
 Run from the repository root with NumPy and a C++20 compiler with OpenMP.
 The output provides candidate rates and a kernel-checkable tail packet.
+With --first-overlap, seven splitter counts are upper bounded using only
+the first finisher overlap.
 """
 
 import argparse
@@ -131,6 +133,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("work", type=Path)
     parser.add_argument("--jobs", type=int, default=min(20, os.cpu_count() or 1))
+    parser.add_argument("--first-overlap", action="store_true")
     args = parser.parse_args()
     args.work.mkdir(parents=True, exist_ok=True)
     geometry = args.work / "geometry.bin"
@@ -141,7 +144,10 @@ def main():
                     "-fopenmp", str(source), "-o", str(executable)], check=True)
     log = args.work / "census.log"
     with log.open("w", encoding="ascii") as output:
-        subprocess.run([str(executable), str(geometry)], stdout=output, check=True,
+        cmd = [str(executable), str(geometry)]
+        if args.first_overlap:
+            cmd.append("--first-overlap")
+        subprocess.run(cmd, stdout=output, check=True,
                        env=dict(os.environ, OMP_NUM_THREADS=str(args.jobs)))
     row = log.read_text(encoding="ascii").splitlines()[-1].split()
     population = int(row[1])
@@ -151,8 +157,14 @@ def main():
     # Stage 24 is already counted relative to its preferred setting.
     assert all(0 <= n <= population for n in counts)
     assert counts[3] * 2 < population
-    frequencies = [(stage, min(n, population - n), stage == 24 or 2 * n > population)
-                   for stage, n in zip(TRACKED, counts)]
+    if args.first_overlap:
+        counts[1] = population - counts[1]
+        assert all(2 * n <= population for n in counts)
+        complemented = {1, 24, 34, 36}
+        frequencies = [(stage, n, stage in complemented) for stage, n in zip(TRACKED, counts)]
+    else:
+        frequencies = [(stage, min(n, population - n), stage == 24 or 2 * n > population)
+                       for stage, n in zip(TRACKED, counts)]
     (args.work / "frequencies.json").write_text(json.dumps({
         "population": population, "rates": frequencies,
     }, indent=2) + "\n", encoding="ascii")
@@ -161,7 +173,8 @@ def main():
         return -p * log2(p) - (1 - p) * log2(1 - p) if 0 < p < 1 else 0
 
     coefficient = (61 - len(TRACKED) + sum(entropy(n / population) for _, n, _ in frequencies)) / 4
-    print(f"Exact population {population}. Entropy coefficient {coefficient:.12f}.")
+    label = "Upper entropy coefficient" if args.first_overlap else "Entropy coefficient"
+    print(f"Population {population}. {label} {coefficient:.12f}.")
 
 
 if __name__ == "__main__":

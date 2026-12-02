@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <fstream>
 #include <iostream>
+#include <string_view>
 #ifdef __BMI2__
 #include <immintrin.h>
 #endif
@@ -108,7 +109,8 @@ int main(int argc,char**argv) {
     for(unsigned i=0;i<65536;++i) if(std::popcount(i)==8) {
         masks.push_back(i); costs[i]=weighted(tail[i].word,weights);
     }
-    unsigned begin=argc>=3?std::stoul(argv[2]):0;
+    const bool marginal=argc>=3 && std::string_view(argv[2])=="--first-overlap";
+    unsigned begin=argc>=3 && !marginal?std::stoul(argv[2]):0;
     unsigned end=argc>=4?std::min<unsigned>(len.size(),std::stoul(argv[3])):len.size();
     auto time=omp_get_wtime();
     Totals total;
@@ -150,9 +152,22 @@ int main(int argc,char**argv) {
                     // a product of three 64-element good-palette sets.
                     const unsigned second=good-(58+overlap[0])*(58+overlap[1])*(58+overlap[2]);
                     const unsigned first=population-second;
-                    local.stages[2]+=first*options[a].primary+second*options[b].primary;
+                    auto splitterTally=[&](bool aBit,bool bBit) -> Count {
+                        if(!marginal) return first*aBit+second*bBit;
+                        // The two tail overlaps are each between zero and six.
+                        const unsigned lo=(6-overlap[0])*4096;
+                        const unsigned hi=67032-3364*overlap[0];
+                        if(aBit) return bBit?population:population-lo;
+                        return bBit?hi:0;
+                    };
+                    local.stages[2]+=splitterTally(options[a].primary,options[b].primary);
                     unsigned wa=tail[ya].word, wb=tail[yb].word;
-                    for(unsigned j=0;j<6;++j) local.stages[4+j]+=first*(wa>>j&1)+second*(wb>>j&1);
+                    // In marginal mode tally the rare value directly at every stage.
+                    if(marginal) {
+                        wa^=(1<<3)|(1<<5);
+                        wb^=(1<<3)|(1<<5);
+                    }
+                    for(unsigned j=0;j<6;++j) local.stages[4+j]+=splitterTally(wa>>j&1,wb>>j&1);
                     // On any first-route bad palette, G0 already fails. Remove
                     // the assignments on which the second route fixes all three.
                     local.stages[3]+=6*70*70-(6-overlap[0])*64*64;

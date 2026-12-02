@@ -305,6 +305,80 @@ theorem rectangleCount_le_upper (a b : StandardBadSets) (ha : a.sixEach) (hb : b
   | leftFinisher => exact le_of_eq (leftFinisher_count a b ha hb)
   | rightFinisher => exact le_of_eq (rightFinisher_count a b ha hb)
 
+/-- A splitter count bound using just the first finisher overlap. The tail
+overlaps are bounded using their full possible range, zero to six each. -/
+def splitterFirstOverlapUpper (first second : Bool) (overlap : Nat) : Nat :=
+  match first, second with
+  | false, false => 0
+  | false, true => 64 ^ 3 - (58 + overlap) * 58 * 58
+  | true, false => 343000 - (64 ^ 3 - (58 + overlap) * 64 * 64)
+  | true, true => 343000
+
+theorem splitterCensus_le_firstOverlap (a b : StandardBadSets) (ha : a.sixEach) (hb : b.sixEach)
+    (first second : Bool) :
+    splitterCensus a b first second ≤ splitterFirstOverlapUpper first second (a.first ∩ b.first).card := by
+  let x := (a.first ∩ b.first).card
+  let y := (a.left ∩ b.left).card
+  let z := (a.right ∩ b.right).card
+  have hy : y ≤ 6 := (card_le_card inter_subset_left).trans_eq ha.2.1
+  have hz : z ≤ 6 := (card_le_card inter_subset_left).trans_eq ha.2.2
+  have hs : (secondWinners a b).card ≤ 343000 := by
+    have h := card_le_card (subset_univ (secondWinners a b))
+    simpa only [card_univ, Fintype.card_prod, Fintype.card_fin] using h
+  have hlo : 64 ^ 3 - (58 + x) * 64 * 64 ≤ (secondWinners a b).card := by
+    rw [secondWinners_card a b ha hb]
+    apply Nat.sub_le_sub_left
+    change (58 + x) * (58 + y) * (58 + z) ≤ _
+    gcongr <;> omega
+  have hhi : (secondWinners a b).card ≤ 64 ^ 3 - (58 + x) * 58 * 58 := by
+    rw [secondWinners_card a b ha hb]
+    apply Nat.sub_le_sub_left
+    change _ ≤ (58 + x) * (58 + y) * (58 + z)
+    gcongr <;> omega
+  cases first <;> cases second <;>
+    simp only [splitterCensus, splitterFirstOverlapUpper, Fintype.card_prod, Fintype.card_fin,
+      Bool.false_eq_true, ↓reduceIte, Nat.zero_add, Nat.add_zero]
+  · exact Nat.le_refl _
+  · exact hhi
+  · exact Nat.sub_le_sub_left hlo _
+  · exact le_of_eq (Nat.sub_add_cancel hs)
+
+/-- For splitter stages the bound needs only the first overlap. Finisher
+stages use the exact count from their own overlap. -/
+def marginalRectangleCount (a b : StandardBadSets) (d : CensusDecision) : Nat :=
+  match d with
+  | .splitter x y => splitterFirstOverlapUpper x y (a.first ∩ b.first).card
+  | .firstFinisher => rectangleCountUpper a b d
+  | .leftFinisher => rectangleCountUpper a b d
+  | .rightFinisher => rectangleCountUpper a b d
+
+theorem rectangleCount_le_marginal (a b : StandardBadSets) (ha : a.sixEach) (hb : b.sixEach)
+    (d : CensusDecision) : a.count b d ≤ marginalRectangleCount a b d := by
+  cases d with
+  | splitter x y => exact splitterCensus_le_firstOverlap a b ha hb x y
+  | firstFinisher => exact rectangleCount_le_upper a b ha hb _
+  | leftFinisher => exact rectangleCount_le_upper a b ha hb _
+  | rightFinisher => exact rectangleCount_le_upper a b ha hb _
+
+/-- Sum the first-overlap bound from the first finalist's rare count, the two
+counts of changed bits, and the first overlap totals on those two subsets. -/
+theorem sum_splitterFirstOverlapUpper {X : Type*} (domain : Finset X)
+    (first second : X → Bool) (overlap : X → Nat)
+    (h : ∀ x ∈ domain, overlap x ≤ 6) :
+    let rare := domain.filter fun x => first x
+    let loss := domain.filter fun x => first x && !second x
+    let gain := domain.filter fun x => !first x && second x
+    (∑ x ∈ domain, splitterFirstOverlapUpper (first x) (second x) (overlap x)) +
+      24576 * loss.card + 3364 * (∑ x ∈ gain, overlap x) =
+      343000 * rare.card + 4096 * (∑ x ∈ loss, overlap x) + 67032 * gain.card := by
+  dsimp only
+  simp only [card_filter, sum_filter, mul_sum, ← sum_add_distrib]
+  apply sum_congr rfl
+  intro x hx
+  have he := h x hx
+  cases ha : first x <;> cases hb : second x <;>
+    simp [splitterFirstOverlapUpper] <;> omega
+
 open Network PackedChoose TwoOptionNetwork
 
 @[expose] def firstGoodTailMark (i : Fin 2) : Bool := i == 1

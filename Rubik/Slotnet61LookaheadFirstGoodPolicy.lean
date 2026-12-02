@@ -756,4 +756,16 @@ theorem coarseFirstGoodPolicy_count_le (a b : (k : FirstGoodKey) → CoarsePropo
   intro k _
   exact rectangleCount_le_upper _ _ ((a k).badSets_sixEach k) ((b k).badSets_sixEach k) _
 
+
+/-- The seven splitter rates can be bounded without either tail overlap.
+The other three rates still count the corresponding finisher overlap. -/
+theorem coarseFirstGoodPolicy_count_le_marginal
+    (a b : (k : FirstGoodKey) → CoarseProposal k) (s : FirstGoodStage) :
+    (Finset.univ.filter (fun q => ((coarseFirstGoodPolicy a b).word q)[s.index]?.getD false ^^ s.flip)).card ≤
+      ∑ k : FirstGoodKey, marginalRectangleCount ((a k).badSets k) ((b k).badSets k) ((a k).decision (b k) s) := by
+  rw [coarseFirstGoodPolicy_count]
+  apply Finset.sum_le_sum
+  intro k _
+  exact rectangleCount_le_marginal _ _ ((a k).badSets_sixEach k) ((b k).badSets_sixEach k) _
+
 end Rubik.Cube.Slotnet61.Lookahead
