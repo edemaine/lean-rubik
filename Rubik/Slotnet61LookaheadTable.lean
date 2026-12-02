@@ -14,6 +14,14 @@ namespace Rubik.Cube.Slotnet61.Lookahead
 
 open Network PackedChoose TwoOptionNetwork
 
+/-- A word that finishes the first eight wires and leaves the other sixteen together. -/
+structure FirstRoute (key : FirstKey) where
+  firstWord : List Bool
+  length_eq : firstWord.length = 31
+  codes : ∀ r : RightColoring,
+    firstCode ∘ eval colorSwap (chosenSwaps firstPacketStages firstWord)
+      (firstDomain (key, r)).val = firstPacketTarget
+
 structure PacketTable where
   first : Fin paletteSize → List Nat
   second : Fin paletteSize → List Nat
@@ -36,16 +44,19 @@ theorem PacketTable.secondWord_length (p : PacketTable) (key : SecondKey) :
   have h := (Bool.and_eq_true_iff.mp (p.second_ok key.1)).1
   exact (List.length_map _).trans (beq_iff_eq.mp h)
 
-noncomputable def PacketTable.afterFirst (p : PacketTable) (key : FirstKey) (r : RightColoring) :
+def PacketTable.firstRoute (p : PacketTable) (key : FirstKey) : FirstRoute key :=
+  ⟨p.firstWord key, p.firstWord_length key, fun r => firstPacket_coded key r (p.first_ok key.1)⟩
+
+noncomputable def FirstRoute.afterFirst {key : FirstKey} (p : FirstRoute key) (r : RightColoring) :
     Fin 24 → Color :=
-  eval colorSwap (chosenSwaps firstPacketStages (p.firstWord key)) (firstDomain (key, r)).val
+  eval colorSwap (chosenSwaps firstPacketStages p.firstWord) (firstDomain (key, r)).val
 
-theorem PacketTable.afterFirst_code (p : PacketTable) (key : FirstKey) (r : RightColoring) :
-    firstCode ∘ p.afterFirst key r = firstPacketTarget :=
-  firstPacket_coded key r (p.first_ok key.1)
+theorem FirstRoute.afterFirst_code {key : FirstKey} (p : FirstRoute key) (r : RightColoring) :
+    firstCode ∘ p.afterFirst r = firstPacketTarget :=
+  p.codes r
 
-theorem PacketTable.afterFirst_flag (p : PacketTable) (key : FirstKey) (r : RightColoring) :
-    firstFlag ∘ p.afterFirst key r = firstFlag ∘ orbitTarget := by
+theorem FirstRoute.afterFirst_flag {key : FirstKey} (p : FirstRoute key) (r : RightColoring) :
+    firstFlag ∘ p.afterFirst r = firstFlag ∘ orbitTarget := by
   have hf : firstFlag = (fun i : Fin 3 => decide (i < 2)) ∘ firstCode := by
     funext i
     fin_cases i <;> decide
@@ -55,55 +66,55 @@ theorem PacketTable.afterFirst_flag (p : PacketTable) (key : FirstKey) (r : Righ
     fin_cases i <;> decide
   rw [Function.comp_assoc, he]
 
-theorem PacketTable.afterFirst_reorders (p : PacketTable) (key : FirstKey) (r : RightColoring) :
-    Reorders orbitTarget (p.afterFirst key r) :=
+theorem FirstRoute.afterFirst_reorders {key : FirstKey} (p : FirstRoute key) (r : RightColoring) :
+    Reorders orbitTarget (p.afterFirst r) :=
   (firstDomain (key, r)).property.trans ⟨_, colorSwap_word _ _⟩
 
-noncomputable def PacketTable.remaining (p : PacketTable) (key : FirstKey) (r : RightColoring) :
+noncomputable def FirstRoute.remaining {key : FirstKey} (p : FirstRoute key) (r : RightColoring) :
     RightColoring :=
-  ⟨p.afterFirst key r ∘ Fin.natAdd 8,
-    ((p.afterFirst_reorders key r).restrict firstFlag firstLeftFlag firstRightFlag
-      (p.afterFirst_flag key r)).2⟩
+  ⟨p.afterFirst r ∘ Fin.natAdd 8,
+    ((p.afterFirst_reorders r).restrict firstFlag firstLeftFlag firstRightFlag
+      (p.afterFirst_flag r)).2⟩
 
-theorem PacketTable.first_finished (p : PacketTable) (key : FirstKey) (r : RightColoring) :
-    (groups 8 16 Color) (p.afterFirst key r) = (pairTarget 0 1, (p.remaining key r).val) := by
+theorem FirstRoute.first_finished {key : FirstKey} (p : FirstRoute key) (r : RightColoring) :
+    (groups 8 16 Color) (p.afterFirst r) = (pairTarget 0 1, (p.remaining r).val) := by
   refine Prod.ext ?_ rfl
   funext i
-  have hc := congrFun (p.afterFirst_code key r) (Fin.castAdd 16 i)
+  have hc := congrFun (p.afterFirst_code r) (Fin.castAdd 16 i)
   have hd : ∀ c : Color, ∀ j : Fin 8,
       firstCode c = firstPacketTarget (Fin.castAdd 16 j) → c = pairTarget 0 1 j := by decide
   exact hd _ i hc
 
-noncomputable def PacketTable.relative (p : PacketTable) (key : FirstKey) :
+noncomputable def FirstRoute.relative {key : FirstKey} (p : FirstRoute key) :
     Equiv.Perm (Fin 24) :=
-  (wirePermutation (chosenSwaps firstPacketStages (p.firstWord key))).symm.trans
+  (wirePermutation (chosenSwaps firstPacketStages p.firstWord)).symm.trans
     (orderedPerm (n := 8) (m := 16) (unrank 24 8 (key.2.cast firstPacketSize_eq)))
 
-theorem PacketTable.relative_action (p : PacketTable) (key : FirstKey) (r : RightColoring) :
-    p.afterFirst key r = (joinColorings
-      (paletteOrdinal (by decide : (0 : Color) ≠ 1) key.1, r)).val ∘ p.relative key := by
-  rw [PacketTable.afterFirst, firstDomain_def, colorSwap_word]
+theorem FirstRoute.relative_action {key : FirstKey} (p : FirstRoute key) (r : RightColoring) :
+    p.afterFirst r = (joinColorings
+      (paletteOrdinal (by decide : (0 : Color) ≠ 1) key.1, r)).val ∘ p.relative := by
+  rw [FirstRoute.afterFirst, firstDomain_def, colorSwap_word]
   rfl
 
-theorem PacketTable.relative_preserves (p : PacketTable) (key : FirstKey) (i : Fin 24) :
-    ((p.relative key i).val < 8) ↔ i.val < 8 := by
+theorem FirstRoute.relative_preserves {key : FirstKey} (p : FirstRoute key) (i : Fin 24) :
+    ((p.relative i).val < 8) ↔ i.val < 8 := by
   let y := paletteOrdinal (by decide : (0 : Color) ≠ 1) key.1
   have hy (j : Fin 8) : firstFlag (y.val j) = true := by
     rcases pair_values y j with he | he <;> rw [he] <;> decide
-  have hr := congrFun (p.afterFirst_flag key referenceTail) i
+  have hr := congrFun (p.afterFirst_flag referenceTail) i
   rw [p.relative_action] at hr
-  change firstFlag (Fin.addCases y.val tailTarget (p.relative key i)) =
+  change firstFlag (Fin.addCases y.val tailTarget (p.relative i)) =
     firstFlag (Fin.addCases (pairTarget 0 1) tailTarget i) at hr
   rw [flag_of_group firstFlag hy firstRightFlag,
     flag_of_group firstFlag firstLeftFlag firstRightFlag] at hr
   exact decide_eq_decide.mp hr
 
-theorem PacketTable.permuteRemaining (p : PacketTable) (key : FirstKey) :
-    ∃ t : Equiv.Perm (Fin 16), ∀ r : RightColoring, p.remaining key r = permuteRight t r := by
+theorem FirstRoute.permuteRemaining {key : FirstKey} (p : FirstRoute key) :
+    ∃ t : Equiv.Perm (Fin 16), ∀ r : RightColoring, p.remaining r = permuteRight t r := by
   obtain ⟨_, t, _, ht⟩ := restrictWirePermutation (n := 8) (m := 16)
-    (p.relative key) (p.relative_preserves key)
+    p.relative p.relative_preserves
   refine ⟨t, fun r => Subtype.ext (funext fun i => ?_)⟩
-  change p.afterFirst key r (Fin.natAdd 8 i) = r.val (t i)
+  change p.afterFirst r (Fin.natAdd 8 i) = r.val (t i)
   rw [p.relative_action, Function.comp_apply, ht]
   exact @Fin.addCases_right 8 16 (fun _ => Color)
     (paletteOrdinal (by decide : (0 : Color) ≠ 1) key.1).val r.val (t i)
@@ -111,14 +122,14 @@ theorem PacketTable.permuteRemaining (p : PacketTable) (key : FirstKey) :
 noncomputable def PacketTable.pairedDomain (p : PacketTable) :
     BalancedColoring ≃ FirstKey × RightColoring :=
   firstDomain.symm.trans {
-    toFun := fun (key, r) => (key, p.remaining key r)
-    invFun := fun (key, r) => (key, (permuteRight (p.permuteRemaining key).choose).symm r)
+    toFun := fun (key, r) => (key, (p.firstRoute key).remaining r)
+    invFun := fun (key, r) => (key, (permuteRight (p.firstRoute key).permuteRemaining.choose).symm r)
     left_inv := fun (key, r) => Prod.ext rfl (by
-      change (permuteRight (p.permuteRemaining key).choose).symm (p.remaining key r) = r
-      rw [(p.permuteRemaining key).choose_spec r, Equiv.symm_apply_apply])
+      change (permuteRight (p.firstRoute key).permuteRemaining.choose).symm ((p.firstRoute key).remaining r) = r
+      rw [(p.firstRoute key).permuteRemaining.choose_spec r, Equiv.symm_apply_apply])
     right_inv := fun (key, r) => Prod.ext rfl (by
-      change p.remaining key ((permuteRight (p.permuteRemaining key).choose).symm r) = r
-      rw [(p.permuteRemaining key).choose_spec _, Equiv.apply_symm_apply]) }
+      change (p.firstRoute key).remaining ((permuteRight (p.firstRoute key).permuteRemaining.choose).symm r) = r
+      rw [(p.firstRoute key).permuteRemaining.choose_spec _, Equiv.apply_symm_apply]) }
 
 noncomputable def PacketTable.policyWord (p : PacketTable) (q : BalancedColoring) : List Bool :=
   let key := p.pairedDomain q
@@ -140,20 +151,20 @@ theorem packetStages_color :
 theorem PacketTable.policyWord_sorts (p : PacketTable) (q : BalancedColoring) :
     evalOptions (colorStages refinedOptions) (p.policyWord q) q.val = orbitTarget := by
   obtain ⟨⟨key, r⟩, rfl⟩ := firstDomain.surjective q
-  have hp : p.pairedDomain (firstDomain (key, r)) = (key, p.remaining key r) := by
+  have hp : p.pairedDomain (firstDomain (key, r)) = (key, (p.firstRoute key).remaining r) := by
     simp only [PacketTable.pairedDomain, Equiv.trans_apply, Equiv.symm_apply_apply]
     rfl
   rw [PacketTable.policyWord, hp, packetStages_color, evalOptions_append,
     Equiv.Perm.mul_apply, evalOptions_colorStages]
   · change evalOptions _
-      (p.secondWord (secondDomain.symm (p.remaining key r))) (p.afterFirst key r) = _
-    rw [← (groups 8 16 Color).symm_apply_apply (p.afterFirst key r),
-      p.first_finished, evalOptions_right, evalOptions_colorStages]
-    let z := secondDomain.symm (p.remaining key r)
+      (p.secondWord (secondDomain.symm ((p.firstRoute key).remaining r))) ((p.firstRoute key).afterFirst r) = _
+    rw [← (groups 8 16 Color).symm_apply_apply ((p.firstRoute key).afterFirst r),
+      (p.firstRoute key).first_finished, evalOptions_right, evalOptions_colorStages]
+    let z := secondDomain.symm ((p.firstRoute key).remaining r)
     have hz := secondPacket_sorts z (p.second_ok z.1)
     change eval colorSwap (chosenSwaps secondPacketStages (p.secondWord z)) (secondDomain z).val =
       tailTarget at hz
-    have he : secondDomain z = p.remaining key r := Equiv.apply_symm_apply _ _
+    have he : secondDomain z = (p.firstRoute key).remaining r := Equiv.apply_symm_apply _ _
     rw [he] at hz
     rw [hz]
     rfl
