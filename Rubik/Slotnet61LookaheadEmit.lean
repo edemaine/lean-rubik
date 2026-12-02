@@ -3,6 +3,7 @@ module
 public import Rubik.Slotnet61DepthSupport
 public import Rubik.Slotnet61LookaheadParameters
 public import Rubik.Slotnet61LookaheadPolicy
+public import Rubik.Slotnet61LookaheadPhysical
 import Mathlib.Tactic
 
 /-! A complemented stage encodes the rows that use its original false
@@ -17,21 +18,23 @@ open Finset Slotnet59 Network
 def rareChoice (i : Fin 61) (bit : Bool) : Bool := bit ^^ (parameters i).complement
 
 /-- A word on the physical stages together with a proof of its action. -/
-structure RoutingPolicy where
+structure RoutingPolicy
+    (options : List (Bool → Equiv.Perm (Fin 24 → Color)) := colorStages refinedOptions) where
   word : BalancedColoring → List Bool
   length_eq : ∀ q, (word q).length = 61
-  sorts : ∀ q, evalOptions stages (word q) q.val = orbitTarget
+  sorts : ∀ q, evalOptions options (word q) q.val = orbitTarget
 
-noncomputable def weightedPolicy : RoutingPolicy :=
+noncomputable def weightedPolicy : RoutingPolicy stages :=
   ⟨routeWord, routeWord_length, routeWord_sorts⟩
 
-noncomputable def bitAt (policy : RoutingPolicy) (q : BalancedColoring) (t : OneTurnStage) : Bool :=
-  (policy.word q)[(stageNumber t).val]?.getD false
+noncomputable def bitAt {options : List (Bool → Equiv.Perm (Fin 24 → Color))}
+    (policy : RoutingPolicy options) (q : BalancedColoring) (t : OneTurnStage) : Bool :=
+  (policy.word q)[(refinedStageNumber t).val]?.getD false
 
 theorem bitAt_sorts (policy : RoutingPolicy) (q : BalancedColoring) :
-    eval id (physicalStages.map fun t => colorOption t (bitAt policy q t)) q.val = orbitTarget := by
+    eval id (refinedStages.map fun t => colorOption t (bitAt policy q t)) q.val = orbitTarget := by
   unfold bitAt
-  rw [physical_route_eval _ (policy.length_eq q)]
+  rw [refined_route_eval _ (policy.length_eq q)]
   exact policy.sorts q
 
 noncomputable def choicesFor {m : ℕ} (policy : RoutingPolicy) (scramble : List (Move m))
@@ -70,7 +73,7 @@ def heavies {m : ℕ} (i : Fin 61) (u : ℕ) (rows cols : List (Fin (m + 1)))
 noncomputable def emitStage {m : ℕ} (i : Fin 61) (u : ℕ)
     (rows cols : List (Fin (m + 1))) (choice : Fin (m + 1) → Fin (m + 1) → Bool) :
     List (Move m) :=
-  (stageAt i).substripWord cols choice (fun block => visitPatterns i u block cols choice)
+  (refinedStageAt i).substripWord cols choice (fun block => visitPatterns i u block cols choice)
     (RowChunks.chunks (blockWidth i u) rows)
 
 theorem emitStage_action {m : ℕ} (hm : 2 ≤ m) (i : Fin 61) {u : ℕ} (hu : 0 < u)
@@ -78,10 +81,10 @@ theorem emitStage_action {m : ℕ} (hm : 2 ≤ m) (i : Fin 61) {u : ℕ} (hu : 0
     (hr0 : 0 ∉ rows) (hc0 : 0 ∉ cols) (hdis : List.Disjoint rows cols)
     (choice : Fin (m + 1) → Fin (m + 1) → Bool) :
     eval permutation (emitStage i u rows cols choice) =
-      eval permutation ((stageAt i).stripWord rows cols choice) := by
+      eval permutation ((refinedStageAt i).stripWord rows cols choice) := by
   unfold emitStage
-  apply OneTurnStage.substripWord_action hm _ (physicalStages_checked _ (stageAt_mem i))
-    (physical_column_form _ (stageAt_mem i)) (physical_reference_idle _ (stageAt_mem i))
+  apply OneTurnStage.substripWord_action hm _ (refinedSchedule.checked _ (refinedStageAt_mem i))
+    (refined_column_form _ (refinedStageAt_mem i)) (refinedSchedule.idle _ (refinedStageAt_mem i))
     rows cols hr hc hr0 hc0 hdis
   · exact RowChunks.chunks_flatten _ (width_positive i hu) rows
   · intro block hb
@@ -96,11 +99,11 @@ theorem emitStage_length {m : ℕ} (i : Fin 61) {u : ℕ} (hu : 0 < u)
     (emitStage i u rows cols choice).length ≤
       (blocks.length + OneTurnStage.padding blocks.length) * cols.length +
         404 * (rows.length + blocks.length) +
-        208 * (rows.length * 2 ^ (5632 * u) +
+        208 * (rows.length * 2 ^ (90112 * u) +
           (blocks.map fun b => b.length * (heavies i u b cols choice).length).sum) := by
   let blocks := RowChunks.chunks (blockWidth i u) rows
-  have h := stage_length_of_pattern_count i cols blocks choice
-    (fun block => visitPatterns i u block cols choice) (2 ^ (5632 * u))
+  have h := stage_length_of_pattern_count_of (refinedStageAt i) (refinedStage_limits i) cols blocks choice
+    (fun block => visitPatterns i u block cols choice) (2 ^ (90112 * u))
     (fun b => (heavies i u b cols choice).length) (by
       intro b hb
       have hblock := RowChunks.mem_chunks _ _ _ hb
@@ -112,18 +115,18 @@ theorem emitStage_length {m : ℕ} (i : Fin 61) {u : ℕ} (hu : 0 < u)
 
 noncomputable def emitStrip {m : ℕ} (u : ℕ) (rows cols : List (Fin (m + 1)))
     (choice : OneTurnStage → Fin (m + 1) → Fin (m + 1) → Bool) : List (Move m) :=
-  physicalStages.flatMap fun t => emitStage (stageNumber t) u rows cols (choice t)
+  refinedStages.flatMap fun t => emitStage (refinedStageNumber t) u rows cols (choice t)
 
 theorem emitStrip_action {m : ℕ} (hm : 2 ≤ m) {u : ℕ} (hu : 0 < u)
     (rows cols : List (Fin (m + 1))) (hr : rows.Nodup) (hc : cols.Nodup)
     (hr0 : 0 ∉ rows) (hc0 : 0 ∉ cols) (hdis : List.Disjoint rows cols)
     (choice : OneTurnStage → Fin (m + 1) → Fin (m + 1) → Bool) :
     eval permutation (emitStrip u rows cols choice) =
-      eval permutation (schedule.runStrip rows cols choice) := by
-  change eval permutation (physicalStages.flatMap _) = eval permutation (physicalStages.flatMap _)
+      eval permutation (refinedSchedule.runStrip rows cols choice) := by
+  change eval permutation (refinedStages.flatMap _) = eval permutation (refinedStages.flatMap _)
   apply OneTurnSchedule.eval_flatMap_congr
   intro t ht
-  rw [emitStage_action hm _ hu rows cols hr hc hr0 hc0 hdis, stageAt_stageNumber t ht]
+  rw [emitStage_action hm _ hu rows cols hr hc hr0 hc0 hdis, refinedStageAt_refinedStageNumber t ht]
 
 noncomputable def emitGrid {m : ℕ} (u W : ℕ) (D : Finset (Fin m))
     (choice : OneTurnStage → Fin (m + 1) → Fin (m + 1) → Bool) : List (Move m) :=
@@ -132,8 +135,7 @@ noncomputable def emitGrid {m : ℕ} (u W : ℕ) (D : Finset (Fin m))
 theorem emitGrid_action {m : ℕ} (hm : 2 ≤ m) {u : ℕ} (hu : 0 < u) (W : ℕ)
     (D : Finset (Fin m)) (choice : OneTurnStage → Fin (m + 1) → Fin (m + 1) → Bool) :
     eval permutation (emitGrid u W D choice) =
-      eval permutation (Slotnet61.compileGrid u W D choice) := by
-  rw [compileGrid_action hm hu]
+      eval permutation (refinedSchedule.plan (partitionStrips D W) choice) := by
   apply OneTurnSchedule.eval_flatMap_congr
   intro pair hp
   obtain ⟨k, _, rfl⟩ := List.mem_map.mp hp
@@ -148,11 +150,11 @@ theorem emitGrid_cell {m : ℕ} (hm : 2 ≤ m) {u : ℕ} (hu : 0 < u) (W : ℕ)
     (q : State m) (i j : Fin m) (hne : i ≠ j) :
     faceIndex ∘ orbitColor j.succ i.succ (execute (emitGrid u W D choice) q) =
       if i ∈ D ∧ j ∈ D ∧ i.val / W ≠ j.val / W then
-        eval id (schedule.stages.map fun t => colorOption t (choice t j.succ i.succ))
+        eval id (refinedSchedule.stages.map fun t => colorOption t (choice t j.succ i.succ))
           (faceIndex ∘ orbitColor j.succ i.succ q)
       else faceIndex ∘ orbitColor j.succ i.succ q := by
-  have h := Slotnet61.compileGrid_cell hm hu W D choice q i j hne
-  simpa only [execute, emitGrid_action hm hu W D choice] using h
+  have h := refinedSchedule.execute_partitionStrips (w := W) D choice q i j hne
+  simpa only [execute, ← emitGrid_action hm hu W D choice] using h
 
 set_option maxRecDepth 4096 in
 theorem emitGrid_sorts {m : ℕ} (policy : RoutingPolicy) (hm : 2 ≤ m) {u : ℕ} (hu : 0 < u) (W : ℕ)
@@ -170,7 +172,7 @@ theorem emitGrid_sorts {m : ℕ} (policy : RoutingPolicy) (hm : 2 ≤ m) {u : �
   have hbits (t : OneTurnStage) : bitAt policy (reachableColoring j.succ i.succ scramble) t =
       choicesFor policy scramble t j.succ i.succ := rfl
   simp only [hbits, hc] at hs
-  rw [show schedule.stages = physicalStages from rfl, hs,
+  rw [show refinedSchedule.stages = refinedStages from rfl, hs,
     ← labeled_solved_orbit j.succ i.succ] at h
   funext k
   exact faceIndex_injective (congrFun h k)
@@ -180,7 +182,7 @@ theorem emitGrid_fixes_oneDepth {m : ℕ} (hm : 2 ≤ m) {u : ℕ} (hu : 0 < u) 
     (i : Fin m) (s : Sticker m) (hs : OneDepth i.succ s) :
     eval permutation (emitGrid u W D choice) s = s := by
   rw [emitGrid_action hm hu W D choice]
-  exact compileGrid_fixes_oneDepth hm hu W D choice i s hs
+  exact refinedSchedule.partitionStrips_fixes_oneDepth (w := W) D (by omega) choice i s hs
 
 
 theorem emitGrid_avoids {m : ℕ} (u W : ℕ) (D : Finset (Fin m))
@@ -190,7 +192,7 @@ theorem emitGrid_avoids {m : ℕ} (u W : ℕ) (D : Finset (Fin m))
   obtain ⟨pair, hp, hv⟩ := List.mem_flatMap.mp hv
   obtain ⟨k, _, rfl⟩ := List.mem_map.mp hp
   obtain ⟨t, _, hv⟩ := List.mem_flatMap.mp hv
-  exact substripWord_avoids i.succ i.succ_ne_zero _ _
+  exact substripWord_avoids_of i.succ i.succ_ne_zero _ _
     (fun h => hi (mem_inter.mp ((mem_depthList _ i).mp h)).2)
     (fun h => hi (mem_sdiff.mp ((mem_depthList _ i).mp h)).1) _ _ _ _ v hv
 

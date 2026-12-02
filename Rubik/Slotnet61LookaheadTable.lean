@@ -129,9 +129,8 @@ theorem PacketTable.policyWord_length (p : PacketTable) (q : BalancedColoring) :
   rw [PacketTable.policyWord, List.length_append, p.firstWord_length, p.secondWord_length]
 
 theorem packetStages_color :
-    stages = colorStages firstPacketStages ++
+    colorStages refinedOptions = colorStages firstPacketStages ++
       (colorStages secondPacketStages).map (fun t b => onRight (n := 8) (t b)) := by
-  rw [← fullOptions_color]
   change colorStages (firstPacketStages ++ (secondPacketStages.map (liftOptions (Fin.natAdd 8)))) = _
   rw [show colorStages (firstPacketStages ++ secondPacketStages.map (liftOptions (Fin.natAdd 8))) =
     colorStages firstPacketStages ++ colorStages (secondPacketStages.map (liftOptions (Fin.natAdd 8))) from
@@ -139,7 +138,7 @@ theorem packetStages_color :
   rw [colorStages_lift_right]
 
 theorem PacketTable.policyWord_sorts (p : PacketTable) (q : BalancedColoring) :
-    evalOptions stages (p.policyWord q) q.val = orbitTarget := by
+    evalOptions (colorStages refinedOptions) (p.policyWord q) q.val = orbitTarget := by
   obtain ⟨⟨key, r⟩, rfl⟩ := firstDomain.surjective q
   have hp : p.pairedDomain (firstDomain (key, r)) = (key, p.remaining key r) := by
     simp only [PacketTable.pairedDomain, Equiv.trans_apply, Equiv.symm_apply_apply]
@@ -195,7 +194,7 @@ theorem packetTotal_eq {size : Nat} (hs : (size + 23) / 24 < 2 ^ 24 - 1)
 theorem PacketTable.event_first (p : PacketTable) (i : Fin 61) (hi : i.val < 31)
     (q : BalancedColoring) :
     rareEvent p.policy i q = packetEvent p.first i.val (parameters i).complement (p.pairedDomain q).1 := by
-  simp only [rareEvent, bitAt, stageNumber_stageAt, PacketTable.policy, PacketTable.policyWord]
+  simp only [rareEvent, bitAt, refinedStageNumber_refinedStageAt, PacketTable.policy, PacketTable.policyWord]
   rw [List.getElem?_append_left (hi.trans_eq (p.firstWord_length _).symm)]
   change (((laneWord _ _)[i.val]?.getD false) ^^ (parameters i).complement) = _
   rw [laneWord_bit]
@@ -205,7 +204,7 @@ theorem PacketTable.event_second (p : PacketTable) (i : Fin 61) (hi : 31 ≤ i.v
     (q : BalancedColoring) :
     rareEvent p.policy i q = packetEvent p.second (i.val - 31) (parameters i).complement
       (secondDomain.symm (p.pairedDomain q).2) := by
-  simp only [rareEvent, bitAt, stageNumber_stageAt, PacketTable.policy, PacketTable.policyWord]
+  simp only [rareEvent, bitAt, refinedStageNumber_refinedStageAt, PacketTable.policy, PacketTable.policyWord]
   rw [List.getElem?_append_right ((p.firstWord_length _).trans_le hi), p.firstWord_length]
   change (((laneWord _ _)[i.val - 31]?.getD false) ^^ (parameters i).complement) = _
   rw [laneWord_bit]

@@ -1,6 +1,7 @@
 module
 
 public import Rubik.Slotnet61LookaheadIndex
+public import Rubik.Slotnet61LookaheadSplitter
 public import Rubik.Slotnet61LookaheadPacked
 public import Lean.Elab.Term.TermElabM
 public import Lean.Meta.AppBuilder
@@ -56,7 +57,7 @@ def firstPacketStages : List (SwapOptions 24) :=
   split24 ++ liftSwaps (Fin.castAdd 16) (finish 0)
 
 def secondPacketStages : List (SwapOptions 16) :=
-  split16 ++ liftSwaps (Fin.castAdd 8) (finish 1) ++ liftSwaps (Fin.natAdd 8) (finish 2)
+  refinedSplit16 ++ liftSwaps (Fin.castAdd 8) (finish 1) ++ liftSwaps (Fin.natAdd 8) (finish 2)
 
 def encodePlanes {n : Nat} (width : Nat) (p : Fin n → Nat) : Nat :=
   (List.finRange n).foldr (fun i acc => placeBlock width i.val (p i) ||| acc) 0

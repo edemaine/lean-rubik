@@ -1,14 +1,16 @@
 """Generate route witnesses for the packed Lean checker.
 
-Run from the project root with Python and NumPy. The checker independently
+Run from the project root with Python, NumPy and a C++20 compiler. The checker independently
 validates the effect and branch counts of the generated words.
 """
 
 import argparse
 from itertools import product
 from math import comb
+import os
 from pathlib import Path
 import re
+import subprocess
 
 import numpy as np
 
@@ -16,12 +18,22 @@ INF = 1 << 28
 PALETTE = np.array([i for i in range(256) if i.bit_count() == 4], dtype=np.uint16)
 
 
+FIRST_WEIGHTS = [55544, -16722, 31750, 4560, 2943, -8445, 1821, -1833, 1712, -724, -3161, -1759,
+                 1336, -2187, 242, 1038, 1136, 423, -2610, 1530, 1222, 8, -1402, -95, -102900, -84, 240, 120, 68, -3, -1]
+SECOND_WEIGHTS = (
+    [18205, 9713, 2223, -3653, 1596, -1956, 194, 608, 1245, 0, -265, -1257, 75, -7, 174, 1121],
+    [43452, 355, -171, 506, 68, 0, 0],
+    [44122, 183, 218, -15, 457, 0, 0],
+)
+
 def network_options():
     definitions = Path("Rubik/Slotnet61Routing.lean").read_text(encoding='utf-8')
-    names = ('split24', 'split16', 'finishFirst', 'finishSecond', 'finishThird')
+    names = ('split24', 'refinedSplit16', 'finishFirst', 'finishSecond', 'finishThird')
     network = {}
+    refined = Path("Rubik/Slotnet61LookaheadSplitter.lean").read_text(encoding="utf-8")
     for name in names:
-        code = definitions.split(f'def {name} :', 1)[1].split('\n\ndef ', 1)[0]
+        source = refined if name == "refinedSplit16" else definitions
+        code = source.split(f'def {name} :', 1)[1].split('\n\ndef ', 1)[0]
         network[name] = [
             [[(int(a), int(b)) for a, b in re.findall(r'\((\d+),\s*(\d+)\)', branch)]
              for branch in re.findall(r'\[([^\[\]]+)\]', line)]
@@ -133,19 +145,10 @@ def group_out(image, selections):
 
 
 
-def weights():
-    code = Path("Rubik/Slotnet61LookaheadRoutes.lean").read_text(encoding="utf-8")
-    first = re.search(r"def firstWeights.*?\[(.*?)\]", code, re.S)[1]
-    second = re.search(r"def secondWeights.*?\[(.*?)\]", code, re.S)[1]
-    finish = code.split("def finisherWeights", 1)[1].split("def finisher", 1)[0]
-    rows = [first, second, *re.findall(r"=> \[(.*?)\]", finish)]
-    return [list(map(int, re.findall(r"-?\d+", row))) for row in rows]
-
-
-def selections(width, coarse, ends, cost):
+def selections(width, coarse, ends, cost, limit):
     both = width == 16
     evaluator = Evaluator(width, 8, coarse)
-    paths, schedules, images = best_routes(evaluator, coarse, cost[0], width, 8, both)
+    paths, schedules, images = best_routes(evaluator, coarse, cost[0], width, limit, both)
     picks = ((PALETTE[None, :] >> np.arange(8, dtype=np.uint16)[:, None]) & 1)
     tables = [finisher_table(net, w) for net, w in zip(ends, cost[1:])]
     end = [np.stack([group_out(image[:, :8], picks) for image in images], axis=1)]
@@ -177,6 +180,24 @@ def write_block(path, choices, stages):
             f.write(payload)
 
 
+def emit_first(output, nets):
+    source = Path(__file__).with_name("generate_first.cpp")
+    executable = (output / "generate_first.exe").resolve()
+    subprocess.run([os.environ.get("CXX", "g++"), "-O3", "-std=c++20",
+                    str(source), "-o", str(executable)], check=True)
+    inputs = []
+    for name, width in [("split24", 24), ("finishFirst", 8)]:
+        for stage in nets[name]:
+            for branch in stage:
+                sources = list(range(width))
+                for a, b in branch:
+                    sources[a], sources[b] = sources[b], sources[a]
+                inputs.extend(sources)
+    inputs.extend(FIRST_WEIGHTS)
+    subprocess.run([str(executable), str(output.resolve())],
+                   input=" ".join(map(str, inputs)), text=True, check=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
@@ -184,18 +205,14 @@ def main():
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     nets = network_options()
-    first, second, a, b, c = weights()
-    for width, ends, cost in [(24, ["finishFirst"], [first, a]),
-                               (16, ["finishSecond", "finishThird"], [second, b, c])]:
-        if args.phase and width != args.phase:
-            continue
-        n = width + 7 * len(ends)
-        totals = [0] * n
-        for j, choices in enumerate(selections(width, nets[f"split{width}"], [nets[k] for k in ends], cost)):
-            write_block(args.output / f"{width}-{j:02}.bin", choices, n)
-            totals = [v + int(np.count_nonzero((choices >> i) & 1)) for i, v in enumerate(totals)]
-            print(width, j + 1, "of 70", flush=True)
-        print(width, totals, flush=True)
+    if args.phase != 16:
+        emit_first(args.output, nets)
+        print("Generated the 24-wire packets", flush=True)
+    if args.phase != 24:
+        ends = [nets["finishSecond"], nets["finishThird"]]
+        for j, choices in enumerate(selections(16, nets["refinedSplit16"], ends, SECOND_WEIGHTS, 32)):
+            write_block(args.output / f"16-{j:02}.bin", choices, 30)
+            print(16, j + 1, "of 70", flush=True)
 
 
 if __name__ == "__main__":

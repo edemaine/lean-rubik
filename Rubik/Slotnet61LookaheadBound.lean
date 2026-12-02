@@ -55,15 +55,15 @@ theorem solve_even {m u W : ℕ} {policy : RoutingPolicy} (rates : CertifiedRate
   linarith only [hlen', hpre', hp, ha]
 
 noncomputable def realGridBudget (linear x : ℝ) : ℝ :=
-  realGridBudgetFor 5632 (1099511627775 / 1099511627776) (widthScore : ℝ) linear x
+  realGridBudgetFor 90112 (72057594037927935 / 72057594037927936) (widthScore : ℝ) linear x
 
 theorem realGridBudget_eventually (linear ε : ℝ) (hε : 0 < ε) :
     ∀ᶠ x : ℝ in atTop, realGridBudget linear x ≤
-      (136427 / 10000 + ε) * (2 * x) ^ 2 / lg (2 * x) := by
+      (1363975 / 100000 + ε) * (2 * x) ^ 2 / lg (2 * x) := by
   have hh := (tendsto_order.mp (realGridBudgetFor_normalized_tendsto
-    (b := 5632) (ρ := 1099511627775 / 1099511627776) (by decide) (by norm_num) (by norm_num)
+    (b := 90112) (ρ := 72057594037927935 / 72057594037927936) (by decide) (by norm_num) (by norm_num)
     (widthScore : ℝ) linear)).2
-    (136427 / 10000 + ε) (by
+    (1363975 / 100000 + ε) (by
       have h := stage_width_coefficient
       rw [stage_width_cost_real] at h
       linarith)
@@ -74,7 +74,7 @@ theorem realGridBudget_eventually (linear ε : ℝ) (hε : 0 < ε) :
   exact (div_le_iff₀ hx').mp hb.le
 
 theorem gridBudget_le_real {m : ℕ} {x : ℝ} (hmx : (m : ℝ) ≤ x) (K : ℝ) :
-    gridBudget m (widthUnitFor 5632 x) (superWidth x) + K * x + 144 * m * superWidth x ≤
+    gridBudget m (widthUnitFor 90112 x) (superWidth x) + K * x + 144 * m * superWidth x ≤
       realGridBudget (K + sampleWordBound) x :=
   gridBudgetFor_le_real hmx K (widthScore : ℝ) widthScore_nonneg (by norm_num)
 
@@ -82,18 +82,18 @@ theorem gridBudget_le_real {m : ℕ} {x : ℝ} (hmx : (m : ℝ) ≤ x) (K : ℝ)
 theorem even_cube_upper_of_rates {policy : RoutingPolicy} (rates : CertifiedRates policy) (ε : ℝ) (hε : 0 < ε) :
     ∀ᶠ m : ℕ in atTop, ∀ scramble : List (Move m),
       ∃ word : List (Move m), Solves word (execute scramble solved) ∧
-        (word.length : ℝ) ≤ (136427 / 10000 + ε) *
+        (word.length : ℝ) ≤ (1363975 / 100000 + ε) *
           (2 * ((m : ℝ) + 1)) ^ 2 / lg (2 * ((m : ℝ) + 1)) := by
   let K : ℝ := (exceptionalConstant : ℝ) + sampleWordBound
   have hx : Tendsto (fun m : ℕ => (m : ℝ) + 1) atTop atTop :=
     tendsto_atTop_mono (fun _ => le_add_of_nonneg_right (by norm_num)) tendsto_natCast_atTop_atTop
   filter_upwards [hx.eventually (realGridBudget_eventually K ε hε),
-    ((widthUnitFor_tendsto (b := 5632) (by decide)).comp hx).eventually_gt_atTop 0,
+    ((widthUnitFor_tendsto (b := 90112) (by decide)).comp hx).eventually_gt_atTop 0,
     (widthUnit_tendsto.comp hx).eventually_gt_atTop 0,
     eventually_ge_atTop (2 : ℕ)] with m hbudget hu hbase hm
   intro scramble
   let x : ℝ := (m : ℝ) + 1
-  have hu' : 0 < widthUnitFor 5632 x := hu
+  have hu' : 0 < widthUnitFor 90112 x := hu
   have hW : 0 < superWidth x := pow_pos (Nat.mul_pos (by decide) hbase) _
   obtain ⟨word, hsolve, hlen⟩ := solve_even rates hm hu' hW scramble
   have hmx : (m : ℝ) ≤ x := by dsimp [x]; linarith
@@ -240,22 +240,22 @@ theorem solve_odd {m u W : ℕ} {policy : RoutingPolicy} (rates : CertifiedRates
 theorem odd_cube_upper_of_rates {policy : RoutingPolicy} (rates : CertifiedRates policy) (ε : ℝ) (hε : 0 < ε) :
     ∀ᶠ m : ℕ in atTop, ∀ scramble : List (Odd.Move m),
       ∃ word : List (Odd.Move m), Odd.execute word (Odd.execute scramble Odd.solved) = Odd.solved ∧
-        (word.length : ℝ) ≤ (136427 / 10000 + ε) *
+        (word.length : ℝ) ≤ (1363975 / 100000 + ε) *
           (2 * ((m : ℝ) + 1) + 1) ^ 2 / lg (2 * ((m : ℝ) + 1) + 1) := by
   let K : ℝ := (Odd.exceptionalConstant : ℝ) + oddSampleWordBound
-  let c : ℝ := 136427 / 10000 + ε / 2
+  let c : ℝ := 1363975 / 100000 + ε / 2
   let δ : ℝ := (ε / 2) / c
   have hc : 0 < c := by unfold c; positivity
   have hδ : 0 < δ := by unfold δ; positivity
   have hx : Tendsto (fun m : ℕ => (m : ℝ) + 2) atTop atTop :=
     tendsto_atTop_mono (fun _ => le_add_of_nonneg_right (by norm_num)) tendsto_natCast_atTop_atTop
   filter_upwards [hx.eventually (realGridBudget_eventually (K + sampleWordBound) (ε / 2) (by positivity)),
-    ((widthUnitFor_tendsto (b := 5632) (by decide)).comp hx).eventually_gt_atTop 0,
+    ((widthUnitFor_tendsto (b := 90112) (by decide)).comp hx).eventually_gt_atTop 0,
     (widthUnit_tendsto.comp hx).eventually_gt_atTop 0,
     padding_negligible δ hδ, eventually_gt_atTop (0 : ℕ)] with m hbudget hu hbase hpadding hm
   intro scramble
   let x : ℝ := (m : ℝ) + 2
-  have hu' : 0 < widthUnitFor 5632 x := hu
+  have hu' : 0 < widthUnitFor 90112 x := hu
   have hW : 0 < superWidth x := pow_pos (Nat.mul_pos (by decide) hbase) _
   obtain ⟨word, hsolve, hlen⟩ := solve_odd rates hm hu' hW scramble
   have hm' : ((m + 1 : ℕ) : ℝ) ≤ x := by dsimp [x]; push_cast; linarith
@@ -263,7 +263,7 @@ theorem odd_cube_upper_of_rates {policy : RoutingPolicy} (rates : CertifiedRates
   push_cast at hj
   have hlen' : (word.length : ℝ) ≤ realGridBudget (K + sampleWordBound) x := hlen.trans hj
   let n : ℝ := 2 * ((m : ℝ) + 1) + 1
-  have hfactor : c * (1 + δ) = 136427 / 10000 + ε := by
+  have hfactor : c * (1 + δ) = 1363975 / 100000 + ε := by
     change c * (1 + (ε / 2) / c) = _
     rw [mul_add, mul_one, mul_comm c, div_mul_cancel₀ _ hc.ne']
     unfold c

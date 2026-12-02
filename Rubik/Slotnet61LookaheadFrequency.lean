@@ -34,13 +34,13 @@ noncomputable def secondLocalEvent (i : Fin 61) (a : SecondCoordinates) : Bool :
 
 theorem rareEvent_first (i : Fin 61) (hi : i.val < 31) (q : BalancedColoring) :
     rareEvent weightedPolicy i q = firstLocalEvent i (referenceFirst q).1 := by
-  simp only [rareEvent, bitAt, stageNumber_stageAt, weightedPolicy, firstLocalEvent, routeWord_append]
+  simp only [rareEvent, bitAt, refinedStageNumber_refinedStageAt, weightedPolicy, firstLocalEvent, routeWord_append]
   rw [List.getElem?_append_left (hi.trans_eq (firstWord_length q).symm),
     firstWord_coordinates q _ rfl]
 
 theorem rareEvent_second (i : Fin 61) (hi : 31 ≤ i.val) (q : BalancedColoring) :
     rareEvent weightedPolicy i q = secondLocalEvent i (referenceSecond (rightInput q)) := by
-  simp only [rareEvent, bitAt, stageNumber_stageAt, weightedPolicy, secondLocalEvent, routeWord_append,
+  simp only [rareEvent, bitAt, refinedStageNumber_refinedStageAt, weightedPolicy, secondLocalEvent, routeWord_append,
     List.getElem?_append_right ((firstWord_length q).trans_le hi), firstWord_length,
     secondWord_coordinates]
 
