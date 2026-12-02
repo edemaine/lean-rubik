@@ -220,7 +220,7 @@ theorem JointTable.count_first (p : JointTable) (i : Fin 61) (hi : i.val < 31) :
     filter_first_card p.pairedDomain (p.firstEvent i.val (parameters i).complement)
 
 omit [BlockBudget] in
-private theorem sum_by_output {A B : Type} [Fintype A] [Fintype B] [DecidableEq B]
+theorem sum_by_output {A B : Type} [Fintype A] [Fintype B] [DecidableEq B]
     (output : A → B) (count : B → Nat) :
     (∑ k : A, count (output k)) =
       ∑ x : B, (Finset.univ.filter fun k => output k = x).card * count x := by

@@ -85,7 +85,7 @@ private theorem packRows_replicate_eq {width : Nat} (hw : 0 < width) (count mask
 def spreadRows (width count mask : Nat) : Nat :=
   (mask % 2 ^ width) * (((2 ^ width) ^ count - 1) / (2 ^ width - 1))
 
-private theorem spreadRows_eq {width : Nat} (hw : 0 < width) (count mask : Nat) :
+theorem spreadRows_eq {width : Nat} (hw : 0 < width) (count mask : Nat) :
     spreadRows width count mask = packRows width (List.replicate count mask) := by
   have h := Nat.one_lt_two_pow (Nat.ne_of_gt hw)
   rw [spreadRows, ← repeatedOnes_product hw, Nat.mul_div_cancel _ (by omega)]
