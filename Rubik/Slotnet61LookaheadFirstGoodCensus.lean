@@ -426,4 +426,38 @@ def firstGoodTailRoute {acts : List Nat} (h : firstGoodTailCheck acts = true)
     (List.length_map _).trans (beq_iff_eq.mp (Bool.and_eq_true_iff.mp h).1),
     firstGoodTailCheck_sound h lane⟩
 
+theorem splitterCensus_same_finalist (a : StandardBadSets) (bit : Bool) :
+    splitterCensus a a bit bit = if bit then 343000 else 0 := by
+  have h (x : StandardBadSets) : secondWinners x x = ∅ := by simp [secondWinners]
+  cases bit <;> simp [splitterCensus, h]
+
+theorem repeatedFinalist_first (a : StandardBadSets) (h : a.sixEach) :
+    a.count a .firstFinisher = 29400 := by
+  rw [firstFinisher_count a a h h, inter_self, h.1]
+
+theorem repeatedFinalist_left (a : StandardBadSets) (h : a.sixEach) :
+    a.count a .leftFinisher = 29400 := by
+  rw [leftFinisher_count a a h h, inter_self, h.2.1]
+
+theorem repeatedFinalist_right (a : StandardBadSets) (h : a.sixEach) :
+    a.count a .rightFinisher = 29400 := by
+  rw [rightFinisher_count a a h h, inter_self, h.2.2]
+
+/-- For a single proposal per cut state the same tail histogram serves all
+states. The first route acts on the tail masks by a permutation. -/
+theorem sum_repeatedFinalist_tail {X Y : Type*} [Fintype Y]
+    (states : Finset X) (transport : X → Equiv.Perm Y) (bit : Y → Bool)
+    (bad : X → Y → StandardBadSets) :
+    (∑ x ∈ states, ∑ y : Y, splitterCensus (bad x y) (bad x y)
+      (bit (transport x y)) (bit (transport x y))) =
+    states.card * (343000 * (univ.filter fun y => bit y).card) := by
+  simp only [splitterCensus_same_finalist]
+  have h (x : X) :
+      (∑ y : Y, if bit (transport x y) then 343000 else 0) =
+      343000 * (univ.filter fun y => bit y).card := by
+    rw [card_filter, mul_sum]
+    exact Fintype.sum_equiv (transport x) _ _
+      (fun y => by cases bit (transport x y) <;> simp)
+  simp [h]
+
 end Rubik.Cube.Slotnet61.Lookahead
