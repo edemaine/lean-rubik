@@ -64,13 +64,82 @@ theorem tailGuards_bit (i : TailLane) :
   · rename_i h
     simp [h]
 
+private theorem chosenSwaps_append_eq {n : Nat} (a b : List (SwapOptions n))
+    (u v : List Bool) (hlen : a.length = u.length) :
+    chosenSwaps (a ++ b) (u ++ v) = chosenSwaps a u ++ chosenSwaps b v := by
+  simp only [chosenSwaps, List.zipWith_append hlen, List.flatten_append]
+
+private theorem chosenSwaps_lift_eq {n m : Nat} (emb : Fin n → Fin m)
+    (stages : List (SwapOptions n)) (bs : List Bool) :
+    chosenSwaps (liftSwaps emb stages) bs =
+      (chosenSwaps stages bs).map (fun (a, b) => (emb a, emb b)) := by
+  induction stages generalizing bs with
+  | nil => cases bs <;> rfl
+  | cons st stages ih =>
+    cases bs with
+    | nil => rfl
+    | cons b bs =>
+      simp only [liftSwaps, chosenSwaps, List.map_cons, List.zipWith_cons_cons,
+        List.flatten_cons, List.map_append]
+      exact congrArg ((st b).map _ ++ ·) (ih bs)
+
+private theorem eval_castAdd_tail {α : Type*} (s : List (Fin 8 × Fin 8))
+    (q : Fin 24 → α) (i : Fin 16) :
+    eval colorSwap (s.map fun (a,b) => (Fin.castAdd 16 a, Fin.castAdd 16 b)) q (Fin.natAdd 8 i) =
+      q (Fin.natAdd 8 i) := by
+  induction s generalizing q with
+  | nil => rfl
+  | cons pair s ih =>
+    obtain ⟨a,b⟩ := pair
+    simp only [List.map_cons, eval_cons, Equiv.Perm.mul_apply, ih]
+    change q (Equiv.swap (Fin.castAdd 16 a) (Fin.castAdd 16 b) (Fin.natAdd 8 i)) = _
+    rw [Equiv.swap_apply_of_ne_of_ne]
+    · intro h
+      have hp := congrArg Fin.val h
+      simp at hp
+      omega
+    · intro h
+      have hp := congrArg Fin.val h
+      simp at hp
+      omega
+
+private theorem tailSwapCheck_append (key : FirstKey) (front back : List Bool)
+    (hf : front.length = 24) (swaps : List (Fin 16 × Fin 16)) :
+    tailSwapCheck key (front ++ back) swaps = tailSwapCheck key front swaps := by
+  have hn : split24.length = front.length := (by decide : split24.length = 24).trans hf.symm
+  let finishStages := liftSwaps (Fin.castAdd 16) (finish 0)
+  have hplain : chosenSwaps firstPacketStages front = chosenSwaps split24 front := by
+    change chosenSwaps (split24 ++ finishStages) front = _
+    simpa only [List.append_nil, chosenSwaps, List.zipWith_nil_right, List.flatten_nil]
+      using chosenSwaps_append_eq split24 finishStages front [] hn
+  unfold tailSwapCheck
+  rw [hplain]
+  have hfull : chosenSwaps firstPacketStages (front ++ back) =
+      chosenSwaps split24 front ++ chosenSwaps finishStages back :=
+    chosenSwaps_append_eq split24 finishStages front back hn
+  rw [hfull, eval_append]
+  simp only [Equiv.Perm.mul_apply, finishStages, chosenSwaps_lift_eq, eval_castAdd_tail]
+
 structure PrefixProposal where
-  acts : List Nat
+  splitWord : Nat
+  finishActs : List Nat
   swaps : List (Fin 16 × Fin 16)
+
+def PrefixProposal.acts (r : PrefixProposal) : List Nat :=
+  ((unpackWord 24 r.splitWord).map fun b => if b then 2 ^ paletteSize - 1 else 0) ++ r.finishActs
+
+private theorem PrefixProposal.laneWord_acts (r : PrefixProposal) (j : Palette) :
+    laneWord r.acts j.val = unpackWord 24 r.splitWord ++ laneWord r.finishActs j.val := by
+  simp only [PrefixProposal.acts, laneWord, List.map_append, List.map_map]
+  apply congrArg (· ++ _)
+  conv_rhs => rw [← List.map_id (unpackWord 24 r.splitWord)]
+  apply List.map_congr_left
+  intro b _
+  cases b <;> simp [Nat.testBit_two_pow_sub_one, j.isLt]
 
 def PrefixProposal.check (x : FirstMask) (r : PrefixProposal) : Bool :=
   firstPaletteCheck x r.acts &&
-    (List.finRange paletteSize).all fun j => tailSwapCheck (j, x) (laneWord r.acts j.val) r.swaps
+    tailSwapCheck (⟨0, by decide⟩, x) (unpackWord 24 r.splitWord) r.swaps
 
 def PrefixProposal.route (x : FirstMask) (r : PrefixProposal)
     (h : r.check x = true) (j : Palette) : FirstRoute (j, x) :=
@@ -80,7 +149,10 @@ theorem PrefixProposal.route_tail (x : FirstMask) (r : PrefixProposal)
     (h : r.check x = true) (j : Palette) (k : CoarseTail) :
     tailLane (tailOrdinal ((r.route x h j).remaining (tailReference k))) =
       (eval bitSwap r.swaps (BitVec.ofFin (tailLane k))).toFin := by
-  have checked := List.all_eq_true.mp (Bool.and_eq_true_iff.mp h).2 j (List.mem_finRange j)
+  have checked : tailSwapCheck (j, x) (laneWord r.acts j.val) r.swaps = true := by
+    rw [r.laneWord_acts, tailSwapCheck_append]
+    · exact (Bool.and_eq_true_iff.mp h).2
+    · simp [unpackWord]
   have had := (r.route x h j).tailSwapCheck_action r.swaps checked (tailReference k)
   let u := (r.route x h j).remaining (tailReference k)
   obtain ⟨⟨y, a⟩, hy⟩ := tailDomain.surjective u
@@ -129,17 +201,19 @@ theorem PrefixProposal.tailEquiv_symm_apply_lane (x : FirstMask) (r : PrefixProp
 
 abbrev ProposalIndex := Fin 8
 
+def classMask (classify : Palette → Palette) (g : Palette) : Nat :=
+  (pack fun j : Palette => classify j == g).toNat
+
+theorem classMask_bit (classify : Palette → Palette) (g j : Palette) :
+    (classMask classify g).testBit j.val = (classify j == g) := by
+  rw [classMask, BitVec.testBit_toNat, getLsbD_pack]
+
 structure PrefixRoot where
   proposal : ProposalIndex → PrefixProposal
   classify : Palette → Palette
+  paletteMask : Palette → Nat
+  paletteMask_bit : ∀ g j, (paletteMask g).testBit j.val = (classify j == g)
   votes : Palette → ProposalIndex → Nat
-
-def PrefixRoot.paletteMask (p : PrefixRoot) (g : Palette) : Nat :=
-  (pack fun j : Palette => p.classify j == g).toNat
-
-theorem PrefixRoot.paletteMask_bit (p : PrefixRoot) (g j : Palette) :
-    (p.paletteMask g).testBit j.val = (p.classify j == g) := by
-  rw [PrefixRoot.paletteMask, BitVec.testBit_toNat, getLsbD_pack]
 
 def PrefixRoot.marked (p : PrefixRoot) (g : Palette) (r : ProposalIndex) (h : CoarseTail) : Bool :=
   (p.votes g r).testBit (guardLane (tailLane h))
@@ -441,5 +515,190 @@ theorem prefixPolicy_tail_rectangle (roots : FirstMask → PrefixRoot) (valid : 
   change (roots x).paletteCount g * (if mark then count h else 0) =
     (roots x).paletteCount g * mark.toNat * count h
   cases mark <;> simp [Bool.toNat]
+
+abbrev PrefixStage := Fin 31
+
+def prefixComplement (i : PrefixStage) : Bool :=
+  (jointParameters (i.castLE (by decide : 31 ≤ 61))).complement
+
+def PrefixRoot.branchVector (p : PrefixRoot) (r : ProposalIndex) (palettes : Nat) : Nat :=
+  encode 64 ((List.finRange 31).map fun i =>
+    let bits := ((p.proposal r).acts[i.val]?.getD 0) ^^^
+      (if prefixComplement i then 2 ^ paletteSize - 1 else 0)
+    packetBranchCount paletteSize (palettes &&& bits) false)
+
+/-- Count all prefix stages in one pass through the rectangles. -/
+def PrefixRoot.firstVector (p : PrefixRoot) (valid : Nat) : Nat :=
+  ((List.finRange 8).map fun r =>
+    ((List.finRange paletteSize).map fun g =>
+      let palettes := p.paletteMask g
+      if palettes == 0 then 0 else
+        p.hitCount valid g r * p.branchVector r palettes).sum).sum
+
+private theorem PrefixRoot.firstVector_eq (p : PrefixRoot) (valid : Nat) :
+    p.firstVector valid = encodeFin 64 (fun i : PrefixStage => p.firstCount valid i.val (prefixComplement i)) := by
+  unfold PrefixRoot.firstVector
+  simp only [PrefixRoot.firstCount, sum_finRange, encodeFin_sum]
+  apply sum_congr rfl
+  intro r _
+  apply sum_congr rfl
+  intro g _
+  by_cases hz : p.paletteMask g = 0
+  · simp [hz, encodeFin_zero]
+  · simp only [beq_iff_eq, ite_eq_right hz, PrefixRoot.branchVector, List.ofFn_eq_map,
+      encodeFin, ← encode_mul, List.map_map]
+    apply congrArg (encode 64)
+    apply List.map_congr_left
+    intro i _
+    exact Nat.mul_comm _ _
+
+def prefixFirstVector (roots : FirstMask → PrefixRoot) (valid : Nat) : Nat :=
+  ((List.finRange firstPacketSize).map fun x => (roots x).firstVector valid).sum
+
+private theorem firstCount_bound (p : PrefixRoot) (valid : Nat)
+    (hv : ∀ i, valid.testBit (guardLane i) = decide ((BitVec.ofFin i).cpop.toNat = 8))
+    (stage : Nat) (complement : Bool) :
+    p.firstCount valid stage complement ≤ 8 * paletteSize * paletteSize * coarseSecondSize := by
+  simp only [PrefixRoot.firstCount, sum_finRange]
+  have hr (r : ProposalIndex) (g : Palette) :
+      (if p.paletteMask g == 0 then 0 else packetBranchCount paletteSize
+        (p.paletteMask g &&& (((p.proposal r).acts[stage]?.getD 0) ^^^
+          (if complement then 2 ^ paletteSize - 1 else 0))) false * p.hitCount valid g r)
+      ≤ paletteSize * coarseSecondSize := by
+    split
+    · exact Nat.zero_le _
+    · rw [p.rectBranchCount, p.hitCount_eq valid hv]
+      apply Nat.mul_le_mul
+      · have hh : (Fintype.card Palette) = paletteSize := Fintype.card_fin _
+        exact (card_le_univ _).trans_eq hh
+      · have hh : (Fintype.card CoarseTail) = coarseSecondSize := Fintype.card_fin _
+        exact (card_le_univ _).trans_eq hh
+  calc
+    _ ≤ ∑ (_ : ProposalIndex), ∑ _g : Palette, paletteSize * coarseSecondSize :=
+      sum_le_sum fun r _ => sum_le_sum fun g _ => hr r g
+    _ = _ := by simp [mul_assoc]
+
+theorem prefixFirstVector_digit (roots : FirstMask → PrefixRoot) (valid : Nat)
+    (hv : ∀ i, valid.testBit (guardLane i) = decide ((BitVec.ofFin i).cpop.toNat = 8))
+    (i : PrefixStage) :
+    digit 64 i.val (prefixFirstVector roots valid) =
+      ∑ x : FirstMask, (roots x).firstCount valid i.val (prefixComplement i) := by
+  rw [prefixFirstVector, sum_finRange]
+  simp_rw [PrefixRoot.firstVector_eq]
+  rw [← encodeFin_sum, digit_encodeFin]
+  intro j
+  calc
+    _ ≤ ∑ _x : FirstMask, 8 * paletteSize * paletteSize * coarseSecondSize :=
+      sum_le_sum (fun x _ => firstCount_bound (roots x) valid hv _ _)
+    _ < 2 ^ 64 := by simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]; decide
+
+structure ScoredPrefix where
+  proposals : List (PrefixProposal × Nat)
+  classes : Nat
+  penalties : List Nat
+
+def ScoredPrefix.classify (p : ScoredPrefix) (j : Palette) : Palette :=
+  ⟨((p.classes >>> (7 * j.val)) % 128) % paletteSize, Nat.mod_lt _ (by decide)⟩
+
+def ScoredPrefix.paletteCacheCheck (p : ScoredPrefix) (palettes : List Nat) : Bool :=
+  (List.finRange paletteSize).all fun g => palettes[g.val]?.getD 0 == classMask p.classify g
+
+theorem ScoredPrefix.paletteCache_bit (p : ScoredPrefix) (palettes : List Nat)
+    (h : p.paletteCacheCheck palettes = true) (g j : Palette) :
+    (palettes[g.val]?.getD 0).testBit j.val = (p.classify j == g) := by
+  rw [beq_iff_eq.mp (List.all_eq_true.mp h g (List.mem_finRange g)), classMask_bit]
+
+def ScoredPrefix.base (p : ScoredPrefix) (valid : Nat)
+    (matrix : List (List (Nat × Nat × Nat))) : PrefixRoot :=
+  let default := (p.proposals.head?.map Prod.fst).getD ⟨0, [], []⟩
+  { proposal := fun r => (p.proposals[r.val]?.map Prod.fst).getD default
+    classify := p.classify
+    paletteMask := classMask p.classify
+    paletteMask_bit := classMask_bit p.classify
+    votes := fun g r => match matrix[r.val]?, p.penalties[g.val]? with
+      | some row, some bits => winnerFields r.val valid row bits
+      | _, _ => 0 }
+
+def ScoredPrefix.matrix (p : ScoredPrefix) (scores penalty : Nat) :
+    List (List (Nat × Nat × Nat)) :=
+  let options := p.proposals.map fun (r, cost) => PackedOption.mk r.swaps cost r.splitWord
+  let stride := spreadRows 32 65536 1
+  let guard := stride <<< 31
+  comparisonRows guard (options.map (costFields scores stride (stride * penalty) guard))
+
+/-- Build ballots from a short list of proposals. Scores construct the cover. -/
+def ScoredPrefix.make (p : ScoredPrefix) (scores penalty valid : Nat) : PrefixRoot :=
+  p.base valid (p.matrix scores penalty)
+
+def ScoredPrefix.makeCached (p : ScoredPrefix) (scores penalty valid : Nat) (palettes : List Nat)
+    (h : p.paletteCacheCheck palettes = true) : PrefixRoot :=
+  { p.make scores penalty valid with
+    paletteMask := fun g => palettes[g.val]?.getD 0
+    paletteMask_bit := p.paletteCache_bit palettes h }
+
+/-- Evaluate a packed natural before using it in several bit operations. -/
+def forceNat {A : Type} (n : Nat) (k : Nat → A) : A :=
+  match n with
+  | 0 => k 0
+  | n + 1 => k (n + 1)
+
+private theorem forceNat_eq {A : Type} (n : Nat) (k : Nat → A) : forceNat n k = k n := by
+  cases n <;> rfl
+
+def forceList {A B : Type} (force : A → (A → B) → B) :
+    List A → (List A → B) → B
+  | [], k => k []
+  | a :: as, k => force a fun b => forceList force as fun bs => k (b :: bs)
+
+private theorem forceList_eq {A B : Type} (force : A → (A → B) → B)
+    (h : ∀ a k, force a k = k a) (as : List A) (k : List A → B) :
+    forceList force as k = k as := by
+  induction as generalizing k with
+  | nil => rfl
+  | cons a as ih => simp only [forceList, h, ih]
+
+def forceCost {A : Type} (cost : CostFields) (k : CostFields → A) : A :=
+  forceNat cost.base fun a =>
+  forceNat cost.penalized fun b =>
+  forceNat cost.guarded fun c =>
+  forceNat cost.both fun d => k ⟨a,b,c,d⟩
+
+private theorem forceCost_eq {A : Type} (cost : CostFields) (k : CostFields → A) :
+    forceCost cost k = k cost := by
+  cases cost
+  simp only [forceCost, forceNat_eq]
+
+def forceVotes {A : Type} (row : List (Nat × Nat × Nat))
+    (k : List (Nat × Nat × Nat) → A) : A :=
+  forceList (fun (a,b,c) next => forceNat a fun a => forceNat b fun b =>
+    forceNat c fun c => next (a,b,c)) row k
+
+private theorem forceVotes_eq {A : Type} (row : List (Nat × Nat × Nat))
+    (k : List (Nat × Nat × Nat) → A) : forceVotes row k = k row := by
+  unfold forceVotes
+  apply forceList_eq
+  rintro ⟨a,b,c⟩ next
+  simp only [forceNat_eq]
+
+/-- Share the packed comparisons among the palette groups and all tally operations. -/
+def ScoredPrefix.withRoot {A : Type} (p : ScoredPrefix) (scores penalty valid : Nat)
+    (palettes : List Nat) (h : p.paletteCacheCheck palettes = true) (k : PrefixRoot → A) : A :=
+  let options := p.proposals.map fun (r, cost) => PackedOption.mk r.swaps cost r.splitWord
+  let stride := spreadRows 32 65536 1
+  let guard := stride <<< 31
+  forceNat stride fun stride =>
+  forceNat guard fun guard =>
+  forceNat (stride * penalty) fun penaltyFields =>
+  forceList forceCost (options.map (costFields scores stride penaltyFields guard)) fun costs =>
+  forceList forceVotes (comparisonRows guard costs) fun matrix =>
+    k { p.base valid matrix with
+        paletteMask := fun g => palettes[g.val]?.getD 0
+        paletteMask_bit := p.paletteCache_bit palettes h }
+
+theorem ScoredPrefix.withRoot_eq {A : Type} (p : ScoredPrefix) (scores penalty valid : Nat)
+    (palettes : List Nat) (h : p.paletteCacheCheck palettes = true) (k : PrefixRoot → A) :
+    p.withRoot scores penalty valid palettes h k = k (p.makeCached scores penalty valid palettes h) := by
+  simp only [ScoredPrefix.withRoot, forceNat_eq, forceList_eq _ forceCost_eq,
+    forceList_eq _ forceVotes_eq, ScoredPrefix.makeCached, ScoredPrefix.make, ScoredPrefix.matrix]
 
 end Rubik.Cube.Slotnet61.Lookahead
