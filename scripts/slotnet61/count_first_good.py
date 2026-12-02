@@ -1,7 +1,7 @@
 """Count the two-finalist policy with exact integers in an independent C++ implementation.
 
 Run from the repository root with NumPy and a C++20 compiler with OpenMP.
-The output provides candidate rates for the Lean development.
+The output provides candidate rates and a kernel-checkable tail packet.
 """
 
 import argparse
@@ -47,6 +47,30 @@ def splitter_suffix(network):
     return cuts, counts, words, positions
 
 
+def write_tail_certificate(work, words):
+    packet = work / "tail-choices.bin"
+    with packet.open("wb") as output:
+        for stage in range(16):
+            output.write(np.packbits((words >> stage) & 1, bitorder="little").tobytes())
+    name = json.dumps(packet.resolve().as_posix(), ensure_ascii=False)
+    (work / "TailChecked.lean").write_text(
+        f"""import Rubik.Slotnet61LookaheadFirstGoodCensus
+open Rubik.Cube.Slotnet61.Lookahead
+
+private def tailActs : List Nat := choice_packet% {name} 12870 16
+
+set_option maxRecDepth 32768 in
+set_option maxHeartbeats 0 in
+theorem tail_checked : firstGoodTailCheck tailActs = true := by
+  decide +kernel
+
+#print axioms tail_checked
+""",
+        encoding="utf-8",
+        newline="\n",
+    )
+
+
 def write_geometry(path):
     networks = network_options()
     first = Evaluator(24, 8, networks["split24"])
@@ -77,6 +101,7 @@ def write_geometry(path):
     tail = np.zeros((65536, 13), dtype="<u2")
     y = second.initial
     tail[y, 0] = tail_words[0]
+    write_tail_certificate(path.parent, tail_words[0])
     grouped = np.argsort(1 - ((y[:, None] >> np.arange(16, dtype=np.uint32)) & 1),
                          axis=1, kind="stable")
     for group, bad in enumerate(second_bad):

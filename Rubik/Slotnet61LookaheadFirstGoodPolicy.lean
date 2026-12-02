@@ -1,7 +1,8 @@
 module
 
 public import Rubik.Slotnet61LookaheadFirstGoodPrefix
-public import Rubik.Slotnet61LookaheadTable
+public import Rubik.Slotnet61LookaheadJointWord
+public import Rubik.Slotnet61LookaheadFirstGoodCensus
 import Mathlib.Tactic
 
 /-! The constructive two-finalist route. Coarse scores nominate two splitters.
@@ -11,7 +12,7 @@ public section
 
 namespace Rubik.Cube.Slotnet61.Lookahead
 
-open Network TwoOptionNetwork
+open Network TwoOptionNetwork PackedChoose
 
 def proposalRightInput (q : BalancedColoring) (f : Route split24 (firstInput q).val 255#24) :
     RightColoring := ⟨firstRight q f, (firstSplit_reorders q f).2⟩
@@ -195,5 +196,197 @@ private def finalists (q : BalancedColoring) : SplitterProposal q × SplitterPro
 /-- The two-finalist policy whose rates are counted by the first-good census. -/
 def twoFinalistPolicy : RoutingPolicy :=
   firstGoodPolicy (fun q => (finalists q).1) (fun q => (finalists q).2)
+
+abbrev FirstGoodKey := Fin firstPacketSize × CoarseTail
+abbrev FirstGoodPalettes := Fin paletteSize × TailPalettes
+
+/-- Reorder the input coordinates so that the two coarse masks precede
+the three palettes. -/
+@[expose] noncomputable def firstGoodDomain : FirstGoodKey × FirstGoodPalettes ≃ BalancedColoring :=
+  (show FirstGoodKey × FirstGoodPalettes ≃ JointKey × TailPalettes from
+    { toFun := fun p => (((p.2.1, p.1.1), p.1.2), p.2.2)
+      invFun := fun p => ((p.1.1.2, p.1.2), p.1.1.1, p.2)
+      left_inv := fun _ => rfl
+      right_inv := fun _ => rfl }).trans jointDomain
+
+theorem firstGoodDomain_apply (k : FirstGoodKey) (p : FirstGoodPalettes) :
+    firstGoodDomain (k, p) = firstDomain ((p.1, k.1), tailDomain (k.2, p.2)) := by rfl
+
+theorem firstGoodDomain_firstMask (k : FirstGoodKey) (p : FirstGoodPalettes) :
+    (firstInput (firstGoodDomain (k, p))).val = unrankBits 24 8 k.1.val := by
+  change pack (firstFlag ∘ (firstGoodDomain (k, p)).val) = _
+  rw [firstGoodDomain_apply, firstDomain_def]
+  exact ordinalColoring_pack firstFlag firstLeftFlag firstRightFlag _ _
+
+private def zeroPalette : Fin paletteSize := ⟨0, by decide⟩
+
+/-- The tail mask after a candidate first splitter depends only on the two
+coarse masks. -/
+def firstGoodTailMask (k : FirstGoodKey) (word : List Bool) : BitVec 16 :=
+  pack (eval colorSwap (chosenSwaps split24 word)
+    (inputTailFlags ((zeroPalette, k.1), k.2)) ∘ Fin.natAdd 8)
+
+set_option maxHeartbeats 1200000 in
+theorem firstGoodTailMask_eq (k : FirstGoodKey) (p : FirstGoodPalettes)
+    (r : Route split24 (firstInput (firstGoodDomain (k, p))).val 255#24) :
+    (secondMask (proposalRightInput (firstGoodDomain (k, p)) r)).val =
+      firstGoodTailMask k r.word := by
+  unfold secondMask proposalRightInput firstRight Route.applyColors
+  dsimp only
+  have h : inputTailFlags ((zeroPalette, k.1), k.2) =
+      secondFlag ∘ (firstGoodDomain (k, p)).val := by
+    rw [firstGoodDomain_apply, ← jointDomain_apply ((p.1, k.1), k.2) p.2]
+    exact inputTailFlags_eq ((p.1, k.1), k.2) p.2
+  rw [firstGoodTailMask, h, eval_flags]
+  rfl
+
+/-- Two words and their binary routing proofs describe one proposal on the
+whole palette fiber. No word is chosen in response to a hidden palette. -/
+structure CoarseProposal (k : FirstGoodKey) where
+  first : Route split24 (unrankBits 24 8 k.1.val) 255#24
+  second : Route refinedSplit16 (firstGoodTailMask k first.word) 255#16
+
+@[expose] noncomputable def CoarseProposal.lift (k : FirstGoodKey)
+    (w : CoarseProposal k) (p : FirstGoodPalettes) : SplitterProposal (firstGoodDomain (k, p)) :=
+  let first : Route split24 (firstInput (firstGoodDomain (k, p))).val 255#24 :=
+    ⟨w.first.word, w.first.length_eq, (firstGoodDomain_firstMask k p).symm ▸ w.first.routes⟩
+  { first
+    second := ⟨w.second.word, w.second.length_eq,
+      (firstGoodTailMask_eq k p first).symm ▸ w.second.routes⟩ }
+
+@[simp] theorem CoarseProposal.lift_first_word (k : FirstGoodKey)
+    (w : CoarseProposal k) (p : FirstGoodPalettes) :
+    (w.lift k p).first.word = w.first.word := by rfl
+
+@[simp] theorem CoarseProposal.lift_second_word (k : FirstGoodKey)
+    (w : CoarseProposal k) (p : FirstGoodPalettes) :
+    (w.lift k p).second.word = w.second.word := by rfl
+
+private theorem ordinalColoring_flag_congr {n m : ℕ} {a : Fin n → Color} {b : Fin m → Color}
+    (k : Fin ((n + m).choose n)) (flag : Color → Bool)
+    (p q : Colorings a × Colorings b)
+    (hl : flag ∘ p.1.val = flag ∘ q.1.val) (hr : flag ∘ p.2.val = flag ∘ q.2.val) :
+    flag ∘ (ordinalColoring k p).val = flag ∘ (ordinalColoring k q).val := by
+  funext i
+  simp only [Function.comp_apply, ordinalColoring_apply]
+  cases orderedWires (unrank _ _ k) i with
+  | inl j => exact congrFun hl j
+  | inr j => exact congrFun hr j
+
+private theorem constantFlag_of_reorders {n : Nat} {a : Fin n → Color}
+    (p : Colorings a) (flag : Color → Bool) (h : ∀ i, flag (a i) = false) :
+    flag ∘ p.val = fun _ => false := by
+  obtain ⟨s, hs⟩ := p.property
+  funext i
+  change flag (p.val i) = false
+  rw [hs]
+  exact h (s i)
+
+def isColor (a : Color) (b : Color) : Bool := decide (b = a)
+
+theorem firstGood_firstFlag_congr (k : FirstGoodKey) (p q : FirstGoodPalettes)
+    (h : p.1 = q.1) :
+    isColor 0 ∘ (firstGoodDomain (k, p)).val = isColor 0 ∘ (firstGoodDomain (k, q)).val := by
+  rw [firstGoodDomain_apply, firstGoodDomain_apply, firstDomain_def, firstDomain_def]
+  apply ordinalColoring_flag_congr
+  · rw [h]
+  · rw [constantFlag_of_reorders (tailDomain (k.2, p.2)) _ (by decide),
+      constantFlag_of_reorders (tailDomain (k.2, q.2)) _ (by decide)]
+
+theorem firstGood_leftFlag_congr (k : FirstGoodKey) (p q : FirstGoodPalettes)
+    (h : p.2.1 = q.2.1) :
+    isColor 2 ∘ (firstGoodDomain (k, p)).val = isColor 2 ∘ (firstGoodDomain (k, q)).val := by
+  rw [firstGoodDomain_apply, firstGoodDomain_apply, firstDomain_def, firstDomain_def]
+  apply ordinalColoring_flag_congr
+  · rw [constantFlag_of_reorders (paletteOrdinal (by decide) p.1 : PairColoring 0 1) _ (by decide),
+      constantFlag_of_reorders (paletteOrdinal (by decide) q.1 : PairColoring 0 1) _ (by decide)]
+  · rw [tailDomain_apply, tailDomain_apply, secondDomain_def, secondDomain_def]
+    apply ordinalColoring_flag_congr
+    · rw [h]
+    · rw [constantFlag_of_reorders (paletteOrdinal (by decide) p.2.2 : PairColoring 4 5) _ (by decide),
+        constantFlag_of_reorders (paletteOrdinal (by decide) q.2.2 : PairColoring 4 5) _ (by decide)]
+
+theorem firstGood_rightFlag_congr (k : FirstGoodKey) (p q : FirstGoodPalettes)
+    (h : p.2.2 = q.2.2) :
+    isColor 4 ∘ (firstGoodDomain (k, p)).val = isColor 4 ∘ (firstGoodDomain (k, q)).val := by
+  rw [firstGoodDomain_apply, firstGoodDomain_apply, firstDomain_def, firstDomain_def]
+  apply ordinalColoring_flag_congr
+  · rw [constantFlag_of_reorders (paletteOrdinal (by decide) p.1 : PairColoring 0 1) _ (by decide),
+      constantFlag_of_reorders (paletteOrdinal (by decide) q.1 : PairColoring 0 1) _ (by decide)]
+  · rw [tailDomain_apply, tailDomain_apply, secondDomain_def, secondDomain_def]
+    apply ordinalColoring_flag_congr
+    · rw [constantFlag_of_reorders (paletteOrdinal (by decide) p.2.1 : PairColoring 2 3) _ (by decide),
+        constantFlag_of_reorders (paletteOrdinal (by decide) q.2.1 : PairColoring 2 3) _ (by decide)]
+    · rw [h]
+
+private theorem pairMask_eq_of_flag {a b : Color} (hab : a ≠ b)
+    (p q : PairColoring a b) (h : isColor a ∘ p.val = isColor a ∘ q.val) :
+    pairMask hab p = pairMask hab q :=
+  Subtype.ext (congrArg pack h)
+
+private theorem firstProposalFlag_congr (k : FirstGoodKey) (w : CoarseProposal k)
+    (p q : FirstGoodPalettes) (flag : Color → Bool)
+    (h : flag ∘ (firstGoodDomain (k, p)).val = flag ∘ (firstGoodDomain (k, q)).val) :
+    flag ∘ (w.lift k p).first.applyColors (firstGoodDomain (k, p)).val =
+      flag ∘ (w.lift k q).first.applyColors (firstGoodDomain (k, q)).val := by
+  simp only [Route.applyColors, CoarseProposal.lift_first_word, ← eval_flags, h]
+
+private theorem secondProposalFlag_congr (k : FirstGoodKey) (w : CoarseProposal k)
+    (p q : FirstGoodPalettes) (flag : Color → Bool)
+    (h : flag ∘ (firstGoodDomain (k, p)).val = flag ∘ (firstGoodDomain (k, q)).val) :
+    flag ∘ (w.lift k p).second.applyColors
+        (proposalRightInput (firstGoodDomain (k, p)) (w.lift k p).first).val =
+      flag ∘ (w.lift k q).second.applyColors
+        (proposalRightInput (firstGoodDomain (k, q)) (w.lift k q).first).val := by
+  simp only [Route.applyColors, CoarseProposal.lift_second_word, ← eval_flags]
+  have hr := congrArg (fun f : Fin 24 → Bool => f ∘ Fin.natAdd (m := 16) 8)
+    (firstProposalFlag_congr k w p q flag h)
+  have hq : flag ∘ (proposalRightInput (firstGoodDomain (k, p)) (w.lift k p).first).val =
+      flag ∘ (proposalRightInput (firstGoodDomain (k, q)) (w.lift k q).first).val := hr
+  rw [hq]
+
+private theorem coarseFirstFinisher_congr (k : FirstGoodKey) (w : CoarseProposal k)
+    (p q : FirstGoodPalettes) (h : p.1 = q.1) :
+    firstFinisher (w.lift k p) = firstFinisher (w.lift k q) := by
+  unfold firstFinisher
+  apply congrArg (fun x : FourMask => (preferredFinisher 0 x).word)
+  apply pairMask_eq_of_flag
+  exact congrArg (fun f : Fin 24 → Bool => f ∘ Fin.castAdd 16)
+    (firstProposalFlag_congr k w p q (isColor 0) (firstGood_firstFlag_congr k p q h))
+
+private theorem coarseLeftFinisher_congr (k : FirstGoodKey) (w : CoarseProposal k)
+    (p q : FirstGoodPalettes) (h : p.2.1 = q.2.1) :
+    leftFinisher (w.lift k p) = leftFinisher (w.lift k q) := by
+  unfold leftFinisher
+  apply congrArg (fun x : FourMask => (preferredFinisher 1 x).word)
+  apply pairMask_eq_of_flag
+  exact congrArg (fun f : Fin 16 → Bool => f ∘ Fin.castAdd 8)
+    (secondProposalFlag_congr k w p q (isColor 2) (firstGood_leftFlag_congr k p q h))
+
+private theorem coarseRightFinisher_congr (k : FirstGoodKey) (w : CoarseProposal k)
+    (p q : FirstGoodPalettes) (h : p.2.2 = q.2.2) :
+    rightFinisher (w.lift k p) = rightFinisher (w.lift k q) := by
+  unfold rightFinisher
+  apply congrArg (fun x : FourMask => (preferredFinisher 2 x).word)
+  apply pairMask_eq_of_flag
+  exact congrArg (fun f : Fin 16 → Bool => f ∘ Fin.natAdd (m := 8) 8)
+    (secondProposalFlag_congr k w p q (isColor 4) (firstGood_rightFlag_congr k p q h))
+
+/-- Fix the two coarse routes and read each bad palette independently. -/
+noncomputable def CoarseProposal.badSets (k : FirstGoodKey) (w : CoarseProposal k) :
+    FinisherBadSets (Fin paletteSize) (Fin paletteSize) (Fin paletteSize) :=
+  { first := Finset.univ.filter fun a => !(firstFinisher (w.lift k (a, zeroPalette, zeroPalette))).head?.getD false
+    left := Finset.univ.filter fun b => (leftFinisher (w.lift k (zeroPalette, b, zeroPalette))).head?.getD false
+    right := Finset.univ.filter fun c => (rightFinisher (w.lift k (zeroPalette, zeroPalette, c))).head?.getD false }
+
+theorem CoarseProposal.preferred_iff (k : FirstGoodKey) (w : CoarseProposal k)
+    (p : FirstGoodPalettes) :
+    (w.lift k p).preferred = true ↔ p ∈ (w.badSets k).good := by
+  unfold SplitterProposal.preferred
+  simp only [FinisherBadSets.good, CoarseProposal.badSets, Finset.mem_product, Finset.mem_compl, Finset.mem_filter, Finset.mem_univ, true_and]
+  rw [coarseFirstFinisher_congr k w p (p.1, zeroPalette, zeroPalette) rfl,
+    coarseLeftFinisher_congr k w p (zeroPalette, p.2.1, zeroPalette) rfl,
+    coarseRightFinisher_congr k w p (zeroPalette, zeroPalette, p.2.2) rfl]
+  simp [and_assoc]
 
 end Rubik.Cube.Slotnet61.Lookahead
