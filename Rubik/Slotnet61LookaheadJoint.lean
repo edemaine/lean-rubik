@@ -76,6 +76,70 @@ structure JointTable where
 noncomputable def tailReference (x : CoarseTail) : RightColoring :=
   tailDomain (x, (⟨0, by decide⟩, ⟨0, by decide⟩))
 
+private noncomputable def tailWireOrder (x : CoarseTail) : Equiv.Perm (Fin 16) :=
+  orderedPerm (n := 8) (m := 8) (unrank 16 8 (x.cast coarseSecondSize_eq))
+
+private noncomputable def leftPalette : Fin paletteSize ≃ PairColoring 2 3 :=
+  paletteOrdinal (by decide)
+
+private noncomputable def rightPalette : Fin paletteSize ≃ PairColoring 4 5 :=
+  paletteOrdinal (by decide)
+
+private theorem tailDomain_color (x : CoarseTail) (a b : Fin paletteSize) (i : Fin 16) :
+    (tailDomain (x, a, b)).val i =
+      Fin.addCases (leftPalette a).val (rightPalette b).val (tailWireOrder x i) := by
+  rw [tailDomain_apply, secondDomain_def]
+  rfl
+
+private theorem tailDomain_flag (x : CoarseTail) (a b : Fin paletteSize) (i : Fin 16) :
+    secondFlag ((tailDomain (x, a, b)).val i) = decide ((tailWireOrder x i).val < 8) := by
+  rw [tailDomain_color]
+  apply flag_of_group
+  · intro j
+    rcases pair_values (leftPalette a) j with h | h <;> rw [h] <;> decide
+  · intro j
+    rcases pair_values (rightPalette b) j with h | h <;> rw [h] <;> decide
+
+/-- Reordering the tail wires transports each palette by its own bijection.
+The output mask and the two bijections depend on the input mask and wire
+permutation alone. In particular, either palette can be kept uniform while
+the other is used to select a route. -/
+theorem permuteRight_tail_palettes (p : Equiv.Perm (Fin 16)) (x : CoarseTail) :
+    ∃ (y : CoarseTail) (l r : Equiv.Perm (Fin paletteSize)), ∀ a b,
+      permuteRight p (tailDomain (x, a, b)) = tailDomain (y, l a, r b) := by
+  let zero : Fin paletteSize := ⟨0, by decide⟩
+  obtain ⟨⟨y, a₀, b₀⟩, href⟩ := tailDomain.surjective (permuteRight p (tailDomain (x, zero, zero)))
+  have hflag (i : Fin 16) : (tailWireOrder x (p i)).val < 8 ↔ (tailWireOrder y i).val < 8 := by
+    have he : secondFlag ((tailDomain (y, a₀, b₀)).val i) =
+        secondFlag ((tailDomain (x, zero, zero)).val (p i)) :=
+      congrArg (fun t : RightColoring => secondFlag (t.val i)) href
+    rw [tailDomain_flag, tailDomain_flag] at he
+    exact decide_eq_decide.mp he.symm
+  let q : Equiv.Perm (Fin 16) := (tailWireOrder y).symm.trans (p.trans (tailWireOrder x))
+  have hq (i : Fin 16) : (q i).val < 8 ↔ i.val < 8 := by
+    simpa only [q, Equiv.trans_apply, Equiv.apply_symm_apply] using hflag ((tailWireOrder y).symm i)
+  obtain ⟨l, r, hl, hr⟩ := restrictWirePermutation (n := 8) (m := 8) q hq
+  refine ⟨y, leftPalette.trans ((reorderColors l).trans leftPalette.symm),
+    rightPalette.trans ((reorderColors r).trans rightPalette.symm), fun a b => ?_⟩
+  apply Subtype.ext
+  funext i
+  change (tailDomain (x, a, b)).val (p i) = _
+  rw [tailDomain_color, tailDomain_color]
+  simp only [Equiv.trans_apply, Equiv.apply_symm_apply]
+  have hq' : tailWireOrder x (p i) = q (tailWireOrder y i) := by
+    simp only [q, Equiv.trans_apply, Equiv.symm_apply_apply]
+  rw [hq']
+  refine @Fin.addCases 8 8 (fun j =>
+    @Fin.addCases 8 8 (fun _ => Color) (leftPalette a).val (rightPalette b).val (q j) =
+      @Fin.addCases 8 8 (fun _ => Color) (reorderColors l (leftPalette a)).val
+        (reorderColors r (rightPalette b)).val j) ?_ ?_ (tailWireOrder y i)
+  · intro k
+    rw [hl, Fin.addCases_left, Fin.addCases_left]
+    rfl
+  · intro k
+    rw [hr, Fin.addCases_right, Fin.addCases_right]
+    rfl
+
 private theorem tailOrdinal_reference (x : CoarseTail) :
     tailOrdinal (tailReference x) = x :=
   congrArg Prod.fst (Equiv.symm_apply_apply tailDomain _)
@@ -118,6 +182,15 @@ theorem JointTable.palettes_apply (p : JointTable) (k : JointKey) (a : TailPalet
       (p.first k).remaining (tailDomain (k.2, a)) := by
   exact (congrArg Subtype.val (Equiv.apply_symm_apply (tailFiber _) (p.transport k a))).trans
     (p.transport_apply k a)
+
+/-- A fixed first route reindexes the two residual palettes separately. -/
+theorem JointTable.palettes_separate (p : JointTable) (k : JointKey) :
+    ∃ l r : Equiv.Perm (Fin paletteSize), ∀ a b, p.palettes k (a, b) = (l a, r b) := by
+  obtain ⟨perm, hperm⟩ := (p.first k).permuteRemaining
+  obtain ⟨_, l, r, h⟩ := permuteRight_tail_palettes perm k.2
+  refine ⟨l, r, fun a b => ?_⟩
+  have eq := (p.palettes_apply k (a, b)).trans ((hperm _).trans (h a b))
+  exact congrArg Prod.snd (tailDomain.injective eq)
 
 /-- Label an input by its original joint key and its transported residual palettes. -/
 noncomputable def JointTable.pairedDomain (p : JointTable) :
@@ -242,6 +315,43 @@ theorem sum_by_output {A B : Type} [Fintype A] [Fintype B] [DecidableEq B]
       ∑ x : B, (Finset.univ.filter fun k => output k = x).card * count x := by
   simpa only [Fintype.sum_unique, nsmul_eq_mul, Nat.cast_id] using
     sum_cut_fibers output (fun _ => Equiv.refl Unit) (fun b _ => count b)
+
+open Finset in
+omit [BlockBudget] in
+/-- At a cut, the first palette may have a nonuniform weight. Both residual
+palettes still range independently over their entire sets. -/
+theorem sum_by_weighted_palette_profiles {A B C U V W : Type*}
+    [Fintype A] [Fintype B] [Fintype C] [Fintype U] [Fintype V] [Fintype W]
+    [DecidableEq U] [DecidableEq V] [DecidableEq W]
+    (first : A → U) (left : B → V) (right : C → W) (mass : A → Nat)
+    (value : U × V × W → Nat) :
+    (∑ k : A × B × C, mass k.1 * value (first k.1, left k.2.1, right k.2.2)) =
+      ∑ u : U, ∑ v : V, ∑ w : W,
+        (∑ a ∈ univ with first a = u, mass a) *
+          (univ.filter fun b => left b = v).card *
+          (univ.filter fun c => right c = w).card * value (u, v, w) := by
+  let key (k : A × B × C) : U × V × W := (first k.1, left k.2.1, right k.2.2)
+  have fiber (q : U × V × W) :
+      (univ.filter fun k => key k = q) =
+        (univ.filter fun a => first a = q.1) ×ˢ
+          ((univ.filter fun b => left b = q.2.1) ×ˢ
+            (univ.filter fun c => right c = q.2.2)) := by
+    ext ⟨a, b, c⟩
+    simp [key, Prod.ext_iff]
+  calc
+    _ = ∑ q : U × V × W, ∑ k ∈ univ with key k = q, mass k.1 * value q := by
+      rw [← sum_fiberwise univ key (fun k => mass k.1 * value (key k))]
+      exact sum_congr rfl fun q _ => sum_congr rfl fun k hk => by rw [(mem_filter.mp hk).2]
+    _ = ∑ q : U × V × W,
+        (∑ a ∈ univ with first a = q.1, mass a) *
+          (univ.filter fun b => left b = q.2.1).card *
+          (univ.filter fun c => right c = q.2.2).card * value q := by
+      apply sum_congr rfl
+      intro q _
+      rw [fiber, sum_product]
+      simp only [sum_const, nsmul_eq_mul, Nat.cast_id, sum_mul, card_product]
+      exact sum_congr rfl fun _ _ => by ac_rfl
+    _ = _ := by simp only [Fintype.sum_prod_type]
 
 theorem JointTable.count_second (p : JointTable) (i : Fin 61) (hi : 31 ≤ i.val) :
     (Finset.univ.filter fun q => rareEvent p.policy i q).card =
