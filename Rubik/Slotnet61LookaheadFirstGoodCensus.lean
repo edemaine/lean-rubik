@@ -153,7 +153,7 @@ theorem piecewisePerm_fiber_card {R I : Type*} [Fintype R] [Fintype I]
 
 abbrev StandardBadSets := FinisherBadSets (Fin 70) (Fin 70) (Fin 70)
 
-def StandardBadSets.sixEach (a : StandardBadSets) : Prop :=
+@[expose] def StandardBadSets.sixEach (a : StandardBadSets) : Prop :=
   a.first.card = 6 ∧ a.left.card = 6 ∧ a.right.card = 6
 
 theorem secondWinners_card (a b : StandardBadSets)
@@ -288,6 +288,22 @@ theorem splitterCensus_le_upper (a b : StandardBadSets)
   · exact hbnd.2
   · exact Nat.sub_le_sub_left hbnd.1 _
   · exact le_of_eq (Nat.sub_add_cancel hs)
+
+/-- A numerical bound for one census summand, expressed entirely in terms
+of the seven splitter-stage bits or the three finisher overlaps. -/
+def rectangleCountUpper (a b : StandardBadSets) : CensusDecision → Nat
+  | .splitter x y => splitterCensusUpper x y (overlapTotal a b)
+  | .firstFinisher => 29400 - (6 - (a.first ∩ b.first).card) * 4096
+  | .leftFinisher => 29400 - (6 - (a.left ∩ b.left).card) * 4096
+  | .rightFinisher => 29400 - (6 - (a.right ∩ b.right).card) * 4096
+
+theorem rectangleCount_le_upper (a b : StandardBadSets) (ha : a.sixEach) (hb : b.sixEach)
+    (d : CensusDecision) : a.count b d ≤ rectangleCountUpper a b d := by
+  cases d with
+  | splitter x y => exact splitterCensus_le_upper a b ha hb x y
+  | firstFinisher => exact le_of_eq (firstFinisher_count a b ha hb)
+  | leftFinisher => exact le_of_eq (leftFinisher_count a b ha hb)
+  | rightFinisher => exact le_of_eq (rightFinisher_count a b ha hb)
 
 open Network PackedChoose TwoOptionNetwork
 

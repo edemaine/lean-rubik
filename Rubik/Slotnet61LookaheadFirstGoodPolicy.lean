@@ -561,6 +561,10 @@ def badPaletteMasks (g : Fin 3) : List Nat :=
   let reps := badPaletteRepresentatives g
   reps ++ reps.map (fun x => 255 - x)
 
+theorem badPaletteMasks_count (g : Fin 3) :
+    (Finset.univ.filter (fun x : FourMask => (badPaletteMasks g).contains x.val.toNat)).card = 6 := by
+  fin_cases g <;> decide +kernel
+
 set_option maxRecDepth 32768 in
 set_option maxHeartbeats 0 in
 private theorem preferredFinisher_badMask (g : Fin 3) (j : Fin paletteSize) :
@@ -627,5 +631,129 @@ theorem CoarseProposal.mem_bad_right_iff {k : FirstGoodKey} (w : CoarseProposal 
   rw [hw, he, Bool.xor_false] at h
   rw [h]
 
+
+/-- A fixed pair of coarse words permutes the hidden palettes. The three
+finisher masks together determine all three original palettes. -/
+theorem CoarseProposal.finisherMasks_injective (k : FirstGoodKey) (w : CoarseProposal k) :
+    Function.Injective (fun p : FirstGoodPalettes => fun g : Fin 3 => (w.lift k p).finisherMask g) := by
+  intro px py h
+  let qx := firstGoodDomain (k, px)
+  let qy := firstGoodDomain (k, py)
+  let rx := w.lift k px
+  let ry := w.lift k py
+  let tx := proposalRightInput qx rx.first
+  let ty := proposalRightInput qy ry.first
+  have h0 := congrFun h 0
+  have h1 := congrFun h 1
+  have h2 := congrFun h 2
+  simp only [SplitterProposal.finisherMask] at h0
+  simp only [SplitterProposal.finisherMask, ite_eq_right (show (1 : Fin 3) ≠ 0 by decide)] at h1
+  simp only [SplitterProposal.finisherMask, ite_eq_right (show (2 : Fin 3) ≠ 0 by decide),
+    ite_eq_right (show (2 : Fin 3) ≠ 1 by decide)] at h2
+  have hLeft : firstLeft qx rx.first = firstLeft qy ry.first :=
+    congrArg Subtype.val ((pairMask_bijective (by decide : (0 : Color) ≠ 1)).injective h0)
+  have hTailLeft : rx.second.applyColors tx.val ∘ Fin.castAdd 8 =
+      ry.second.applyColors ty.val ∘ Fin.castAdd 8 :=
+    congrArg Subtype.val ((pairMask_bijective (by decide : (2 : Color) ≠ 3)).injective h1)
+  have hTailRight : rx.second.applyColors tx.val ∘ Fin.natAdd (m := 8) 8 =
+      ry.second.applyColors ty.val ∘ Fin.natAdd (m := 8) 8 :=
+    congrArg Subtype.val ((pairMask_bijective (by decide : (4 : Color) ≠ 5)).injective h2)
+  have ht : rx.second.applyColors tx.val = ry.second.applyColors ty.val :=
+    (groups 8 8 Color).injective (Prod.ext hTailLeft hTailRight)
+  have hRight : firstRight qx rx.first = firstRight qy ry.first := by
+    change tx.val = ty.val
+    apply (eval (colorSwap (C := Color)) (chosenSwaps refinedSplit16 w.second.word)).injective
+    simpa only [Route.applyColors, rx, ry, CoarseProposal.lift_second_word] using ht
+  have hq : rx.first.applyColors qx.val = ry.first.applyColors qy.val :=
+    (groups 8 16 Color).injective (Prod.ext hLeft hRight)
+  have hc : qx.val = qy.val := by
+    apply (eval (colorSwap (C := Color)) (chosenSwaps split24 w.first.word)).injective
+    simpa only [Route.applyColors, rx, ry, CoarseProposal.lift_first_word] using hq
+  exact congrArg Prod.snd (firstGoodDomain.injective (Subtype.ext hc))
+
+
+private noncomputable def CoarseProposal.finisherMasks (k : FirstGoodKey) (w : CoarseProposal k)
+    (p : FirstGoodPalettes) : FourMask × FourMask × FourMask :=
+  ((w.lift k p).finisherMask 0, (w.lift k p).finisherMask 1, (w.lift k p).finisherMask 2)
+
+private noncomputable def CoarseProposal.finisherPalettePerm (k : FirstGoodKey) (w : CoarseProposal k) :
+    FirstGoodPalettes ≃ FourMask × FourMask × FourMask := by
+  refine Equiv.ofBijective (w.finisherMasks k) ?_
+  apply (Fintype.bijective_iff_injective_and_card _).mpr
+  refine ⟨?_, ?_⟩
+  · intro p q h
+    apply w.finisherMasks_injective k
+    funext i
+    fin_cases i
+    · exact congrArg Prod.fst h
+    · exact congrArg (fun x => x.2.1) h
+    · exact congrArg (fun x => x.2.2) h
+  · simp only [Fintype.card_prod, weightMask_card, Fintype.card_fin, show (8 : Nat).choose 4 = 70 by decide]
+    decide
+
+open Finset in
+private theorem card_filter_equiv {A B : Type*} [Fintype A] [Fintype B] (e : A ≃ B) (f : B → Bool) :
+    (univ.filter fun x => f (e x)).card = (univ.filter fun x => f x).card := by
+  simp only [card_filter]
+  exact Fintype.sum_equiv e (fun x => if f (e x) then 1 else 0)
+    (fun x => if f x then 1 else 0) (fun _ => rfl)
+
+open Finset in
+/-- Exactly six input palettes fail each finisher's preferred decision,
+regardless of the two verified coarse words. -/
+theorem CoarseProposal.badSets_sixEach (k : FirstGoodKey) (w : CoarseProposal k) :
+    StandardBadSets.sixEach (w.badSets k) := by
+  let e := w.finisherPalettePerm k
+  let bs := w.badSets k
+  let masks (g : Fin 3) := univ.filter (fun x : FourMask => (badPaletteMasks g).contains x.val.toNat)
+  have hc (g : Fin 3) : (masks g).card = 6 := badPaletteMasks_count g
+  have h0 :
+      bs.first ×ˢ ((univ : Finset (Fin paletteSize)) ×ˢ (univ : Finset (Fin paletteSize))) =
+        (univ.filter fun p : FirstGoodPalettes => (badPaletteMasks 0).contains (e p).1.val.toNat) := by
+    ext p
+    simpa only [bs, e, CoarseProposal.finisherPalettePerm, Equiv.ofBijective_apply,
+      CoarseProposal.finisherMasks, mem_product, mem_filter, mem_univ, and_true, true_and]
+      using w.mem_bad_first_iff p
+  have h1 :
+      (univ : Finset (Fin paletteSize)) ×ˢ (bs.left ×ˢ (univ : Finset (Fin paletteSize))) =
+        (univ.filter fun p : FirstGoodPalettes => (badPaletteMasks 1).contains (e p).2.1.val.toNat) := by
+    ext p
+    simpa only [bs, e, CoarseProposal.finisherPalettePerm, Equiv.ofBijective_apply,
+      CoarseProposal.finisherMasks, mem_product, mem_filter, mem_univ, and_true, true_and]
+      using w.mem_bad_left_iff p
+  have h2 :
+      (univ : Finset (Fin paletteSize)) ×ˢ ((univ : Finset (Fin paletteSize)) ×ˢ bs.right) =
+        (univ.filter fun p : FirstGoodPalettes => (badPaletteMasks 2).contains (e p).2.2.val.toNat) := by
+    ext p
+    simpa only [bs, e, CoarseProposal.finisherPalettePerm, Equiv.ofBijective_apply,
+      CoarseProposal.finisherMasks, mem_product, mem_filter, mem_univ, and_true, true_and]
+      using w.mem_bad_right_iff p
+  have e0 := (congrArg Finset.card h0).trans (card_filter_equiv e fun x => (badPaletteMasks 0).contains x.1.val.toNat)
+  have e1 := (congrArg Finset.card h1).trans (card_filter_equiv e fun x => (badPaletteMasks 1).contains x.2.1.val.toNat)
+  have e2 := (congrArg Finset.card h2).trans (card_filter_equiv e fun x => (badPaletteMasks 2).contains x.2.2.val.toNat)
+  have m0 : (univ.filter fun x : FourMask × FourMask × FourMask => (badPaletteMasks 0).contains x.1.val.toNat) =
+      masks 0 ×ˢ (univ ×ˢ univ) := by ext p; simp [masks]
+  have m1 : (univ.filter fun x : FourMask × FourMask × FourMask => (badPaletteMasks 1).contains x.2.1.val.toNat) =
+      univ ×ˢ (masks 1 ×ˢ univ) := by ext p; simp [masks]
+  have m2 : (univ.filter fun x : FourMask × FourMask × FourMask => (badPaletteMasks 2).contains x.2.2.val.toNat) =
+      univ ×ˢ (univ ×ˢ masks 2) := by ext p; simp [masks]
+  rw [m0] at e0
+  rw [m1] at e1
+  rw [m2] at e2
+  have hp : Fintype.card (Fin paletteSize) = 70 := by rw [Fintype.card_fin]; rfl
+  have hm : Fintype.card FourMask = 70 := by rw [weightMask_card]; decide
+  simp only [card_product, card_univ, hp, hm, hc] at e0 e1 e2
+  change bs.first.card = 6 ∧ bs.left.card = 6 ∧ bs.right.card = 6
+  exact ⟨by omega, by omega, by omega⟩
+
+
+/-- The frequencies can be bounded by a numerical census over the coarse keys. -/
+theorem coarseFirstGoodPolicy_count_le (a b : (k : FirstGoodKey) → CoarseProposal k) (s : FirstGoodStage) :
+    (Finset.univ.filter (fun q => ((coarseFirstGoodPolicy a b).word q)[s.index]?.getD false ^^ s.flip)).card ≤
+      ∑ k : FirstGoodKey, rectangleCountUpper ((a k).badSets k) ((b k).badSets k) ((a k).decision (b k) s) := by
+  rw [coarseFirstGoodPolicy_count]
+  apply Finset.sum_le_sum
+  intro k _
+  exact rectangleCount_le_upper _ _ ((a k).badSets_sixEach k) ((b k).badSets_sixEach k) _
 
 end Rubik.Cube.Slotnet61.Lookahead
