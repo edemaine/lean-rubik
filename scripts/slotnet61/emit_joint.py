@@ -13,6 +13,7 @@ MODULE = "Rubik.Slotnet61JointCertificate"
 SPLIT_BITS = 24
 PREFIX_COUNTS = SPLIT_BITS + 1
 FIELD_WIDTH = 32 * (1 << 16)
+RECIPE_WIDTH = 11328
 
 
 def header(imports, *, packet=False):
@@ -97,7 +98,7 @@ class PrefixInputs:
         valid = self.work / "packed-valid.bin"
         self.scores.astype("<u4").tofile(scores)
         self.valid.tofile(valid)
-        result = header(["Rubik.Slotnet61LookaheadPrefixWindows"], packet=True)
+        result = header(["Rubik.Slotnet61LookaheadPackedRecipe"], packet=True)
         result += f"""
 def scores : Nat := ({packed_literal(scores, FIELD_WIDTH, 1)}).head!
 def valid : Nat := ({packed_literal(valid, FIELD_WIDTH, 1)}).head!
@@ -112,7 +113,7 @@ theorem valid_bit (i : TailLane) :
 """
         return write_module(source, f"{MODULE}.Base", result)
 
-    def root_source(self, index):
+    def root_recipe(self, index):
         entries = []
         costs = []
         signatures = np.zeros(PALETTES, dtype=np.uint64)
@@ -128,10 +129,10 @@ theorem valid_bit (i : TailLane) :
             finish = [sum(int(bool(n >> j & 1)) << k for k, n in enumerate(tip)) for j in range(7)]
             entries.append((word, finish, tail_swaps(dest[8:])))
         offset = min(costs)
-        proposals = ", ".join(
-            f"(⟨{word}, {finish}, {swaps}⟩, {cost - offset})"
+        proposals = [
+            pack_proposal(word, finish, swaps, cost - offset)
             for (word, finish, swaps), cost in zip(entries, costs, strict=True)
-        )
+        ]
         groups = sorted(set(map(int, signatures)))
         classes = 0
         palettes = [0] * len(groups)
@@ -139,7 +140,12 @@ theorem valid_bit (i : TailLane) :
             g = groups.index(signature)
             palettes[g] |= 1 << j
             classes |= g << (7 * j)
-        return f"⟨⟨[{proposals}], {classes}, {groups}⟩, {palettes}, by decide +kernel⟩"
+        ingredients = len(proposals) | (len(groups) << 4) | (classes << 11)
+        for i, proposal in enumerate(proposals):
+            ingredients |= proposal << (501 + 670 * i)
+        for i, (palettes_in_group, signature) in enumerate(zip(palettes, groups, strict=True)):
+            ingredients |= (palettes_in_group | (signature << 70)) << (5861 + 78 * i)
+        return ingredients.to_bytes(RECIPE_WIDTH // 8, "little")
 
     def emit_window(self, source, start, end):
         tag = f"Window{start:06}"
@@ -154,10 +160,15 @@ theorem valid_bit (i : TailLane) :
         assert len(records) == len(starts)
         block_path = self.work / f"window-blocks-{start:06}.bin"
         total_path = self.work / f"window-total-{start:06}.bin"
+        recipes_path = self.work / f"window-recipes-{start:06}.bin"
+        with recipes_path.open("wb") as stream:
+            for index in range(start, end):
+                stream.write(self.root_recipe(index))
         records["tail"].tofile(block_path)
         records["tail"].sum(axis=0).astype("<u4").tofile(total_path)
         result = header([f"{MODULE}.Base"], packet=True)
         result += f"""
+noncomputable def {tag}PackedRecipes : List Nat := {packed_literal(recipes_path, RECIPE_WIDTH, end - start)}
 noncomputable def {tag}Tails : List Nat := {packed_literal(block_path, 16 * TAIL_MASKS, len(starts))}
 noncomputable def {tag}Tail : Nat :=
   scatterPackedFields 32 scatter32 ({packed_literal(total_path, 32 * TAIL_MASKS, 1)}).head!
@@ -173,7 +184,7 @@ noncomputable def {tag}Tail : Nat :=
             total_first += first
             name = f"{tag}Block{i:02}"
             names.append(name)
-            result += self.block_source(tag, name, i, lo, hi, first)
+            result += self.block_source(tag, name, i, lo - start, lo, hi, first)
         result += f"""
 noncomputable def {tag}Joined : CheckedPrefixWindow valid {start} {end - start} :=
   {append_windows(names)}
@@ -187,11 +198,10 @@ noncomputable def {tag} : CheckedPrefixWindow valid {start} {end - start} :=
         record_path.unlink()
         return write_module(source, f"{MODULE}.{tag}", result)
 
-    def block_source(self, tag, name, index, start, end, first):
-        recipes = ",\n  ".join(self.root_source(i) for i in range(start, end))
+    def block_source(self, tag, name, index, offset, start, end, first):
         return f"""
-noncomputable def {name}Recipes : List PrefixRecipe := [
-  {recipes}]
+noncomputable def {name}Recipes : List PrefixRecipe :=
+  (({tag}PackedRecipes.drop {offset}).take {end - start}).map PrefixRecipe.decode
 
 noncomputable def {name}Tail : Nat := scatterPackedFields 16 scatter16 ({tag}Tails[{index}]?.getD 0)
 
@@ -203,6 +213,16 @@ noncomputable def {name} : CheckedPrefixWindow valid {start} {end - start} :=
   CheckedPrefixWindow.ofCheck scores penalty valid {start} {end - start}
     {name}Recipes rfl {first} {name}Tail {name}Check
 """
+
+
+def pack_proposal(word, finish, swaps, cost):
+    assert len(finish) == 7 and len(swaps) <= 15 and 0 <= cost < (1 << 32)
+    fields = word | (len(swaps) << 514) | (cost << 638)
+    for i, acts in enumerate(finish):
+        fields |= acts << (24 + 70 * i)
+    for i, (a, b) in enumerate(swaps):
+        fields |= (a | (b << 4)) << (518 + 8 * i)
+    return fields
 
 
 def tail_swaps(destination):
