@@ -268,4 +268,31 @@ theorem paletteSparseBackward_sound (stages : List (SwapOptions 24)) (x : Palett
     simp only [paletteSparseBackward, List.map_cons, continuationCount]
     rw [paletteSparseStep_sound stage _ _ rfl, ih, ih]
 
+/-- A certified suffix table counts the words taking an input coloring to
+an exceptional first palette. -/
+theorem paletteSparseBackward_counts_words (stages : List (SwapOptions 24)) (input : Fin 24 → Color) :
+    ∃ words : Finset (List Bool),
+      (∀ word, word ∈ words ↔ word.length = stages.length ∧
+        firstPaletteTerminal
+          (firstPaletteState (eval colorSwap (chosenSwaps stages word) input)) = true) ∧
+      words.card = sparseCount (paletteRows (paletteSparseBackward stages)) (firstPaletteState input) := by
+  let action (swap : Fin 24 × Fin 24) := (bitSwap swap).prodCongr (bitSwap swap)
+  have act (swaps : List (Fin 24 × Fin 24)) (x : PaletteState) :
+      eval action swaps x = (eval bitSwap swaps x.1, eval bitSwap swaps x.2) := by
+    induction swaps generalizing x with
+    | nil => rfl
+    | cons swap rest ih =>
+      simp only [eval_cons, Equiv.Perm.mul_apply, ih, action, Equiv.prodCongr_apply]
+      rfl
+  have hsteps : (stages.map fun st b => eval action (st b)) = stages.map paletteStep := by
+    apply List.map_congr_left
+    intro st _
+    funext b
+    exact Equiv.ext (act (st b))
+  obtain ⟨words, mem, count⟩ := continuationCount_eq_words action stages firstPaletteTerminal
+    (firstPaletteState input)
+  refine ⟨words, fun word => ?_, ?_⟩
+  · rw [mem, act, firstPaletteState_eval]
+  · rw [count, hsteps, paletteSparseBackward_sound]
+
 end Rubik.Cube.Slotnet61.Lookahead
