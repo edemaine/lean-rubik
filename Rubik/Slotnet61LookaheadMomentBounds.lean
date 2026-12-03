@@ -129,6 +129,118 @@ theorem sum_cheapest_cost_eq_all_fail (weight : X → Nat) (cost : X → I → N
     ⟨fun hb i => hb.trans_le (hmin x i), fun hb => hb (choose x)⟩
   simpa only [h] using sum_cost_eq_tail_counts weight (fun x => cost x (choose x)) cap hcap
 
+/-- A stratum may have a different set of available proposals at each
+input. Its moments only use the failures among the available proposals.
+The proof applies to any common denominator for the polynomial majorants. -/
+theorem cheapest_cost_le_stratified_moments [DecidableEq I]
+    (weight : X → Nat) (cost : X → I → Nat) (eligible : X → Finset I)
+    (choose : X → I) (cap : Nat) (hcap : ∀ x, cost x (choose x) ≤ cap)
+    (hchosen : ∀ x, choose x ∈ eligible x)
+    (hmin : ∀ x i, i ∈ eligible x → cost x (choose x) ≤ cost x i)
+    (terms : Nat → Finset Nat) (coefficient : Nat → Nat → Nat → ℤ) (denominator : ℤ)
+    (majorant : ∀ b < cap, ∀ m ≤ Fintype.card I, ∀ n ≤ m,
+      (if n = m then denominator else 0) ≤ ∑ j ∈ terms m, coefficient b m j * (n.choose j : ℤ)) :
+    let moment (b m j : Nat) : ℤ :=
+      ∑ x ∈ univ with (eligible x).card = m,
+        (weight x : ℤ) * (((eligible x).filter fun i => b < cost x i).card.choose j : ℤ)
+    denominator * (∑ x : X, (weight x : ℤ) * (cost x (choose x) : ℤ)) ≤
+      ∑ b ∈ range cap, ∑ m ∈ range (Fintype.card I + 1),
+        ∑ j ∈ terms m, coefficient b m j * moment b m j := by
+  classical
+  let fails (b : Nat) (x : X) := ((eligible x).filter fun i => b < cost x i).card
+  have hall (b : Nat) (x : X) : fails b x = (eligible x).card ↔ b < cost x (choose x) := by
+    dsimp only [fails]
+    rw [card_filter_eq_iff]
+    exact ⟨fun h => h _ (hchosen x), fun h i hi => h.trans_le (hmin x i hi)⟩
+  have hsize (x : X) : (eligible x).card ≤ Fintype.card I := card_le_univ _
+  have hsum := congrArg (fun z : Nat => (z : ℤ))
+    (sum_cost_eq_tail_counts weight (fun x => cost x (choose x)) cap hcap)
+  push_cast at hsum
+  rw [hsum, mul_sum]
+  apply sum_le_sum
+  intro b hb
+  rw [mul_sum, sum_filter]
+  rw [← sum_fiberwise_of_maps_to (g := fun x => (eligible x).card)
+    (t := range (Fintype.card I + 1)) (fun x _ => mem_range.mpr (Nat.lt_succ_of_le (hsize x)))]
+  apply sum_le_sum
+  intro m hm
+  calc
+    _ ≤ ∑ x ∈ univ with (eligible x).card = m, (weight x : ℤ) *
+        ∑ j ∈ terms m, coefficient b m j * ((fails b x).choose j : ℤ) := by
+      apply sum_le_sum
+      intro x hx
+      have he := (mem_filter.mp hx).2
+      have h := majorant b (mem_range.mp hb) m (Nat.le_of_lt_succ (mem_range.mp hm))
+        (fails b x) ((card_filter_le _ _).trans_eq he)
+      simp only [← he, hall b x] at h
+      have h' := mul_le_mul_of_nonneg_left h (Int.natCast_nonneg (weight x))
+      simpa only [he, mul_ite, mul_zero, mul_comm denominator] using h'
+    _ = _ := by
+      simp_rw [mul_sum]
+      rw [sum_comm]
+      apply sum_congr rfl
+      intro j _
+      apply sum_congr rfl
+      intro x _
+      dsimp [fails]
+      ring
+
+/-- Thresholds that use the same majorant can share one aggregate moment
+for each order. The certificate need only record the pooled moments. -/
+theorem pool_moments_by_majorant {T G : Type*} [DecidableEq G]
+    (thresholds : Finset T) (tag : T → G) (orders : G → Finset Nat)
+    (coefficient : G → Nat → ℤ) (moment : T → Nat → ℤ) :
+    (∑ t ∈ thresholds, ∑ j ∈ orders (tag t), coefficient (tag t) j * moment t j) =
+      ∑ g ∈ thresholds.image tag, ∑ j ∈ orders g, coefficient g j *
+        (∑ t ∈ thresholds with tag t = g, moment t j) := by
+  rw [← sum_fiberwise_of_maps_to (g := tag) (t := thresholds.image tag)
+    (fun t ht => mem_image_of_mem tag ht)]
+  apply sum_congr rfl
+  intro g _
+  calc
+    _ = ∑ t ∈ thresholds with tag t = g, ∑ j ∈ orders g, coefficient g j * moment t j := by
+      apply sum_congr rfl
+      intro t ht
+      rw [(mem_filter.mp ht).2]
+    _ = _ := by
+      rw [sum_comm]
+      simp_rw [mul_sum]
+
+/-- Coefficients use the binomial basis. The recorded moments can be checked
+separately from this row's polynomial and contribution to the budget. -/
+structure MomentRow where
+  available : Nat
+  coefficients : List ℤ
+  moments : List Nat
+
+@[expose] def MomentRow.evaluate (r : MomentRow) (failures : Nat) : ℤ :=
+  ((List.range r.coefficients.length).map
+    (fun j => r.coefficients[j]?.getD 0 * (failures.choose j : ℤ))).sum
+
+@[expose] def MomentRow.valid (r : MomentRow) (scale : Nat) : Bool :=
+  (List.range (r.available + 1)).all fun n =>
+    decide ((if n = r.available then (scale : ℤ) else 0) ≤ r.evaluate n)
+
+@[expose] def MomentRow.contribution (r : MomentRow) : ℤ :=
+  ((List.range r.coefficients.length).map
+    (fun j => r.coefficients[j]?.getD 0 * ((r.moments[j]?.getD 0 : Nat) : ℤ))).sum
+
+theorem MomentRow.evaluate_eq_sum (r : MomentRow) (failures : Nat) :
+    r.evaluate failures =
+      ∑ j ∈ range r.coefficients.length, r.coefficients[j]?.getD 0 * (failures.choose j : ℤ) := by
+  rw [MomentRow.evaluate, ← List.sum_toFinset _ List.nodup_range, List.toFinset_range]
+
+theorem MomentRow.contribution_eq_sum (r : MomentRow) :
+    r.contribution =
+      ∑ j ∈ range r.coefficients.length,
+        r.coefficients[j]?.getD 0 * ((r.moments[j]?.getD 0 : Nat) : ℤ) := by
+  rw [MomentRow.contribution, ← List.sum_toFinset _ List.nodup_range, List.toFinset_range]
+
+theorem MomentRow.valid_sound (r : MomentRow) (scale : Nat) (h : r.valid scale = true)
+    {n : Nat} (hn : n ≤ r.available) :
+    (if n = r.available then (scale : ℤ) else 0) ≤ r.evaluate n :=
+  of_decide_eq_true (List.all_eq_true.mp h n (List.mem_range.mpr (Nat.lt_succ_of_le hn)))
+
 private theorem binEntropy_le_tangent {p q : ℝ} (hp : p ∈ Set.Icc 0 1)
     (hq : q ∈ Set.Ioo 0 1) :
     Real.binEntropy p ≤ Real.binEntropy q + (Real.log (1 - q) - Real.log q) * (p - q) := by
