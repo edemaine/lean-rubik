@@ -228,6 +228,59 @@ theorem stratified_moment_eq_palette_mul_mask {A P B I : Type*}
       simp [hm, hq]
     · simp [hm]
 
+/-- First moments have no relative-permutation data. Accumulate the weight
+of each proposal label before applying its tail-atlas count. -/
+theorem stratified_first_moment_eq_label_masses {A P B I T : Type*}
+    [Fintype A] [Fintype P] [Fintype B] [Fintype I] [DecidableEq I]
+    [Fintype T] [DecidableEq T]
+    (weight : A → P → Nat) (eligible : A → P → Finset I) (label : A → I → T)
+    (tail : T → B → Bool) (transport : A → I → Equiv.Perm B) (m : Nat) :
+    (∑ a : A, ∑ p ∈ univ with (eligible a p).card = m,
+      ∑ b : B, weight a p *
+        ((eligible a p).filter fun i => tail (label a i) (transport a i b) = true).card) =
+    ∑ t : T, (univ.filter fun b : B => tail t b = true).card *
+      ∑ a : A, ∑ p ∈ univ with (eligible a p).card = m,
+        weight a p * ((eligible a p).filter fun i => label a i = t).card := by
+  classical
+  let atlas (t : T) := (univ.filter fun b : B => tail t b = true).card
+  let palette (t : T) (a : A) (p : P) := ((eligible a p).filter fun i => label a i = t).card
+  have row (a : A) (p : P) :
+      (∑ b : B, weight a p *
+        ((eligible a p).filter fun i => tail (label a i) (transport a i b) = true).card) =
+      ∑ t : T, atlas t * (weight a p * palette t a p) := by
+    calc
+      _ = ∑ i ∈ eligible a p, weight a p * atlas (label a i) := by
+        simp only [atlas, card_filter, mul_sum]
+        rw [sum_comm]
+        apply sum_congr rfl
+        intro i _
+        exact Fintype.sum_equiv (transport a i) _ _ (fun _ => rfl)
+      _ = _ := by
+        rw [← sum_fiberwise_of_maps_to (g := label a) (t := (univ : Finset T))
+          (fun _ _ => mem_univ _)]
+        apply sum_congr rfl
+        intro t _
+        calc
+          _ = ∑ i ∈ (eligible a p).filter (fun i => label a i = t), weight a p * atlas t := by
+            apply sum_congr rfl
+            intro i hi
+            rw [(mem_filter.mp hi).2]
+          _ = _ := by
+            rw [sum_const, nsmul_eq_mul]
+            change palette t a p * (weight a p * atlas t) = _
+            ac_rfl
+  simp only [row]
+  change (∑ a : A, ∑ p ∈ univ with (eligible a p).card = m,
+    ∑ t : T, atlas t * (weight a p * palette t a p)) = _
+  conv_lhs => enter [2, a]; rw [sum_comm]
+  rw [sum_comm]
+  apply sum_congr rfl
+  intro t _
+  change (∑ a : A, ∑ p ∈ univ with (eligible a p).card = m,
+    atlas t * (weight a p * palette t a p)) = atlas t *
+      ∑ a : A, ∑ p ∈ univ with (eligible a p).card = m, weight a p * palette t a p
+  simp only [mul_sum]
+
 /-- A change of coordinates in the tail masks removes any common input
 permutation. The tail factor depends only on the selected routes' relative
 permutations and their individual threshold tests. -/
