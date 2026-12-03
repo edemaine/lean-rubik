@@ -75,7 +75,7 @@ end Rubik.PackedPaletteWords
 
 namespace Rubik.Cube.Slotnet61
 
-open Network PackedPaletteWords
+open Network PackedPaletteWords PackedDigits
 
 def adjacentPair (k : Fin 23) : Fin 24 × Fin 24 :=
   (⟨23 - k.val, by omega⟩, ⟨22 - k.val, by omega⟩)
@@ -134,5 +134,44 @@ theorem adjacentSplitterBranch_mask {a b : Nat} (j : Fin 24) (bit : Bool)
       eval bitSwap (split24[j] bit) (word.mask both) := by
   rw [runAdjacent_mask_eq_swaps]
   exact eval_bitSwap_congr _ _ (Equiv.ext (adjacentSplitterBranch_wires j bit)) _
+
+/-- Sort the wire labels and reverse the recorded word to realize the
+permutation. The selected word has one adjacent swap per inversion. -/
+def compactAdjacentSplitterBranch (j : Fin 24) (bit : Bool) : List (Fin 23) :=
+  let permutation := wirePermutation (split24[j] bit)
+  let initial := List.ofFn fun i : Fin 24 =>
+    23 - (permutation.symm ⟨23 - i.val, by omega⟩).val
+  ((List.range 24).foldl (fun (labels, word) i =>
+    let span := labels.idxOf i - i
+    let path := (List.range span).map (fun k => Fin.ofNat 23 (i + k))
+    (labels.take i ++ i :: (labels.drop i).erase i, path ++ word))
+    (initial, ([] : List (Fin 23)))).2
+
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 32768 in
+theorem compactAdjacentSplitterBranch_wires (j : Fin 24) (bit : Bool) (i : Fin 24) :
+    wirePermutation ((compactAdjacentSplitterBranch j bit).map adjacentPair) i =
+      wirePermutation (split24[j] bit) i := by
+  revert j bit i
+  decide +kernel
+
+theorem compactAdjacentSplitterBranch_eq_run {a b : Nat} (j : Fin 24) (bit : Bool)
+    (word : Word 24 a b) :
+    runAdjacent ((compactAdjacentSplitterBranch j bit).map Fin.val) word =
+      runAdjacent ((adjacentSplitterBranch j bit).map Fin.val) word := by
+  apply Word.mask_injective
+  apply Prod.ext
+  all_goals
+    dsimp only
+    rw [runAdjacent_mask_eq_swaps, adjacentSplitterBranch_mask]
+    exact eval_bitSwap_congr _ _ (Equiv.ext (compactAdjacentSplitterBranch_wires j bit)) _
+
+theorem compactPaletteStep_plane {a b : Nat} (j : Fin 24)
+    (counts : List Nat) (word : Word 24 a b) :
+    planeCount word.rank (packedPaletteStep 24 a b ((compactAdjacentSplitterBranch j false).map Fin.val)
+      ((compactAdjacentSplitterBranch j true).map Fin.val) counts) =
+    planeCount word.rank (packedPaletteStep 24 a b ((adjacentSplitterBranch j false).map Fin.val)
+      ((adjacentSplitterBranch j true).map Fin.val) counts) := by
+  simp only [packedPaletteStep_sound, compactAdjacentSplitterBranch_eq_run]
 
 end Rubik.Cube.Slotnet61

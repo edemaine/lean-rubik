@@ -193,6 +193,27 @@ def Word.mask (both : Bool) {n a b : Nat} : Word n a b → BitVec n
   | .first tail => BitVec.cons true (tail.mask both)
   | .second tail => BitVec.cons both (tail.mask both)
 
+theorem Word.mask_injective (n a b : Nat) :
+    Function.Injective (fun w : Word n a b => (w.mask true, w.mask false)) := by
+  induction n generalizing a b with
+  | zero =>
+    intro x y _
+    cases x
+    cases y
+    rfl
+  | succ n ih =>
+    intro x y h
+    have marked := congrArg (fun p : BitVec (n + 1) × BitVec (n + 1) => p.1.msb) h
+    have first := congrArg (fun p : BitVec (n + 1) × BitVec (n + 1) => p.2.msb) h
+    have tail := congrArg (fun p : BitVec (n + 1) × BitVec (n + 1) =>
+      (p.1.setWidth n, p.2.setWidth n)) h
+    cases x <;> cases y <;>
+      simp only [Word.mask, BitVec.msb_cons, BitVec.setWidth_cons, Bool.false_eq_true,
+        Bool.true_eq_false] at marked first tail
+    · exact congrArg Word.other (ih _ _ tail)
+    · exact congrArg Word.first (ih _ _ tail)
+    · exact congrArg Word.second (ih _ _ tail)
+
 private theorem swapBits_extend {n : Nat} (a b : Fin n) (s : Bool) (x : BitVec n) :
     swapBits (Fin.castSucc a) (Fin.castSucc b) (BitVec.cons s x) =
       BitVec.cons s (swapBits a b x) := by
