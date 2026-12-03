@@ -71,6 +71,26 @@ theorem sum_firstOverlap_penalty {X : Type*} [Fintype X] (tag : X → Fin 4) :
   congr 1
   omega
 
+/-- Count first-finisher failures after a prefix from just the three positive
+overlap-class populations, measured on the original inputs. -/
+theorem sum_firstFinisher_by_input_classes {R X Y : Type*} [Fintype R] [Fintype Y]
+    (cut : R → X) (tag : X → Fin 4) (a b : X → Y → StandardBadSets)
+    (ha : ∀ x y, (a x y).sixEach) (hb : ∀ x y, (b x y).sixEach)
+    (hoverlap : ∀ x y, ((a x y).first ∩ (b x y).first).card = 2 * (tag x).val) :
+    (∑ r : R, ∑ y : Y, (a (cut r) y).count (b (cut r) y) .firstFinisher) =
+      Fintype.card Y * (4824 * Fintype.card R + 8192 *
+        ((univ.filter (fun r => tag (cut r) = 1)).card +
+          2 * (univ.filter (fun r => tag (cut r) = 2)).card +
+          3 * (univ.filter (fun r => tag (cut r) = 3)).card)) := by
+  have heq (x : X) (y : Y) :
+      (a x y).count (b x y) .firstFinisher = 4824 + 8192 * (tag x).val := by
+    rw [firstFinisher_count _ _ (ha x y) (hb x y), hoverlap]
+    have h := (tag x).isLt
+    omega
+  simp_rw [heq, sum_const, card_univ, nsmul_eq_mul]
+  rw [← mul_sum]
+  exact congrArg (Fintype.card Y * ·) (sum_firstOverlap_penalty (tag ∘ cut))
+
 /-- Simultaneous bad palettes for two fixed proposals depend on their
 relative permutation. The choice of the first proposal as origin is free. -/
 theorem jointBad_card_relative {T : Type*} [Fintype T] (bad : T → Bool)

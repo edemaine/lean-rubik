@@ -127,7 +127,43 @@ def write_geometry(path):
             np.asarray(values, dtype=kind).tofile(output)
         routes.tofile(output)
         tail.tofile(output)
-    return first.population, early_counts
+    return first.population, early_counts, cuts
+
+
+def write_overlap_class_certificate(work, cuts, tags, masses):
+    assert len(cuts) == len(tags) and np.all(tags < 4)
+    path = work / "overlap-classes-positive.bin"
+    with path.open("wb") as output:
+        for tag in (1, 2, 3):
+            bitmap = np.zeros(1 << 24, dtype=np.uint8)
+            bitmap[cuts[tags == tag]] = 1
+            output.write(np.packbits(bitmap, bitorder="little").tobytes())
+    name = json.dumps(path.resolve().as_posix(), ensure_ascii=False)
+    rows = ", ".join(map(str, masses[1:]))
+    source = f'''module
+import all Rubik.Slotnet61LookaheadFirstGoodPrefix
+import Rubik.Slotnet61LookaheadPacket
+import Mathlib.Tactic
+
+open Rubik.Cube.Slotnet61.Lookahead
+
+private def classes : List Nat := choice_packet% {name} 16777216 3
+private def mass (tag : Fin 3) : Nat := ![{rows}] tag
+
+set_option maxRecDepth 32768 in
+set_option maxHeartbeats 0 in
+private theorem classMass_checked (tag : Fin 3) :
+    countPow 24 (singletonInput (classes[tag.val]?.getD 0)) = mass tag := by
+  fin_cases tag <;> decide +kernel
+
+private theorem classMass_exact (tag : Fin 3) :
+    Nat.card {{x : BitVec 24 // x.cpop.toNat = 8 ∧
+      (classes[tag.val]?.getD 0).testBit (firstGoodAfterPrefix x).toNat = true}} = mass tag :=
+  count_singleton_input _ _ _ (fun _ => Iff.rfl) (classMass_checked tag)
+
+#print axioms classMass_exact
+'''
+    (work / "OverlapClassWeightsChecked.lean").write_text(source, encoding="utf-8", newline=chr(10))
 
 
 def main():
@@ -140,16 +176,17 @@ def main():
     args = parser.parse_args()
     args.work.mkdir(parents=True, exist_ok=True)
     geometry = args.work / "geometry.bin"
-    first_population, early_counts = write_geometry(geometry)
+    first_population, early_counts, cuts = write_geometry(geometry)
     executable = (args.work / "count_first_good.exe").resolve()
     source = Path(__file__).with_suffix(".cpp")
     subprocess.run([os.environ.get("CXX", "g++"), "-O3", "-march=native", "-std=c++20",
                     "-fopenmp", str(source), "-o", str(executable)], check=True)
     log = args.work / "census.log"
+    tag_file = args.work / "overlap-class-tags.bin"
     with log.open("w", encoding="ascii") as output:
         cmd = [str(executable), str(geometry)]
         if args.constant_overlap:
-            cmd.append("--constant-overlap")
+            cmd.extend(["--constant-overlap", str(first_population), str(tag_file.resolve())])
         elif args.first_overlap:
             cmd.append("--first-overlap")
         subprocess.run(cmd, stdout=output, check=True,
@@ -161,6 +198,7 @@ def main():
         assert label == "overlap-classes" and len(raw_masses) == 4
         class_masses = list(map(int, raw_masses))
         assert sum(class_masses) == first_population
+        write_overlap_class_certificate(args.work, cuts, np.fromfile(tag_file, np.uint8), class_masses)
     row = rows[-1].split()
     population = int(row[1])
     counts = list(map(int, row[2:14]))

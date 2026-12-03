@@ -182,6 +182,8 @@ int main(int argc,char**argv) {
     const std::string_view mode=argc>=3?argv[2]:"";
     const bool constantOverlap=mode=="--constant-overlap";
     const bool marginal=mode=="--first-overlap" || constantOverlap;
+    std::vector<uint8_t> classTags;
+    if(constantOverlap && argc>=5) classTags.resize(len.size());
     const auto pairPrices=constantOverlap?makePairPrices():PairPrices{};
     unsigned begin=argc>=3 && !marginal?std::stoul(argv[2]):0;
     unsigned end=argc>=4?std::min<unsigned>(len.size(),std::stoul(argv[3])):len.size();
@@ -205,6 +207,7 @@ int main(int argc,char**argv) {
                 if(constantOverlap) {
                     group=classifyOverlap(options);
                     worker.classMass[group.tag]+=mass[x];
+                    if(!classTags.empty()) classTags[x]=group.tag;
                     local.stages[3]=masks.size()*(4824+8192*group.tag);
                     destinations.resize(options.size());
                     bits.resize(options.size());
@@ -288,5 +291,10 @@ int main(int argc,char**argv) {
         std::cout<<"overlap-classes";
         for(Count mass:total.classMass) std::cout<<' '<<mass;
         std::cout<<std::endl;
+    }
+    if(!classTags.empty()) {
+        std::ofstream output(argv[4],std::ios::binary);
+        output.write(reinterpret_cast<const char*>(classTags.data()),classTags.size());
+        if(!output) return 1;
     }
 }
