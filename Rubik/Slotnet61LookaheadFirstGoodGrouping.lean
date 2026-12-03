@@ -49,6 +49,28 @@ theorem sum_firstFinisher_by_overlap_class {X Y : Type*} [Fintype X] [Fintype Y]
       intro x hx
       rw [(mem_filter.mp hx).2]
 
+/-- The relative first-finisher cost uses only the three positive classes.
+The baseline is charged uniformly, including on the zero-overlap class. -/
+theorem sum_firstOverlap_penalty {X : Type*} [Fintype X] (tag : X → Fin 4) :
+    (∑ x : X, (4824 + 8192 * (tag x).val)) =
+      4824 * Fintype.card X + 8192 *
+        ((univ.filter (fun x => tag x = 1)).card +
+          2 * (univ.filter (fun x => tag x = 2)).card +
+          3 * (univ.filter (fun x => tag x = 3)).card) := by
+  rw [sum_add_distrib, ← mul_sum]
+  simp only [sum_const, card_univ, nsmul_eq_mul, Nat.mul_comm _ 4824]
+  have h : (∑ x : X, (tag x).val) =
+      ∑ t : Fin 4, (univ.filter (fun x => tag x = t)).card * t.val := by
+    calc
+      _ = ∑ t : Fin 4, ∑ x ∈ univ with tag x = t, t.val :=
+        (sum_fiberwise' univ tag Fin.val).symm
+      _ = _ := by simp
+  rw [h, Fin.sum_univ_four]
+  simp only [Fin.val_zero, Nat.mul_zero, Nat.zero_add]
+  congr 1
+  congr 1
+  omega
+
 /-- Simultaneous bad palettes for two fixed proposals depend on their
 relative permutation. The choice of the first proposal as origin is free. -/
 theorem jointBad_card_relative {T : Type*} [Fintype T] (bad : T → Bool)
