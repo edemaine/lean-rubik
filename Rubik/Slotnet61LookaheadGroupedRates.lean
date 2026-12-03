@@ -16,6 +16,28 @@ open Finset Network TwoOptionNetwork
 
 set_option maxRecDepth 4096
 
+private theorem tailReference_ordinal (y : CoarseTail) :
+    tailOrdinal (tailReference y) = y :=
+  congrArg Prod.fst (Equiv.symm_apply_apply tailDomain _)
+
+/-- A fixed permutation of the residual wires permutes the coarse masks
+even when its action on the hidden palettes is discarded. -/
+noncomputable def tailOrdinalPerm (p : Equiv.Perm (Fin 16)) : Equiv.Perm CoarseTail := by
+  let f (p : Equiv.Perm (Fin 16)) (y : CoarseTail) :=
+    tailOrdinal (permuteRight p (tailReference y))
+  have cancel (p : Equiv.Perm (Fin 16)) (y : CoarseTail) : f p.symm (f p y) = y := by
+    calc
+      _ = tailOrdinal (permuteRight p.symm (permuteRight p (tailReference y))) :=
+        (permuteRight_tailOrdinal_eq _ _ _).2 (tailReference_ordinal (f p y))
+      _ = y := by
+        change tailOrdinal ((permuteRight p).symm (permuteRight p (tailReference y))) = y
+        rw [Equiv.symm_apply_apply, tailReference_ordinal]
+  exact ⟨f p, f p.symm, cancel p, fun y => by simpa only [Equiv.symm_symm] using cancel p.symm y⟩
+
+theorem tailOrdinalPerm_apply (p : Equiv.Perm (Fin 16)) (r : RightColoring) :
+    tailOrdinalPerm p (tailOrdinal r) = tailOrdinal (permuteRight p r) :=
+  (permuteRight_tailOrdinal_eq _ _ _).2 (tailReference_ordinal (tailOrdinal r))
+
 /-- Fixing the first mask and first word fixes the first finisher's bad
 palettes throughout the tail-mask fiber. -/
 theorem CoarseProposal.first_bad_congr {k l : FirstGoodKey}
