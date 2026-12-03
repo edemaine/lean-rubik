@@ -83,6 +83,7 @@ theorem column{stage:02}_sound (color : Bool) (wire : Fin 24) :
 
 
 def emit_assembly(folder, stage, width):
+    depth = width.bit_length()
     source = f"""module
 
 public import {MODULE}.Stage{stage:02}
@@ -90,27 +91,39 @@ public import Rubik.Slotnet61LookaheadPaletteColumnCounts
 
 public section
 namespace {NAMESPACE}
-open Network
+open Network TwoOptionNetwork
 
 /-- The certified columns give the exact bad continuation count at the cut. -/
 theorem counts_sound (x : PaletteState) :
-    countSetBits {width} (paletteMatchBitmap {width} column{stage:02} x) =
-      continuationCount firstPaletteTerminal ((split24.drop {stage}).map paletteStep) x :=
-  paletteCountFromColumns _ _ column{stage:02}_sound x
+    countSetBitsSparse {depth} {width} (paletteMatchBitmap {width} column{stage:02} x) =
+      continuationCount firstPaletteTerminal ((split24.drop {stage}).map paletteStep) x := by
+  rw [countSetBitsSparse_eq]
+  exact paletteCountFromColumns _ _ column{stage:02}_sound x
+
+theorem counts_words (input : Fin 24 → Color) :
+    ∃ words : Finset (List Bool),
+      (∀ word, word ∈ words ↔ word.length = (split24.drop {stage}).length ∧
+        firstPaletteTerminal
+          (firstPaletteState (eval colorSwap (chosenSwaps (split24.drop {stage}) word) input)) = true) ∧
+      words.card = countSetBitsSparse {depth} {width} (paletteMatchBitmap {width} column{stage:02}
+        (firstPaletteState input)) := by
+  simp only [countSetBitsSparse_eq]
+  exact paletteColumn_counts_words _ _ column{stage:02}_sound input
 """
     if stage == 2:
         source += f"""
-/-- The true branch of stage two is the continuation label used by the policy. -/
-theorem onCounts_sound (x : PaletteState) :
-    countSetBits {width // 2} (paletteMatchBitmap {width // 2} column03
-      (paletteStep split24[2] true x)) =
+/-- Query either label of stage two separately. -/
+theorem labelCounts_sound (label : Bool) (x : PaletteState) :
+    countSetBitsSparse {depth - 1} {width // 2} (paletteMatchBitmap {width // 2} column03
+      (paletteStep split24[2] label x)) =
       continuationCount firstPaletteTerminal ((split24.drop 3).map paletteStep)
-        (paletteStep split24[2] true x) :=
-  paletteCountFromColumns _ _ column03_sound _
+        (paletteStep split24[2] label x) := by
+  rw [countSetBitsSparse_eq]
+  exact paletteCountFromColumns _ _ column03_sound _
 """
-    audit = "\n#print axioms counts_sound\n"
+    audit = "\n#print axioms counts_sound\n#print axioms counts_words\n"
     if stage == 2:
-        audit += "#print axioms onCounts_sound\n"
+        audit += "#print axioms labelCounts_sound\n"
     (folder / "Checked.lean").write_text(
         source + audit + f"\nend {NAMESPACE}\n", encoding="utf-8", newline="\n"
     )

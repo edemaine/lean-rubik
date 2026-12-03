@@ -12,7 +12,7 @@ Counting its set bits returns the multiplicity, including coincident routes. -/
 
 namespace Rubik.Cube.Slotnet61.Lookahead
 
-open Network
+open Network TwoOptionNetwork
 
 /-- Mark the rows whose group and palette flags both agree with the query. -/
 def paletteMatchBitmap (width : Nat) (column : Bool → Fin 24 → Nat) (x : PaletteState) : Nat :=
@@ -92,5 +92,21 @@ theorem paletteCountFromColumns (stages : List (SwapOptions 24))
       simp only [List.get_eq_getElem, beq_iff_eq, decide_eq_true_eq]
       rfl
     _ = rows.count x := by rw [hrows]
+
+/-- The query counts words on the original coloring, even when two words
+act identically on its group and palette flags. -/
+theorem paletteColumn_counts_words (stages : List (SwapOptions 24))
+    (column : Bool → Fin 24 → Nat)
+    (checked : ∀ color wire, column color wire = paletteColumn color stages wire)
+    (input : Fin 24 → Color) :
+    ∃ words : Finset (List Bool),
+      (∀ word, word ∈ words ↔ word.length = stages.length ∧
+        firstPaletteTerminal
+          (firstPaletteState (eval colorSwap (chosenSwaps stages word) input)) = true) ∧
+      words.card = countSetBits (6 * 2 ^ stages.length)
+        (paletteMatchBitmap (6 * 2 ^ stages.length) column (firstPaletteState input)) := by
+  obtain ⟨words, mem, count⟩ := paletteSparseBackward_counts_words stages input
+  refine ⟨words, mem, ?_⟩
+  rw [count, paletteSparseBackward_sound, paletteCountFromColumns _ _ checked]
 
 end Rubik.Cube.Slotnet61.Lookahead
