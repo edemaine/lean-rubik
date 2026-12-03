@@ -2,6 +2,8 @@ module
 
 public import Rubik.PackedPaletteWords
 public import Rubik.PackedPlaneCounts
+public import Rubik.Slotnet61Routing
+import Mathlib.Tactic
 
 /-! A backward layer pulls back each count plane along the branch words
 and adds the two results. It operates on packed blocks of states. -/
@@ -16,14 +18,16 @@ def runAdjacent {n a b : Nat} (swaps : List Nat) (word : Word n a b) : Word n a 
   swaps.foldl (fun w k => swapAdjacent k w) word
 
 def pullAdjacentBitmap (n a b : Nat) (swaps : List Nat) (bits : Nat) : Nat :=
-  swaps.foldr (swapBitmap n a b) bits
+  swaps.foldr (fun k data => forceNat data (swapBitmap n a b k)) bits
 
 theorem pullAdjacentBitmap_testBit {n a b : Nat} (swaps : List Nat) (bits : Nat) (word : Word n a b) :
     (pullAdjacentBitmap n a b swaps bits).testBit word.rank = bits.testBit (runAdjacent swaps word).rank := by
   induction swaps generalizing word with
   | nil => rfl
   | cons k swaps ih =>
-    simp only [pullAdjacentBitmap, List.foldr_cons, swapBitmap_testBit]
+    change (forceNat (pullAdjacentBitmap n a b swaps bits) (swapBitmap n a b k)).testBit word.rank =
+      bits.testBit (runAdjacent swaps (swapAdjacent k word)).rank
+    rw [forceNat_eq, swapBitmap_testBit]
     exact ih (swapAdjacent k word)
 
 def packedPaletteStep (n a b : Nat) (off on : List Nat) (counts : List Nat) : List Nat :=
@@ -68,3 +72,67 @@ theorem packedPaletteBackward_sound {n a b : Nat} (terminal : List Nat)
     simp only [packedPaletteBackward, adjacentContinuationCount, packedPaletteStep_sound, ih]
 
 end Rubik.PackedPaletteWords
+
+namespace Rubik.Cube.Slotnet61
+
+open Network PackedPaletteWords
+
+def adjacentPair (k : Fin 23) : Fin 24 × Fin 24 :=
+  (⟨23 - k.val, by omega⟩, ⟨22 - k.val, by omega⟩)
+
+/-- An endpoint transposition follows a path of adjacent wires and then
+retraces the path up to its final edge. -/
+def adjacentExpansion (p : Fin 24 × Fin 24) : List (Fin 23) :=
+  let low := 23 - max p.1.val p.2.val
+  let length := max p.1.val p.2.val - min p.1.val p.2.val
+  let path := (List.range length).map fun k => Fin.ofNat 23 (low + k)
+  path ++ path.dropLast.reverse
+
+def adjacentSplitterBranch (j : Fin 24) (bit : Bool) : List (Fin 23) :=
+  (split24[j] bit).flatMap adjacentExpansion
+
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 32768 in
+/-- Check the schedule on wire indices once. This check is independent
+of which palette or count table is transported through the schedule. -/
+theorem adjacentSplitterBranch_wires (j : Fin 24) (bit : Bool) (i : Fin 24) :
+    wirePermutation ((adjacentSplitterBranch j bit).map adjacentPair) i =
+      wirePermutation (split24[j] bit) i := by
+  revert j bit i
+  decide +kernel
+
+theorem runAdjacent_mask_eq_swaps {a b : Nat} (swaps : List (Fin 23)) (word : Word 24 a b) (both : Bool) :
+    (runAdjacent (swaps.map Fin.val) word).mask both =
+      eval bitSwap (swaps.map adjacentPair) (word.mask both) := by
+  induction swaps generalizing word with
+  | nil => rfl
+  | cons k rest ih =>
+    simp only [runAdjacent, List.map_cons, List.foldl_cons, eval_cons, Equiv.Perm.mul_apply]
+    change (runAdjacent (rest.map Fin.val) (swapAdjacent k.val word)).mask both = _
+    rw [ih, swapAdjacent_mask _ _ _ (by omega)]
+    rfl
+
+private theorem eval_bitSwap_congr {n : Nat} (s t : List (Fin n × Fin n))
+    (h : wirePermutation s = wirePermutation t) (x : BitVec n) :
+    eval bitSwap s x = eval bitSwap t x := by
+  let flags (i : Fin n) := x.getLsbD i.val
+  have eq : Network.pack flags = x := by
+    apply BitVec.eq_of_getLsbD_eq
+    intro i hi
+    exact Network.getLsbD_pack _ ⟨i, hi⟩
+  calc
+    _ = Network.pack (eval colorSwap s flags) := by
+      simpa only [Function.id_comp, eq] using
+        (packing_commutes (flag := id) s flags).symm
+    _ = Network.pack (eval colorSwap t flags) := by rw [colorSwap_word, colorSwap_word, h]
+    _ = _ := by
+      simpa only [Function.id_comp, eq] using packing_commutes (flag := id) t flags
+
+theorem adjacentSplitterBranch_mask {a b : Nat} (j : Fin 24) (bit : Bool)
+    (word : Word 24 a b) (both : Bool) :
+    (runAdjacent ((adjacentSplitterBranch j bit).map Fin.val) word).mask both =
+      eval bitSwap (split24[j] bit) (word.mask both) := by
+  rw [runAdjacent_mask_eq_swaps]
+  exact eval_bitSwap_congr _ _ (Equiv.ext (adjacentSplitterBranch_wires j bit)) _
+
+end Rubik.Cube.Slotnet61

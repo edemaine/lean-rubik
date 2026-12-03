@@ -26,33 +26,28 @@ def secondWidth (n a b : Nat) (width : Nat → Nat → Nat → Nat) : Nat :=
   if b = 0 then 0 else width n a (b - 1)
 
 /-- Number of lanes, including zero-width blocks for infeasible counts. -/
-def width : Nat → Nat → Nat → Nat
-  | 0, a, b => if a = 0 ∧ b = 0 then 1 else 0
-  | n + 1, a, b => width n a b +
-      (if a = 0 then 0 else width n (a - 1) b) +
-      (if b = 0 then 0 else width n a (b - 1))
-
-theorem width_succ (n a b : Nat) :
-    width (n + 1) a b = width n a b + firstWidth n a b width + secondWidth n a b width := rfl
+def width (n a b : Nat) : Nat :=
+  (n.descFactorial (a + b) / (a + b).factorial) *
+    ((a + b).descFactorial a / a.factorial)
 
 theorem width_eq_choose (n a b : Nat) :
     width n a b = n.choose (a + b) * (a + b).choose a := by
-  induction n generalizing a b with
-  | zero =>
-    cases a <;> cases b <;> simp [width, Nat.choose_eq_zero_of_lt]
-  | succ n ih =>
-    cases a <;> cases b
-    · simp [width, ih]
-    · simp [width, ih, Nat.choose_succ_succ', Nat.add_comm]
-    · simp [width, ih, Nat.choose_succ_succ', Nat.add_comm]
-    · rename_i a b
-      let k := a + b + 1
-      have h₁ : a + 1 + (b + 1) = k + 1 := by dsimp [k]; omega
-      have h₂ : a + (b + 1) = k := by dsimp [k]; omega
-      have h₃ : a + 1 + b = k := by dsimp [k]; omega
-      simp only [width, Nat.succ_ne_zero, ite_false, Nat.add_sub_cancel, ih, h₁, h₂, h₃,
-        Nat.choose_succ_succ']
-      ring
+  simp only [width, ← Nat.choose_eq_descFactorial_div_factorial]
+
+theorem width_succ (n a b : Nat) :
+    width (n + 1) a b = width n a b + firstWidth n a b width + secondWidth n a b width := by
+  cases a <;> cases b
+  · simp [width_eq_choose, firstWidth, secondWidth]
+  · simp [width_eq_choose, firstWidth, secondWidth, Nat.choose_succ_succ', Nat.add_comm]
+  · simp [width_eq_choose, firstWidth, secondWidth, Nat.choose_succ_succ', Nat.add_comm]
+  · rename_i a b
+    let k := a + b + 1
+    have h₁ : a + 1 + (b + 1) = k + 1 := by dsimp [k]; omega
+    have h₂ : a + (b + 1) = k := by dsimp [k]; omega
+    have h₃ : a + 1 + b = k := by dsimp [k]; omega
+    simp only [width_eq_choose, firstWidth, secondWidth, Nat.succ_ne_zero, ite_false, Nat.add_sub_cancel,
+      h₁, h₂, h₃, Nat.choose_succ_succ']
+    ring
 
 def Word.rank {n a b : Nat} : Word n a b → Nat
   | .nil => 0
@@ -80,9 +75,10 @@ theorem exists_rank (n a b : Nat) (i : Nat) (hi : i < width n a b) :
   | zero =>
     by_cases h : a = 0 ∧ b = 0
     · obtain ⟨rfl, rfl⟩ := h
-      have : i = 0 := by simpa [width, Nat.lt_one_iff] using hi
+      have : i = 0 := by simpa [width_eq_choose, Nat.lt_one_iff] using hi
       exact ⟨.nil, this.symm⟩
-    · simp [width, h] at hi
+    · have hs : 0 < a + b := by omega
+      simp [width_eq_choose, Nat.choose_eq_zero_of_lt hs] at hi
   | succ n ih =>
     rw [width_succ] at hi
     by_cases h₀ : i < width n a b
@@ -308,7 +304,8 @@ def swapLeadingBlocks (n a b : Nat) (data : Nat) : Nat :=
 def swapBitmap : Nat → Nat → Nat → Nat → Nat → Nat
   | n + 2, a, b, 0, data => swapLeadingBlocks n a b data
   | n + 1, a, b, k + 1, data =>
-    join n a b fun p => child (fun a' b' => swapBitmap n a' b' k (block n a b data p)) a b p
+    if data = 0 then 0 else
+      join n a b fun p => child (fun a' b' => swapBitmap n a' b' k (block n a b data p)) a b p
   | _, _, _, _, data => data
 
 private theorem join_other {n a b : Nat} (f : Fin 3 → Nat) (w : Word n a b) :
@@ -365,9 +362,41 @@ theorem swapBitmap_testBit {n a b : Nat} (k data : Nat) (word : Word n a b) :
       | .nil => rfl
       | .other _ | .first _ | .second _ => exact swapLeadingBlocks_testBit _ _
     | succ k =>
-      simp only [swapBitmap, swapAdjacent, join_other, join_first, join_second, child, childCounts,
-        Fin.isValue, Fin.reduceEq, Nat.succ_ne_zero, Nat.add_sub_cancel, Nat.sub_zero,
-        false_and, and_false, false_or, or_false, ↓reduceIte, ih,
-        block_other, block_first, block_second]
+      by_cases hd : data = 0
+      · simp [swapBitmap, hd]
+      · simp only [swapBitmap, ite_eq_right hd, swapAdjacent, join_other, join_first, join_second,
+          child, childCounts, Fin.isValue, Fin.reduceEq, Nat.succ_ne_zero, Nat.add_sub_cancel,
+          Nat.sub_zero, false_and, and_false, false_or, or_false, ↓reduceIte, ih,
+          block_other, block_first, block_second]
+
+/-- Replicate a coarse-mask bitmap in the packed ternary coordinates.
+The two marked-symbol branches read the same upper half of the bitmap. -/
+def expandCoarseBitmap : Nat → Nat → Nat → Nat → Nat
+  | 0, _, _, data => lowerBits 1 data
+  | n + 1, a, b, data =>
+    join n a b fun p => child
+      (fun a' b' => expandCoarseBitmap n a' b'
+        (if p = 0 then lowerBits (2 ^ n) data else data >>> (2 ^ n))) a b p
+
+theorem expandCoarseBitmap_testBit {n a b : Nat} (data : Nat) (word : Word n a b) :
+    (expandCoarseBitmap n a b data).testBit word.rank =
+      data.testBit (word.mask true).toNat := by
+  induction word generalizing data with
+  | nil => simp [expandCoarseBitmap, lowerBits_eq_mod, Word.rank, Word.mask]
+  | other word ih =>
+    simp only [expandCoarseBitmap, join_other, child, childCounts, Fin.reduceEq, Fin.isValue,
+      false_and, false_or, ↓reduceIte, Nat.sub_zero, ih, lowerBits_eq_mod,
+      Nat.testBit_mod_two_pow, decide_eq_true (word.mask true).isLt, Bool.true_and,
+      Word.mask, BitVec.toNat_cons', Bool.toNat_false, Nat.zero_shiftLeft, Nat.zero_add]
+  | first word ih =>
+    simp only [expandCoarseBitmap, join_first, child, childCounts, Fin.reduceEq, Fin.isValue,
+      Nat.succ_ne_zero, and_false, false_and, false_or, ↓reduceIte, Nat.add_sub_cancel,
+      Nat.sub_zero, ih, Nat.testBit_shiftRight, Word.mask, BitVec.toNat_cons', Bool.toNat_true,
+      Nat.shiftLeft_eq, Nat.one_mul]
+  | second word ih =>
+    simp only [expandCoarseBitmap, join_second, child, childCounts, Fin.reduceEq, Fin.isValue,
+      Nat.succ_ne_zero, and_false, false_and, or_false, ↓reduceIte, Nat.add_sub_cancel,
+      Nat.sub_zero, ih, Nat.testBit_shiftRight, Word.mask, BitVec.toNat_cons', Bool.toNat_true,
+      Nat.shiftLeft_eq, Nat.one_mul]
 
 end Rubik.PackedPaletteWords
