@@ -3,7 +3,8 @@
 Run from the repository root with NumPy and a C++20 compiler with OpenMP.
 The output provides candidate rates and a kernel-checkable tail packet.
 With --first-overlap, seven splitter counts are upper bounded using only
-the first finisher overlap.
+the first finisher overlap. With --constant-overlap, both nominations
+come from the same overlap class for every tail mask of a given cut state.
 """
 
 import argparse
@@ -133,7 +134,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("work", type=Path)
     parser.add_argument("--jobs", type=int, default=min(20, os.cpu_count() or 1))
-    parser.add_argument("--first-overlap", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--first-overlap", action="store_true")
+    mode.add_argument("--constant-overlap", action="store_true")
     args = parser.parse_args()
     args.work.mkdir(parents=True, exist_ok=True)
     geometry = args.work / "geometry.bin"
@@ -145,11 +148,20 @@ def main():
     log = args.work / "census.log"
     with log.open("w", encoding="ascii") as output:
         cmd = [str(executable), str(geometry)]
-        if args.first_overlap:
+        if args.constant_overlap:
+            cmd.append("--constant-overlap")
+        elif args.first_overlap:
             cmd.append("--first-overlap")
         subprocess.run(cmd, stdout=output, check=True,
                        env=dict(os.environ, OMP_NUM_THREADS=str(args.jobs)))
-    row = log.read_text(encoding="ascii").splitlines()[-1].split()
+    rows = log.read_text(encoding="ascii").splitlines()
+    class_masses = None
+    if args.constant_overlap:
+        label, *raw_masses = rows.pop().split()
+        assert label == "overlap-classes" and len(raw_masses) == 4
+        class_masses = list(map(int, raw_masses))
+        assert sum(class_masses) == first_population
+    row = rows[-1].split()
     population = int(row[1])
     counts = list(map(int, row[2:14]))
     assert population == first_population * 12870 * 70 ** 3
@@ -157,7 +169,11 @@ def main():
     # Stage 24 is already counted relative to its preferred setting.
     assert all(0 <= n <= population for n in counts)
     assert counts[3] * 2 < population
-    if args.first_overlap:
+    if class_masses is not None:
+        assert counts[3] == 12870 * sum(
+            mass * (4824 + 8192 * tag) for tag, mass in enumerate(class_masses)
+        )
+    if args.first_overlap or args.constant_overlap:
         counts[1] = population - counts[1]
         assert all(2 * n <= population for n in counts)
         complemented = {1, 24, 34, 36}
@@ -165,15 +181,17 @@ def main():
     else:
         frequencies = [(stage, min(n, population - n), stage == 24 or 2 * n > population)
                        for stage, n in zip(TRACKED, counts)]
-    (args.work / "frequencies.json").write_text(json.dumps({
-        "population": population, "rates": frequencies,
-    }, indent=2) + "\n", encoding="ascii")
+    output = {"population": population, "rates": frequencies}
+    if class_masses is not None:
+        output["first_overlap_class_masses"] = class_masses
+    (args.work / "frequencies.json").write_text(json.dumps(output, indent=2) + chr(10), encoding="ascii")
 
     def entropy(p):
         return -p * log2(p) - (1 - p) * log2(1 - p) if 0 < p < 1 else 0
 
     coefficient = (61 - len(TRACKED) + sum(entropy(n / population) for _, n, _ in frequencies)) / 4
-    label = "Upper entropy coefficient" if args.first_overlap else "Entropy coefficient"
+    label = ("Upper entropy coefficient" if args.first_overlap or args.constant_overlap
+             else "Entropy coefficient")
     print(f"Population {population}. {label} {coefficient:.12f}.")
 
 

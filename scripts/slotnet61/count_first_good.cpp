@@ -10,6 +10,8 @@
 #ifdef __BMI2__
 #include <immintrin.h>
 #endif
+#include <tuple>
+#include <utility>
 #include <vector>
 #include <omp.h>
 
@@ -34,6 +36,7 @@ struct Choice {
 struct Totals {
     std::array<Count,12> stages{};
     Count all=0;
+    std::array<Count,4> classMass{};
 };
 std::array<uint8_t,256> rank8;
 
@@ -88,6 +91,73 @@ int weighted(unsigned word,const std::array<int,61>& w) {
     for(unsigned j=0;j<6;++j) if(word>>j&1) cost+=w[31+j];
     return cost;
 }
+struct OverlapClass {
+    unsigned tag=3;
+    std::vector<uint64_t> neighbors;
+};
+
+OverlapClass classifyOverlap(const std::vector<Choice>& choices) {
+    // The singleton may be nominated twice, sharing all six bad palettes.
+    if(choices.size()==1) return {3,{1}};
+    assert(choices.size()<64);
+    std::vector<std::array<uint64_t,4>> adjacency(choices.size());
+    std::array<unsigned,4> edges{},vertices{};
+    for(unsigned i=0;i<choices.size();++i) for(unsigned j=i+1;j<choices.size();++j) {
+        const unsigned overlap=choices[i].bad.intersect(choices[j].bad);
+        assert(overlap<=6 && overlap%2==0);
+        const unsigned tag=overlap/2;
+        ++edges[tag];
+        adjacency[i][tag]|=uint64_t(1)<<j;
+        adjacency[j][tag]|=uint64_t(1)<<i;
+    }
+    for(const auto& row:adjacency)
+        for(unsigned tag=0;tag<4;++tag) vertices[tag]+=row[tag]!=0;
+    unsigned tag=0;
+    for(unsigned k=1;k<4;++k)
+        if(std::pair(vertices[k],edges[k])>std::pair(vertices[tag],edges[tag])) tag=k;
+    OverlapClass result;
+    result.tag=tag;
+    for(const auto& row:adjacency)
+        result.neighbors.push_back(row[tag]);
+    return result;
+}
+
+using PairPrices=std::array<std::array<int64_t,4>,128*128>;
+
+PairPrices makePairPrices() {
+    constexpr std::array<int,7> prices{712,63742,54099,19191,32505,4976,10140};
+    std::array<int,128> score{};
+    for(unsigned bits=0;bits<128;++bits)
+        for(unsigned j=0;j<prices.size();++j) score[bits]+=(bits>>j&1)*prices[j];
+    PairPrices pairPrices{};
+    for(unsigned a=0;a<128;++a) for(unsigned b=0;b<128;++b) for(unsigned tag=0;tag<4;++tag) {
+        const unsigned lo=(6-2*tag)*4096, hi=67032-6728*tag;
+        pairPrices[a*128+b][tag]=int64_t(343000)*score[a]
+            - int64_t(lo)*score[a&~b] + int64_t(hi)*score[b&~a];
+    }
+    return pairPrices;
+}
+
+std::pair<unsigned,unsigned> chooseOverlapPair(
+    const OverlapClass& group, const std::vector<unsigned>& bits, const PairPrices& prices) {
+    int64_t best=INT64_MAX;
+    std::pair<unsigned,unsigned> selected{};
+    for(unsigned a=0;a<bits.size();++a) {
+        auto available=group.neighbors[a];
+        while(available) {
+            const unsigned b=std::countr_zero(available);
+            const auto cost=prices[bits[a]*128+bits[b]][group.tag];
+            if(cost<best) {
+                best=cost;
+                selected={a,b};
+            }
+            available&=available-1;
+        }
+    }
+    assert(best<INT64_MAX);
+    return selected;
+}
+
 template<class T> void get(std::ifstream& in,T* x,size_t n) {
     in.read(reinterpret_cast<char*>(x),sizeof(T)*n); assert(in);
 }
@@ -109,7 +179,10 @@ int main(int argc,char**argv) {
     for(unsigned i=0;i<65536;++i) if(std::popcount(i)==8) {
         masks.push_back(i); costs[i]=weighted(tail[i].word,weights);
     }
-    const bool marginal=argc>=3 && std::string_view(argv[2])=="--first-overlap";
+    const std::string_view mode=argc>=3?argv[2]:"";
+    const bool constantOverlap=mode=="--constant-overlap";
+    const bool marginal=mode=="--first-overlap" || constantOverlap;
+    const auto pairPrices=constantOverlap?makePairPrices():PairPrices{};
     unsigned begin=argc>=3 && !marginal?std::stoul(argv[2]):0;
     unsigned end=argc>=4?std::min<unsigned>(len.size(),std::stoul(argv[3])):len.size();
     auto time=omp_get_wtime();
@@ -127,23 +200,43 @@ int main(int argc,char**argv) {
                 for(unsigned r=start[x];r<start[x+1];++r) options.push_back(prepare(routes[r],tip,weights[2]));
                 assert(!options.empty());
                 Totals local;
+                OverlapClass group;
+                std::vector<unsigned> destinations, bits;
+                if(constantOverlap) {
+                    group=classifyOverlap(options);
+                    worker.classMass[group.tag]+=mass[x];
+                    local.stages[3]=masks.size()*(4824+8192*group.tag);
+                    destinations.resize(options.size());
+                    bits.resize(options.size());
+                }
                 for(Mask y:masks) {
-                    int score0=1<<30,score1=1<<30;
                     unsigned a=0,b=0,ya=0,yb=0;
-                    for(unsigned j=0;j<options.size();++j) {
-                        const Choice& c=options[j];
-                        unsigned dest=c.lo[y&255]|c.hi[y>>8];
-                        int cost=c.cost+costs[dest];
-                        if(cost<score0) {
-                            score1=score0;b=a;yb=ya;
-                            score0=cost;a=j;ya=dest;
-                        } else if(cost<score1) { score1=cost;b=j;yb=dest; }
+                    if(constantOverlap) {
+                        for(unsigned j=0;j<options.size();++j) {
+                            const auto& r=options[j];
+                            destinations[j]=r.lo[y&255]|r.hi[y>>8];
+                            bits[j]=r.primary|(((tail[destinations[j]].word&63)^40)<<1);
+                        }
+                        std::tie(a,b)=chooseOverlapPair(group,bits,pairPrices);
+                        ya=destinations[a];
+                        yb=destinations[b];
+                    } else {
+                        int score0=1<<30,score1=1<<30;
+                        for(unsigned j=0;j<options.size();++j) {
+                            const Choice& c=options[j];
+                            unsigned dest=c.lo[y&255]|c.hi[y>>8];
+                            int cost=c.cost+costs[dest];
+                            if(cost<score0) {
+                                score1=score0;b=a;yb=ya;
+                                score0=cost;a=j;ya=dest;
+                            } else if(cost<score1) { score1=cost;b=j;yb=dest; }
+                        }
                     }
                     // Each overlap counts input palettes that fail both candidates'
                     // corresponding preferred finisher.
                     std::array<unsigned,3> overlap{6,6,6};
                     if(options.size()>1) {
-                        overlap[0]=options[a].bad.intersect(options[b].bad);
+                        overlap[0]=constantOverlap?2*group.tag:options[a].bad.intersect(options[b].bad);
                         const unsigned left=y,right=65535^y;
                         overlap[1]=pull(options[a],tail[ya].bad[0],left).intersect(pull(options[b],tail[yb].bad[0],left));
                         overlap[2]=pull(options[a],tail[ya].bad[1],right).intersect(pull(options[b],tail[yb].bad[1],right));
@@ -170,7 +263,7 @@ int main(int argc,char**argv) {
                     for(unsigned j=0;j<6;++j) local.stages[4+j]+=splitterTally(wa>>j&1,wb>>j&1);
                     // On any first-route bad palette, G0 already fails. Remove
                     // the assignments on which the second route fixes all three.
-                    local.stages[3]+=6*70*70-(6-overlap[0])*64*64;
+                    if(!constantOverlap) local.stages[3]+=6*70*70-(6-overlap[0])*64*64;
                     local.stages[10]+=6*70*70-(6-overlap[1])*64*64;
                     local.stages[11]+=6*70*70-(6-overlap[2])*64*64;
                 }
@@ -181,6 +274,7 @@ int main(int argc,char**argv) {
             #pragma omp critical
             {
                 total.all+=worker.all;
+                for(unsigned tag=0;tag<4;++tag) total.classMass[tag]+=worker.classMass[tag];
                 for(unsigned j=0;j<worker.stages.size();++j) total.stages[j]+=worker.stages[j];
             }
         }
@@ -189,5 +283,10 @@ int main(int argc,char**argv) {
             for(Count x:total.stages) std::cout<<' '<<x;
             std::cout<<" seconds "<<(omp_get_wtime()-time)<<std::endl;
         }
+    }
+    if(constantOverlap) {
+        std::cout<<"overlap-classes";
+        for(Count mass:total.classMass) std::cout<<' '<<mass;
+        std::cout<<std::endl;
     }
 }
