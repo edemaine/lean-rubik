@@ -185,6 +185,96 @@ theorem cheapest_cost_le_stratified_moments [DecidableEq I]
       dsimp [fails]
       ring
 
+/-- In the routing census, the first palette determines eligibility while
+the tail mask determines the failure of each eligible proposal. For any
+moment order, count the palettes and tail masks independently for each
+subset of proposals. -/
+theorem stratified_moment_eq_palette_mul_mask {A P B I : Type*}
+    [Fintype A] [Fintype P] [Fintype B] [Fintype I] [DecidableEq I]
+    (weight : A → P → Nat) (eligible : A → P → Finset I)
+    (fails : A → B → I → Bool) (m d : Nat) :
+    (∑ a : A, ∑ p ∈ univ with (eligible a p).card = m,
+      ∑ b : B, weight a p * ((eligible a p).filter fun i => fails a b i = true).card.choose d) =
+    ∑ a : A, ∑ q ∈ (univ : Finset I).powersetCard d,
+      (∑ p ∈ univ with (eligible a p).card = m ∧ q ⊆ eligible a p, weight a p) *
+      (univ.filter fun b : B => ∀ i ∈ q, fails a b i = true).card := by
+  classical
+  apply sum_congr rfl
+  intro a _
+  have h (p : P) (b : B) : (((eligible a p).filter fun i => fails a b i = true).powersetCard d) =
+      ((univ : Finset I).powersetCard d).filter (fun q =>
+        q ⊆ eligible a p ∧ ∀ i ∈ q, fails a b i = true) := by
+    ext q
+    simp only [mem_powersetCard, mem_filter, subset_univ, true_and]
+    exact ⟨fun ⟨h, hd⟩ => ⟨hd, fun i hi => (mem_filter.mp (h hi)).1,
+      fun i hi => (mem_filter.mp (h hi)).2⟩,
+      fun ⟨hd, hq, hf⟩ => ⟨fun i hi => mem_filter.mpr ⟨hq hi, hf i hi⟩, hd⟩⟩
+  simp_rw [← card_powersetCard, h, card_filter, mul_sum]
+  rw [← sum_comm]
+  conv_lhs => enter [2, b]; rw [sum_comm]
+  rw [sum_comm]
+  apply sum_congr rfl
+  intro q _
+  apply sum_congr rfl
+  intro b _
+  rw [sum_filter, sum_mul]
+  simp only [sum_filter, mul_ite, mul_one, mul_zero]
+  apply sum_congr rfl
+  intro p _
+  by_cases hp : (eligible a p).card = m ∧ q ⊆ eligible a p
+  · simp [hp.1, hp.2]
+  · by_cases hm : (eligible a p).card = m
+    · have hq : ¬ q ⊆ eligible a p := fun hq => hp ⟨hm, hq⟩
+      simp [hm, hq]
+    · simp [hm]
+
+/-- A change of coordinates in the tail masks removes any common input
+permutation. The tail factor depends only on the selected routes' relative
+permutations and their individual threshold tests. -/
+theorem relative_failure_intersection {B I : Type*} [Fintype B]
+    (tests : I → B → Bool) (routes : I → Equiv.Perm B)
+    (q : Finset I) (anchor : Equiv.Perm B) :
+    (univ.filter fun b : B => ∀ i ∈ q, tests i (routes i b) = true).card =
+    (univ.filter fun b : B => ∀ i ∈ q, tests i (routes i (anchor.symm b)) = true).card := by
+  classical
+  apply card_bij (fun b _ => anchor b)
+  · intro b hb
+    simp only [mem_filter, mem_univ, true_and, Equiv.symm_apply_apply] at hb ⊢
+    exact hb
+  · intro b _ c _ h
+    exact anchor.injective h
+  · intro b hb
+    refine ⟨anchor.symm b, ?_, anchor.apply_symm_apply b⟩
+    simpa only [mem_filter, mem_univ, true_and] using hb
+
+/-- Minimum of the selected costs with the cap as the default. -/
+@[expose] def cappedMinimum {I : Type*} (cap : Nat) (q : Finset I) (cost : I → Nat) : Nat :=
+  (insert cap (q.image cost)).min' (insert_nonempty _ _)
+
+/-- Combine all thresholds before counting tail masks. For one proposal
+subset the weighted intersection sum can be evaluated by a single lookup
+per mask in the prefix sums of the coefficients. The empty subset uses
+the cap as its minimum. -/
+theorem sum_threshold_intersections_eq_prefix {B I : Type*} [Fintype B]
+    (cap : Nat) (q : Finset I) (cost : B → I → Nat) (coefficient : Nat → ℤ) :
+    (∑ t ∈ range cap, coefficient t *
+      ((univ.filter fun b : B => ∀ i ∈ q, t < cost b i).card : ℤ)) =
+    ∑ b : B, ∑ t ∈ range (cappedMinimum cap q (cost b)), coefficient t := by
+  classical
+  have h (b : B) (t : Nat) : t < cappedMinimum cap q (cost b) ↔
+      t < cap ∧ ∀ i ∈ q, t < cost b i := by
+    simp [cappedMinimum, or_imp, forall_and]
+  simp_rw [card_filter]
+  push_cast
+  simp_rw [mul_sum, mul_ite, mul_one, mul_zero]
+  rw [sum_comm]
+  apply sum_congr rfl
+  intro b _
+  rw [← sum_filter]
+  congr 1
+  ext t
+  simp only [mem_filter, mem_range, h]
+
 /-- Thresholds that use the same majorant can share one aggregate moment
 for each order. The certificate need only record the pooled moments. -/
 theorem pool_moments_by_majorant {T G : Type*} [DecidableEq G]

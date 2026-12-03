@@ -21,7 +21,7 @@ structure MomentEncoding where
   base : Nat
   complement : Bool
 
-def momentEncoding (i : Fin 61) : MomentEncoding :=
+@[expose] def momentEncoding (i : Fin 61) : MomentEncoding :=
   match i.val with
   | 0 => ⟨207069592, 100000, 110159, 7, false⟩
   | 1 => ⟨6811497, 100000, 60899, 211, true⟩
@@ -40,11 +40,11 @@ def momentEncoding (i : Fin 61) : MomentEncoding :=
 def MomentEncoding.block (e : MomentEncoding) : BlockParameters :=
   ⟨1, 1, e.off, e.on, 0, 1, e.complement⟩
 
-noncomputable def momentBranchCount (policy : RoutingPolicy) (i : Fin 61) : Nat :=
+@[expose] noncomputable def momentBranchCount (policy : RoutingPolicy) (i : Fin 61) : Nat :=
   (univ.filter fun q : BalancedColoring =>
     bitAt policy q (refinedStageAt i) ^^ (momentEncoding i).complement).card
 
-noncomputable def momentWeightedCount (policy : RoutingPolicy) : Nat :=
+@[expose] noncomputable def momentWeightedCount (policy : RoutingPolicy) : Nat :=
   ∑ i : Fin 61, (momentEncoding i).slope * momentBranchCount policy i
 
 set_option maxRecDepth 32768 in

@@ -1,0 +1,258 @@
+module
+
+public import Rubik.Slotnet61LookaheadJoint
+public import Rubik.Slotnet61LookaheadFirstGoodPolicy
+public import Rubik.Slotnet61LookaheadMomentBounds
+public import Rubik.Slotnet61LookaheadMomentTarget
+public import Rubik.PackedPlaneCounts
+import all Rubik.Slotnet61LookaheadFirstGoodPolicy
+import Mathlib.Tactic
+
+/-! Connect the scalar objective to the policy's branch counts. The first
+route can inspect the first palette and both coarse masks. The two tail
+palettes are transported bijectively by the selected route. -/
+
+public section
+
+namespace Rubik.Cube.Slotnet61.Lookahead
+
+open Finset
+open PackedDigits
+open Network TwoOptionNetwork PackedChoose
+
+/-- The atlas for the second phase is indexed by the two palettes and the
+coarse mask, in that order. Summing packed blocks eliminates one palette. -/
+theorem planeCount_tail_left_palette (p : JointTable) (stage : Nat)
+    (left : Fin paletteSize) (x : CoarseTail) :
+    planeCount x.val (countBlocks coarseSecondSize paletteSize ((p.second left)[stage]?.getD 0)) =
+      ∑ right : Fin paletteSize, if
+        packetEvent p.second stage false (reorderSecond.symm (x, left, right)) then 1 else 0 := by
+  rw [planeCount_countBlocks _ _ _ _ x.isLt, ← Fin.sum_univ_eq_sum_range]
+  apply sum_congr rfl
+  intro right _
+  have hi : (secondLanes (right, x)).val = coarseSecondSize * right.val + x.val := by
+    change x.val + coarseSecondSize * right.val = _
+    exact Nat.add_comm _ _
+  change (((p.second left)[stage]?.getD 0).testBit
+      (coarseSecondSize * right.val + x.val)).toNat =
+    if ((p.second left)[stage]?.getD 0).testBit (secondLanes (right, x)).val ^^ false then 1 else 0
+  rw [hi, Bool.xor_false]
+  cases ((p.second left)[stage]?.getD 0).testBit (coarseSecondSize * right.val + x.val) <;> rfl
+
+/-- Summing both palette dimensions gives the branch count conditional on
+one coarse tail mask. This can be checked by parallel packed-lane sums. -/
+theorem planeCount_tail (p : JointTable) (stage : Nat) (x : CoarseTail) :
+    planeCount x.val (sumPlaneCounts (List.ofFn fun left : Fin paletteSize =>
+      countBlocks coarseSecondSize paletteSize ((p.second left)[stage]?.getD 0))) =
+        p.tailCount stage false x := by
+  rw [planeCount_sumPlaneCounts, List.map_ofFn, List.sum_ofFn, JointTable.tailCount,
+    card_filter, Fintype.sum_prod_type]
+  exact sum_congr rfl fun left _ => planeCount_tail_left_palette p stage left x
+
+private theorem filter_fiber_count {A B : Type*} [Fintype A] [Fintype B] (test : A → Bool) :
+    (univ.filter fun k : A × B => test k.1).card =
+      ∑ k : A, if test k then Fintype.card B else 0 := by
+  rw [card_filter, Fintype.sum_prod_type]
+  apply sum_congr rfl
+  intro k _
+  split <;> simp only [sum_const, card_univ, nsmul_eq_mul, Nat.cast_id, Nat.mul_one, Nat.mul_zero]
+
+/-- Sum the event on the remaining palette fiber after choosing the first
+route. A first-phase bit is constant throughout that fiber. -/
+theorem JointTable.count_branch_by_key (p : JointTable) (i : Fin 61) (flip : Bool) :
+    (univ.filter fun q => bitAt p.policy q (refinedStageAt i) ^^ flip).card =
+      ∑ k : JointKey, if i.val < 31 then
+        if p.firstEvent i.val flip k then Fintype.card TailPalettes else 0
+      else p.tailCount (i.val - 31) flip (p.nextMask k) := by
+  by_cases hi : i.val < 31
+  · simp only [ite_eq_left hi]
+    let event (k : JointKey × TailPalettes) := p.firstEvent i.val flip k.1
+    have h (q : BalancedColoring) :
+        (bitAt p.policy q (refinedStageAt i) ^^ flip) = event (p.pairedDomain q) := by
+      simp only [bitAt, refinedStageNumber_refinedStageAt, JointTable.policy,
+        JointTable.policyWord, event, JointTable.firstEvent]
+      rw [List.getElem?_append_left (hi.trans_eq (p.first (p.pairedDomain q).1).length_eq.symm)]
+    simp only [h]
+    rw [filter_card_equiv p.pairedDomain event]
+    exact filter_fiber_count (B := TailPalettes) (p.firstEvent i.val flip)
+  · simp only [ite_eq_right hi]
+    let event (k : JointKey × TailPalettes) := packetEvent p.second (i.val - 31) flip
+      (reorderSecond.symm (p.nextMask k.1, k.2))
+    have h (q : BalancedColoring) :
+        (bitAt p.policy q (refinedStageAt i) ^^ flip) = event (p.pairedDomain q) := by
+      simp only [bitAt, refinedStageNumber_refinedStageAt, JointTable.policy, JointTable.policyWord]
+      rw [List.getElem?_append_right ((p.first (p.pairedDomain q).1).length_eq.trans_le
+        (Nat.le_of_not_gt hi)), (p.first (p.pairedDomain q).1).length_eq]
+      exact congrArg (fun b => b ^^ flip) (laneWord_bit _ _ _)
+    simp only [h]
+    rw [filter_card_equiv p.pairedDomain event, card_filter, Fintype.sum_prod_type]
+    change (∑ k : JointKey, ∑ a : TailPalettes, if event (k, a) then 1 else 0) = _
+    simp only [event, ← card_filter, JointTable.tailCount]
+
+/-- A candidate's contribution to the weighted count. Its suffix cost uses
+only the output mask, since the two residual palettes range uniformly. -/
+noncomputable def routeCost (second : Fin paletteSize → List Nat)
+    (k : JointKey) (r : FirstRoute k.1) : Nat :=
+  ∑ i : Fin 61, let flip := (momentEncoding i).complement
+    (momentEncoding i).slope *
+      (if i.val < 31 then
+        if r.firstWord[i.val]?.getD false ^^ flip then Fintype.card TailPalettes else 0
+      else
+        (univ.filter fun a : TailPalettes => packetEvent second (i.val - 31) flip
+          (reorderSecond.symm (tailOrdinal (r.remaining (tailReference k.2)), a))).card)
+
+theorem JointTable.momentWeightedCount_eq (p : JointTable) :
+    momentWeightedCount p.policy = ∑ k : JointKey, routeCost p.second k (p.first k) := by
+  unfold momentWeightedCount
+  simp only [routeCost]
+  rw [sum_comm]
+  apply sum_congr rfl
+  intro i _
+  rw [← mul_sum, momentBranchCount, p.count_branch_by_key]
+  rfl
+
+private def zeroTail : CoarseTail := ⟨0, by decide⟩
+
+private def finishFirstPrefix (q : BalancedColoring) (f : Route split24 (firstInput q).val 255#24) :
+    List Bool := (preferredFinisher 0 (pairMask (by decide : (0 : Color) ≠ 1)
+      ⟨firstLeft q f, (firstSplit_reorders q f).1⟩)).word
+
+private theorem finishFirstPrefix_length (q : BalancedColoring)
+    (f : Route split24 (firstInput q).val 255#24) :
+    (f.word ++ finishFirstPrefix q f).length = 31 := by
+  simp only [List.length_append, f.length_eq, finishFirstPrefix, finisher_length]
+  decide
+
+private theorem finishFirstPrefix_codes (q : BalancedColoring)
+    (f : Route split24 (firstInput q).val 255#24) :
+    firstCode ∘ eval colorSwap (chosenSwaps firstPacketStages (f.word ++ finishFirstPrefix q f)) q.val =
+      firstPacketTarget := by
+  let a := finishFirstPrefix q f
+  let r := proposalRightInput q f
+  have ha : evalOptions (colorStages (finish 0)) a (firstLeft q f) = pairTarget 0 1 :=
+    preferredFinisher_sorts 0 (by decide) ⟨_, (firstSplit_reorders q f).1⟩
+  have hlf : f.word.length = (colorStages split24).length := by
+    simpa only [colorStages, List.length_map] using f.length_eq
+  have he : eval colorSwap (chosenSwaps firstPacketStages (f.word ++ a)) q.val =
+      @Fin.addCases 8 16 (fun _ => Color) (pairTarget 0 1) r.val := by
+    rw [← evalOptions_colorStages]
+    change evalOptions (colorStages (split24 ++ (finish 0).map (liftOptions (Fin.castAdd 16)))) _ _ = _
+    rw [colorStages_append, colorStages_lift_left, evalOptions_append _ _ _ _ hlf,
+      Equiv.Perm.mul_apply, splitter_eval, ← (groups 8 16 Color).symm_apply_apply (f.applyColors q.val)]
+    rw [evalOptions_left, show ((groups 8 16 Color) (f.applyColors q.val)).1 = firstLeft q f from rfl,
+      ha, show ((groups 8 16 Color) (f.applyColors q.val)).2 = r.val from rfl]
+    rfl
+  change firstCode ∘ eval colorSwap (chosenSwaps firstPacketStages (f.word ++ a)) q.val = _
+  rw [he]
+  funext i
+  refine @Fin.addCases 8 16 (fun j =>
+    (firstCode ∘ @Fin.addCases 8 16 (fun _ => Color) (pairTarget 0 1) r.val) j =
+      firstPacketTarget j) ?_ ?_ i
+  · intro j
+    fin_cases j <;> rfl
+  · intro b
+    simp only [Function.comp_apply, Fin.addCases_right, firstCode_tail, firstPacketTarget]
+    have h (c : ℕ) (hc : c ≤ 8) : ¬ (Fin.natAdd 8 b).val < c := by
+      change ¬ 8 + b.val < c
+      omega
+    rw [ite_eq_right (h 4 (by decide)), ite_eq_right (h 8 (by decide))]
+
+/-- Finish the first palette of a splitter route. The word is valid on
+every right coloring with the same first key. -/
+noncomputable def FirstRoute.ofSplitter (k : FirstKey)
+    (route : Route split24 (unrankBits 24 8 k.2.val) 255#24) : FirstRoute k := by
+  let q := firstDomain (k, tailReference zeroTail)
+  have hq : (firstInput q).val = unrankBits 24 8 k.2.val :=
+    firstGoodDomain_firstMask (k.2, zeroTail) (k.1, zeroPalette, zeroPalette)
+  let f : Route split24 (firstInput q).val 255#24 :=
+    ⟨route.word, route.length_eq, hq.symm ▸ route.routes⟩
+  refine ⟨f.word ++ finishFirstPrefix q f, finishFirstPrefix_length q f, ?_⟩
+  intro t
+  rw [← eval_flags, ← inputFirstCode_eq k t, inputFirstCode_eq k (tailReference zeroTail),
+    eval_flags]
+  exact finishFirstPrefix_codes q f
+
+private theorem firstRoute_nonempty (key : FirstKey) : Nonempty (FirstRoute key) := by
+  let x := unrankBits 24 8 key.2.val
+  let q := firstDomain (key, tailReference zeroTail)
+  have hw : x.cpop.toNat = 8 := by
+    have hh : (firstInput q).val = x :=
+      firstGoodDomain_firstMask (key.2, zeroTail) (key.1, zeroPalette, zeroPalette)
+    rw [← hh]
+    exact (firstInput q).property
+  let fallback := Route.greedy _ _ _ (firstGoodPrefix_routes x hw)
+  exact ⟨FirstRoute.ofSplitter key (firstGoodExtend x fallback)⟩
+
+private theorem exists_min_routeCost (second : Fin paletteSize → List Nat) (k : JointKey) :
+    ∃ r : FirstRoute k.1, ∀ s, routeCost second k r ≤ routeCost second k s := by
+  classical
+  obtain ⟨f⟩ := firstRoute_nonempty k.1
+  have h : ∃ n, ∃ r : FirstRoute k.1, routeCost second k r = n := ⟨_, f, rfl⟩
+  obtain ⟨r, hr⟩ := Nat.find_spec h
+  refine ⟨r, fun s => ?_⟩
+  rw [hr]
+  exact Nat.find_min' h ⟨s, rfl⟩
+
+/-- The least-cost first word for each joint key and a fixed, checked
+suffix table. Upper bounds may use any subset of valid first words. -/
+noncomputable def momentJointTable (second : Fin paletteSize → List Nat)
+    (checked : ∀ j, secondPacketCheck j.val (second j) = true) : JointTable where
+  first k := (exists_min_routeCost second k).choose
+  second := second
+  second_ok := checked
+
+theorem momentJointTable_cost_le (second : Fin paletteSize → List Nat)
+    (checked : ∀ j, secondPacketCheck j.val (second j) = true)
+    (candidate : (k : JointKey) → FirstRoute k.1) :
+    momentWeightedCount (momentJointTable second checked).policy ≤
+      ∑ k : JointKey, routeCost second k (candidate k) := by
+  rw [JointTable.momentWeightedCount_eq]
+  apply sum_le_sum
+  intro k _
+  exact (exists_min_routeCost second k).choose_spec (candidate k)
+
+/-- Upper-bound the least-cost policy using binned costs on any nonempty
+collection of replayable proposals. The per-key offset can include the
+cost of decisions shared by all its proposals. -/
+theorem momentJointTable_count_le_moments {I : Type*} [Fintype I] [DecidableEq I]
+    (second : Fin paletteSize → List Nat)
+    (checked : ∀ j, secondPacketCheck j.val (second j) = true)
+    (eligible : JointKey → Finset I) (nonempty : ∀ k, (eligible k).Nonempty)
+    (bin : JointKey → I → Nat) (cap : Nat) (hcap : ∀ k i, i ∈ eligible k → bin k i ≤ cap)
+    (offset : JointKey → ℤ) (step : Nat)
+    (replay : ∀ k i, i ∈ eligible k → ∃ r : FirstRoute k.1,
+      (routeCost second k r : ℤ) ≤ offset k + (step : ℤ) * (bin k i : ℤ))
+    (terms : Nat → Finset Nat) (coefficient : Nat → Nat → Nat → ℤ)
+    (denominator : ℤ) (hdenominator : 0 ≤ denominator)
+    (majorant : ∀ b < cap, ∀ m ≤ Fintype.card I, ∀ n ≤ m,
+      (if n = m then denominator else 0) ≤ ∑ j ∈ terms m, coefficient b m j * (n.choose j : ℤ)) :
+    let moment (b m j : Nat) : ℤ := ∑ k ∈ univ with (eligible k).card = m,
+      (((eligible k).filter fun i => b < bin k i).card.choose j : ℤ)
+    denominator * (momentWeightedCount (momentJointTable second checked).policy : ℤ) ≤
+      denominator * (∑ k : JointKey, offset k) + (step : ℤ) *
+        ∑ b ∈ range cap, ∑ m ∈ range (Fintype.card I + 1),
+          ∑ j ∈ terms m, coefficient b m j * moment b m j := by
+  classical
+  dsimp only
+  let hminimum (k : JointKey) := exists_min_image (eligible k) (bin k) (nonempty k)
+  let pick (k : JointKey) := (hminimum k).choose
+  have in_eligible (k : JointKey) : pick k ∈ eligible k := (hminimum k).choose_spec.1
+  have replay_pick (k : JointKey) := replay k (pick k) (in_eligible k)
+  let candidate (k : JointKey) : FirstRoute k.1 := (replay_pick k).choose
+  have hchosen : (momentWeightedCount (momentJointTable second checked).policy : ℤ) ≤
+      ∑ k : JointKey, (routeCost second k (candidate k) : ℤ) := by
+    exact_mod_cast momentJointTable_cost_le second checked candidate
+  have hsum := sum_le_sum (s := (univ : Finset JointKey)) fun k _ => (replay_pick k).choose_spec
+  rw [sum_add_distrib, ← mul_sum] at hsum
+  have hmoment := cheapest_cost_le_stratified_moments (fun _ => 1) bin eligible pick cap
+    (fun k => hcap k _ (in_eligible k)) in_eligible
+    (fun k => (hminimum k).choose_spec.2) terms coefficient denominator majorant
+  simp only [Nat.cast_one, one_mul] at hmoment
+  calc
+    _ ≤ denominator * ((∑ k : JointKey, offset k) + (step : ℤ) * (∑ k : JointKey, (bin k (pick k) : ℤ))) :=
+      mul_le_mul_of_nonneg_left (hchosen.trans hsum) hdenominator
+    _ = denominator * (∑ k : JointKey, offset k) + (step : ℤ) *
+        (denominator * (∑ k : JointKey, (bin k (pick k) : ℤ))) := by ring
+    _ ≤ _ := add_le_add_right (mul_le_mul_of_nonneg_left hmoment (Int.natCast_nonneg _)) _
+
+end Rubik.Cube.Slotnet61.Lookahead
