@@ -56,18 +56,40 @@ def write_tail_certificate(work, words):
         for stage in range(16):
             output.write(np.packbits((words >> stage) & 1, bitorder="little").tobytes())
     name = json.dumps(packet.resolve().as_posix(), ensure_ascii=False)
+    count_proofs = []
+    for stage in (31, 32, 33, 34, 36):
+        offset = stage - 31
+        complement = stage in (34, 36)
+        count = int(np.count_nonzero(((words >> offset) & 1) != complement))
+        count_proofs.append(f"""theorem tail_count_{stage} :
+    (Finset.univ.filter fun j : Fin coarseSecondSize =>
+      (firstGoodTailRoute tail_checked j).word[{offset}]?.getD false ^^ {str(complement).lower()}).card =
+      {count} := by
+  simp only [firstGoodTailRoute, laneWord_bit]
+  rw [← packetBranchCount_eq (by decide)]
+  decide +kernel
+
+#print axioms tail_count_{stage}
+""")
     (work / "TailChecked.lean").write_text(
-        f"""import Rubik.Slotnet61LookaheadFirstGoodCensus
+        f"""module
+
+import all Rubik.Slotnet61LookaheadFirstGoodCensus
+import Rubik.Slotnet61LookaheadTable
+
 open Rubik.Cube.Slotnet61.Lookahead
 
 private def tailActs : List Nat := choice_packet% {name} 12870 16
 
-set_option maxRecDepth 32768 in
-set_option maxHeartbeats 0 in
+set_option maxRecDepth 32768
+set_option maxHeartbeats 0
+
 theorem tail_checked : firstGoodTailCheck tailActs = true := by
   decide +kernel
 
 #print axioms tail_checked
+
+{chr(10).join(count_proofs)}
 """,
         encoding="utf-8",
         newline="\n",
@@ -166,6 +188,27 @@ private theorem classMass_exact (tag : Fin 3) :
     (work / "OverlapClassWeightsChecked.lean").write_text(source, encoding="utf-8", newline=chr(10))
 
 
+def check_grouped_totals(path, population, counts, class_masses):
+    """Cross-check the grouped arithmetic. The masses still need a Lean certificate."""
+    rows = [line.split() for line in path.read_text(encoding="ascii").splitlines()]
+    groups = {int(stage): list(map(int, values)) for stage, *values in rows}
+    assert set(groups) == {31, 32, 33, 34, 36, 47, 54}
+    for stage in (31, 32, 33, 34, 36):
+        buckets = groups[stage]
+        assert len(buckets) == 16
+        total = 0
+        for tag, mass in enumerate(class_masses):
+            cell = buckets[4 * tag : 4 * (tag + 1)]
+            assert sum(cell) == mass * 12870
+            switch_min = (6 - 2 * tag) * 4096
+            switch_max = 67032 - 6728 * tag
+            total += cell[1] * switch_max + cell[2] * (343000 - switch_min) + cell[3] * 343000
+        assert total == counts[TRACKED.index(stage)]
+    for stage in (47, 54):
+        (overlap,) = groups[stage]
+        assert 4824 * (population // 343000) + 4096 * overlap == counts[TRACKED.index(stage)]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("work", type=Path)
@@ -183,10 +226,12 @@ def main():
                     "-fopenmp", str(source), "-o", str(executable)], check=True)
     log = args.work / "census.log"
     tag_file = args.work / "overlap-class-tags.bin"
+    grouped_file = args.work / "grouped-counts.txt"
     with log.open("w", encoding="ascii") as output:
         cmd = [str(executable), str(geometry)]
         if args.constant_overlap:
-            cmd.extend(["--constant-overlap", str(first_population), str(tag_file.resolve())])
+            cmd.extend(["--constant-overlap", str(first_population), str(tag_file.resolve()),
+                        str(grouped_file.resolve())])
         elif args.first_overlap:
             cmd.append("--first-overlap")
         subprocess.run(cmd, stdout=output, check=True,
@@ -211,6 +256,7 @@ def main():
         assert counts[3] == 12870 * sum(
             mass * (4824 + 8192 * tag) for tag, mass in enumerate(class_masses)
         )
+        check_grouped_totals(grouped_file, population, counts, class_masses)
     if args.first_overlap or args.constant_overlap:
         counts[1] = population - counts[1]
         assert all(2 * n <= population for n in counts)

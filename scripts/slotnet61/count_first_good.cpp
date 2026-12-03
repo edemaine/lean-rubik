@@ -37,6 +37,8 @@ struct Totals {
     std::array<Count,12> stages{};
     Count all=0;
     std::array<Count,4> classMass{};
+    std::array<std::array<std::array<Count,4>,4>,6> tailBuckets{};
+    std::array<Count,2> tailOverlap{};
 };
 std::array<uint8_t,256> rank8;
 
@@ -263,7 +265,14 @@ int main(int argc,char**argv) {
                         wa^=(1<<3)|(1<<5);
                         wb^=(1<<3)|(1<<5);
                     }
-                    for(unsigned j=0;j<6;++j) local.stages[4+j]+=splitterTally(wa>>j&1,wb>>j&1);
+                    for(unsigned j=0;j<6;++j) {
+                        const unsigned firstBit=wa>>j&1, secondBit=wb>>j&1;
+                        local.stages[4+j]+=splitterTally(firstBit,secondBit);
+                        if(constantOverlap)
+                            local.tailBuckets[j][group.tag][2*firstBit+secondBit]++;
+                    }
+                    if(constantOverlap)
+                        for(unsigned j=0;j<2;++j) local.tailOverlap[j]+=overlap[1+j];
                     // On any first-route bad palette, G0 already fails. Remove
                     // the assignments on which the second route fixes all three.
                     if(!constantOverlap) local.stages[3]+=6*70*70-(6-overlap[0])*64*64;
@@ -273,12 +282,22 @@ int main(int argc,char**argv) {
                 local.all=population*masks.size();
                 worker.all+=mass[x]*local.all;
                 for(unsigned j=0;j<worker.stages.size();++j) worker.stages[j]+=mass[x]*local.stages[j];
+                if(constantOverlap) {
+                    for(unsigned j=0;j<6;++j) for(unsigned bits=0;bits<4;++bits)
+                        worker.tailBuckets[j][group.tag][bits]+=mass[x]*local.tailBuckets[j][group.tag][bits];
+                    for(unsigned j=0;j<2;++j) worker.tailOverlap[j]+=mass[x]*local.tailOverlap[j];
+                }
             }
             #pragma omp critical
             {
                 total.all+=worker.all;
                 for(unsigned tag=0;tag<4;++tag) total.classMass[tag]+=worker.classMass[tag];
                 for(unsigned j=0;j<worker.stages.size();++j) total.stages[j]+=worker.stages[j];
+                if(constantOverlap) {
+                    for(unsigned j=0;j<6;++j) for(unsigned tag=0;tag<4;++tag) for(unsigned bits=0;bits<4;++bits)
+                        total.tailBuckets[j][tag][bits]+=worker.tailBuckets[j][tag][bits];
+                    for(unsigned j=0;j<2;++j) total.tailOverlap[j]+=worker.tailOverlap[j];
+                }
             }
         }
         if(base+chunk>=end || (base-begin)/chunk%8==0) {
@@ -295,6 +314,18 @@ int main(int argc,char**argv) {
     if(!classTags.empty()) {
         std::ofstream output(argv[4],std::ios::binary);
         output.write(reinterpret_cast<const char*>(classTags.data()),classTags.size());
+        if(!output) return 1;
+    }
+    if(constantOverlap && argc>=6) {
+        std::ofstream output(argv[5]);
+        for(unsigned j : {0, 1, 2, 3, 5}) {
+            output<<31+j;
+            for(const auto& group:total.tailBuckets[j])
+                for(Count mass:group) output<<' '<<mass;
+            output<<'\n';
+        }
+        output<<47<<' '<<total.tailOverlap[0]<<'\n';
+        output<<54<<' '<<total.tailOverlap[1]<<'\n';
         if(!output) return 1;
     }
 }
