@@ -113,16 +113,16 @@ private theorem activeChecked : weightBitmap 24 8 = activeMasks.head! := by deci
     return np.bincount(inputs[active != 0], minlength=36).tolist()
 
 
-def assemble(source, histogram):
-    shifts = "".join(f"import {MODULE}.Stage{stage:02}\n" for stage in range(3, 24))
+def emit_suffix(source, name, first, theorem):
+    shifts = "".join(f"import {MODULE}.Stage{stage:02}\n" for stage in range(first + 1, 24))
     text = f"""
 open {NAMESPACE}
 
-public theorem cut_planes :
-    routeCountPlanes 255#24 (split24.drop 2) = Stage02.after := by
+public theorem {theorem} :
+    routeCountPlanes 255#24 (split24.drop {first}) = Stage{first:02}.after := by
   have terminal : routeCountPlanes 255#24 (split24.drop 24) = Stage23.before := by decide +kernel
 """
-    for stage in range(23, 1, -1):
+    for stage in range(23, first - 1, -1):
         previous = "terminal" if stage == 23 else f"h{stage + 1:02}"
         text += f"""  have h{stage:02} : routeCountPlanes 255#24 (split24.drop {stage}) = Stage{stage:02}.after := by
     change routeCountStep (split24[{stage}]'(by decide))
@@ -130,7 +130,11 @@ public theorem cut_planes :
     rw [{previous}]
     exact Stage{stage:02}.step_checked
 """
-    emit(source, "Cut", text + "  exact h02\n", f"public import {MODULE}.Stage02\n" + shifts)
+    emit(source, name, text + f"  exact h{first:02}\n", f"public import {MODULE}.Stage{first:02}\n" + shifts)
+
+
+def assemble(source, histogram):
+    emit_suffix(source, "Cut", 2, "cut_planes")
     emit(source, "Inputs", f"""
 open {NAMESPACE}
 

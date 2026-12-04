@@ -1,6 +1,9 @@
 module
 
 public import Rubik.Slotnet61LookaheadMultiplicity
+public import Rubik.Slotnet61LookaheadSparseCertificate
+import all Rubik.Slotnet61LookaheadEligibility
+public import Rubik.PackedPlaneArithmetic
 import all Rubik.PackedFieldPerm
 import all Rubik.Slotnet61LookaheadMultiplicity
 import all Rubik.Slotnet61LookaheadFirstGoodPrefix
@@ -32,6 +35,129 @@ theorem maskMass_eq (width : Nat) (weight : List Nat) (selected : Nat) :
           Bool.toNat_false, ih, ite_true, Bool.false_eq_true, ite_false, mul_zero, add_zero]
   rw [maskMass, sumLanesPow_eq, ← Fin.sum_univ_eq_sum_range]
   exact Finset.sum_congr rfl fun i _ => read i.val
+
+/-- Only the selected lanes contribute to a weighted label count. -/
+def maskProductMass (width : Nat) (right : List Nat) (selected : Nat) : List Nat → Nat
+  | [] => 0
+  | bit :: rest => maskMass width right (selected &&& bit) + 2 * maskProductMass width right selected rest
+
+theorem maskProductMass_eq (width : Nat) (left right : List Nat) (selected : Nat) :
+    maskProductMass width right selected left = ∑ i : Fin (2 ^ width),
+      if selected.testBit i.val then planeCount i.val left * planeCount i.val right else 0 := by
+  induction left with
+  | nil => simp [maskProductMass, planeCount]
+  | cons bit rest ih =>
+    rw [maskProductMass, maskMass_eq, ih, Finset.mul_sum, ← Finset.sum_add_distrib]
+    apply Finset.sum_congr rfl
+    intro i _
+    simp only [Nat.testBit_and, planeCount]
+    cases selected.testBit i.val <;> cases bit.testBit i.val <;> simp <;> ring
+
+private theorem planeCount_shift (offset lane : Nat) (data : List Nat) :
+    planeCount lane (data.map (· >>> offset)) = planeCount (offset + lane) data := by
+  induction data with
+  | nil => rfl
+  | cons p rest ih => simp only [List.map_cons, planeCount, Nat.testBit_shiftRight, ih]
+
+private theorem sum_chunks (chunks width : Nat) (f : Nat → Nat) :
+    (∑ b ∈ Finset.range chunks, ∑ i ∈ Finset.range width, f (b * width + i)) =
+      ∑ i ∈ Finset.range (chunks * width), f i := by
+  induction chunks with
+  | zero => simp
+  | succ n ih => rw [Finset.sum_range_succ, ih, Nat.succ_mul, Finset.sum_range_add]
+
+/-- Use smaller bitmap sums to keep the verifier's memory bounded. -/
+def chunkedMaskMass (base chunks : Nat) (weight : List Nat) (selected : Nat) : Nat :=
+  ∑ b ∈ Finset.range chunks,
+    maskMass base (weight.map (· >>> (b * 2 ^ base))) (selected >>> (b * 2 ^ base))
+
+theorem chunkedMaskMass_eq (base chunks : Nat) (weight : List Nat) (selected : Nat) :
+    chunkedMaskMass base chunks weight selected =
+      ∑ i ∈ Finset.range (chunks * 2 ^ base), if selected.testBit i then planeCount i weight else 0 := by
+  simp only [chunkedMaskMass, maskMass_eq, Nat.testBit_shiftRight, planeCount_shift]
+  let f (i : Nat) := if selected.testBit i then planeCount i weight else 0
+  change (∑ c ∈ Finset.range chunks, ∑ i : Fin (2 ^ base), f (c * 2 ^ base + i.val)) = _
+  rw [← sum_chunks chunks (2 ^ base) f]
+  apply Finset.sum_congr rfl
+  intro c _
+  rw [← Fin.sum_univ_eq_sum_range]
+
+/-- The same chunking for the product of two digit tables at selected rows. -/
+def chunkedProductMass (base chunks : Nat) (a b : List Nat) (selected : Nat) : Nat :=
+  ∑ c ∈ Finset.range chunks, maskProductMass base (b.map (· >>> (c * 2 ^ base)))
+    (selected >>> (c * 2 ^ base)) (a.map (· >>> (c * 2 ^ base)))
+
+theorem chunkedProductMass_eq (base chunks : Nat) (a b : List Nat) (selected : Nat) :
+    chunkedProductMass base chunks a b selected =
+      ∑ i ∈ Finset.range (chunks * 2 ^ base),
+        if selected.testBit i then planeCount i a * planeCount i b else 0 := by
+  simp only [chunkedProductMass, maskProductMass_eq, Nat.testBit_shiftRight, planeCount_shift]
+  let f (i : Nat) := if selected.testBit i then planeCount i a * planeCount i b else 0
+  change (∑ c ∈ Finset.range chunks, ∑ i : Fin (2 ^ base), f (c * 2 ^ base + i.val)) = _
+  rw [← sum_chunks chunks (2 ^ base) f]
+  apply Finset.sum_congr rfl
+  intro c _
+  rw [← Fin.sum_univ_eq_sum_range]
+
+private theorem maskedPlaneCount (selected lane : Nat) (data : List Nat) :
+    planeCount lane (data.map (· &&& selected)) =
+      if selected.testBit lane then planeCount lane data else 0 := by
+  induction data with
+  | nil => simp [planeCount]
+  | cons bit tail ih =>
+    cases sel : selected.testBit lane <;>
+      simp [planeCount, Nat.testBit_and, sel, ih]
+
+/-- Choose the first table at marked lanes and the second at the remaining
+active lanes. -/
+def choosePlanes (active marked : Nat) (yes no : List Nat) : List Nat :=
+  addPlaneCounts 0 (yes.map (· &&& marked)) (no.map (· &&& (active ^^^ (active &&& marked))))
+
+theorem planeCount_choosePlanes (active marked lane : Nat) (ha : active.testBit lane = true)
+    (yes no : List Nat) :
+    planeCount lane (choosePlanes active marked yes no) =
+      if marked.testBit lane then planeCount lane yes else planeCount lane no := by
+  simp only [choosePlanes, planeCount_addPlaneCounts, Nat.zero_testBit, Bool.toNat_false, Nat.zero_add,
+    maskedPlaneCount, Nat.testBit_and, Nat.testBit_xor, ha, Bool.true_and]
+  cases marked.testBit lane <;> simp
+
+/-- Coalesced palette runs supply the two bad counts. The fallback is
+exactly the lane where subtraction leaves zero preferred proposals. -/
+def packedEligible (active : Nat) (total totalOn bad badOn : List Nat) : List Nat × List Nat :=
+  forcePlanes (subtractPlanes 6 active total bad) fun preferred =>
+    forceNat (selectCount preferred 0 active) fun fallback =>
+      (choosePlanes active fallback total preferred,
+       choosePlanes active fallback totalOn (subtractPlanes 6 active totalOn badOn))
+
+theorem packedEligible_sound (active lane : Nat) (total totalOn bad badOn : List Nat)
+    (ha : active.testBit lane = true)
+    (hsize : planeCount lane total < 64) (hsizeOn : planeCount lane totalOn < 64)
+    (hbad : planeCount lane bad ≤ planeCount lane total)
+    (hbadOn : planeCount lane badOn ≤ planeCount lane totalOn) :
+    let e := packedEligible active total totalOn bad badOn
+    (planeCount lane e.1, planeCount lane e.2) =
+      eligibleCount (planeCount lane total) (planeCount lane bad)
+        (planeCount lane totalOn) (planeCount lane badOn) := by
+  have cut := planeCount_subtractPlanes 6 active lane total bad ha hsize hbad
+  have label := planeCount_subtractPlanes 6 active lane totalOn badOn ha hsizeOn hbadOn
+  have zero : planeCount lane total - planeCount lane bad = 0 ↔
+      planeCount lane bad = planeCount lane total := by omega
+  simp only [packedEligible, forcePlanes_eq, forceNat_eq, planeCount_choosePlanes _ _ _ ha,
+    selectCount_testBit, ha, Bool.true_and, decide_eq_true_eq, cut, label, zero, eligibleCount]
+  split <;> rfl
+
+/-- Every bad-palette continuation is a successful coarse continuation. -/
+theorem paletteBadCount_le (stages : List (SwapOptions 24)) (state : PaletteState) :
+    continuationCount firstPaletteTerminal (stages.map paletteStep) state ≤
+      routeMultiplicityCount 255#24 stages state.1 := by
+  induction stages generalizing state with
+  | nil =>
+    simp only [List.map_nil, continuationCount, firstPaletteTerminal, routeMultiplicityCount]
+    by_cases h : state.1 = 255#24
+    · cases (badPaletteMasks 0).contains state.2.toNat <;> simp [h]
+    · simp [h]
+  | cons stage rest ih =>
+    exact Nat.add_le_add (ih (paletteStep stage false state)) (ih (paletteStep stage true state))
 
 /-- The label count at the cut comes from the single selected stage-two
 branch, followed by the ordinary suffix counts. -/
