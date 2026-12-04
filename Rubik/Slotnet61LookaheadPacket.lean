@@ -36,6 +36,36 @@ syntax (name := choicePacket) "choice_packet% " str num num : term
   mkListLit (mkConst ``Nat) ((List.range stages.getNat).map fun j =>
     mkNatLit (packetNat data (j * bytes) 32 bytes))
 
+private def dilationByte (width value : Nat) : Nat :=
+  (List.range 8).foldl (fun bits i =>
+    if value.testBit i then bits ||| (1 <<< (width * i)) else bits) 0
+
+private def readSpaced (table : Array Nat) (data : ByteArray) (gap offset : Nat) :
+    (fuel count : Nat) → Nat
+  | 0, count =>
+    (List.range count).foldr (fun i acc => table[data[offset+i]!.toNat]! ||| (acc <<< gap)) 0
+  | fuel + 1, count =>
+    if count ≤ 16 then readSpaced table data gap offset 0 count
+    else
+      let lo := count / 2
+      readSpaced table data gap offset fuel lo |||
+        (readSpaced table data gap (offset + lo) fuel (count - lo) <<< (gap * lo))
+
+/-- Read packed Boolean masks and place their bits at fixed radix intervals. -/
+syntax (name := maskPacket) "spaced_mask_packet% " str num num num : term
+
+@[term_elab maskPacket] unsafe def elabMaskPacket : TermElab := fun stx _ => withoutExporting do
+  let `(spaced_mask_packet% $path:str $lanes:num $width:num $masks:num) := stx |
+    throwUnsupportedSyntax
+  let data ← IO.FS.readBinFile path.getString
+  let bytes := (lanes.getNat + 7) / 8
+  unless data.size == bytes * masks.getNat do
+    throwError "Incorrect byte count for the mask packet {path.getString}"
+  let table := (List.range 256).toArray.map (dilationByte width.getNat)
+  mkListLit (mkConst ``Nat) ((List.range masks.getNat).map fun j =>
+    mkNatLit (readSpaced table data (8 * width.getNat) (j * bytes) 32 bytes))
+
+
 end
 
 @[expose] public section
