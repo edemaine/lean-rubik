@@ -228,6 +228,33 @@ theorem stratified_moment_eq_palette_mul_mask {A P B I : Type*}
       simp [hm, hq]
     · simp [hm]
 
+/-- A pool of thresholds can be tallied once per relative intersection.
+The palette factor is shared by all thresholds in the pool. -/
+theorem pooled_moment_eq_palette_mul_thresholds {A P B I : Type*}
+    [Fintype A] [Fintype P] [Fintype B] [Fintype I] [DecidableEq I]
+    (weight : A → P → Nat) (eligible : A → P → Finset I)
+    (cost : A → B → I → Nat) (thresholds : Finset Nat) (m d : Nat) :
+    (∑ t ∈ thresholds, ∑ a : A, ∑ p ∈ univ with (eligible a p).card = m,
+      ∑ b : B, weight a p * ((eligible a p).filter fun i => t < cost a b i).card.choose d) =
+    ∑ a : A, ∑ q ∈ (univ : Finset I).powersetCard d,
+      (∑ p ∈ univ with (eligible a p).card = m ∧ q ⊆ eligible a p, weight a p) *
+      (∑ b : B, (thresholds.filter fun t => ∀ i ∈ q, t < cost a b i).card) := by
+  classical
+  have factor (t : Nat) := stratified_moment_eq_palette_mul_mask weight eligible
+    (fun a b i => decide (t < cost a b i)) m d
+  simp only [decide_eq_true_eq] at factor
+  simp_rw [factor]
+  rw [sum_comm]
+  apply sum_congr rfl
+  intro a _
+  rw [sum_comm]
+  apply sum_congr rfl
+  intro q _
+  rw [← mul_sum]
+  congr 1
+  simp_rw [card_filter]
+  exact sum_comm
+
 /-- First moments have no relative-permutation data. Accumulate the weight
 of each proposal label before applying its tail-atlas count. -/
 theorem stratified_first_moment_eq_label_masses {A P B I T : Type*}
