@@ -8,7 +8,9 @@ using the packed verifier.
 
 import argparse
 import json
+from math import comb
 from pathlib import Path
+import re
 
 import numpy as np
 
@@ -20,6 +22,11 @@ LANES = 1 << 16
 
 def name(path):
     return json.dumps(path.resolve().as_posix(), ensure_ascii=False)
+
+
+def module_name(directory):
+    return "OfferHistogram_" + re.sub(r"[^a-zA-Z0-9_]", "_", directory.name)
+
 
 
 def write(path, contents):
@@ -106,7 +113,7 @@ def emit(interval):
   let masks := spaced_mask_packet% {masks} {LANES} {WIDTH} {2 * route_count}
   cutFromOffers {mass} routes{index} (masks.take {route_count}) (masks.drop {route_count})""")
         entries.append(f"⟨{mask}, routes{index}, cut{index}⟩")
-    block = interval.name.replace("-", "_")
+    block = module_name(interval)
     proof = f"""module
 public import OfferHistogramBank
 public import Rubik.Slotnet61LookaheadOfferGeometry
@@ -151,7 +158,81 @@ theorem counts (i : Fin {LANES}) :
 
 end Rubik.OfferHistogramReplay.{block}
 """
-    write(interval / "Replay.lean", proof)
+    write(interval / f"{block}.lean", proof)
+
+
+def merge(output, children, expected):
+    """Reuse checked children and compare their sum with the requested atlas.
+
+    The expected file can be a dense uint32 histogram or the native atlas
+    format with one uint64 count per complement pair.
+    """
+    output.mkdir(parents=True, exist_ok=True)
+    block = module_name(output)
+    inputs = [module_name(child) for child in children]
+    assert len(set(inputs)) == len(inputs) and block not in inputs
+    target = output / "histogram.bin"
+    if expected is None:
+        total = np.zeros(LANES, dtype=np.uint64)
+        for child in children:
+            total += np.fromfile(child / "histogram.bin", dtype="<u4")
+        assert total.max() < 1 << WIDTH
+        total.astype("<u4").tofile(target)
+    else:
+        data = expected.read_bytes()
+        if len(data) == 8 * (comb(16, 8) // 2):
+            paired = np.frombuffer(data, dtype="<u8")
+            assert paired.max() < 1 << WIDTH
+            tails = np.array([mask for mask in range(LANES // 2) if mask.bit_count() == 8])
+            dense = np.zeros(LANES, dtype="<u4")
+            dense[tails] = paired
+            dense[LANES - 1 - tails] = paired
+            data = dense.tobytes()
+        assert len(data) == 4 * LANES
+        target.write_bytes(data)
+    imports = "\n".join(f"public import {child}" for child in inputs)
+    namespaces = [f"Rubik.OfferHistogramReplay.{child}" for child in inputs]
+    pairs = ",\n  ".join(f"({ns}.cuts, {ns}.histogram)" for ns in namespaces)
+    proofs = ",\n    ".join(f"{ns}.packed_checked" for ns in namespaces)
+    write(output / f"{block}.lean", f"""module
+{imports}
+import Rubik.Slotnet61LookaheadPacket
+
+@[expose] public section
+namespace Rubik.OfferHistogramReplay.{block}
+
+open Rubik.PackedDigits Rubik.PackedDigits.OfferHistogram Rubik.OfferHistogramBank
+
+set_option maxRecDepth 32768
+set_option maxHeartbeats 0
+
+def batches : List (List (Cut 16) × Nat) := [
+  {pairs}]
+def cuts : List (Cut 16) := batches.flatMap Prod.fst
+def histogram : Nat := (choice_packet% {name(target)} {WIDTH * LANES} 1).head!
+
+theorem children_checked :
+    batches.all (fun (cuts, histogram) => OfferHistogram.check {BITS} wire active cuts histogram) = true := by
+  simp only [batches, List.all_cons, List.all_nil, {proofs}, Bool.true_and]
+
+theorem carry_free : batchCap cuts < 2 ^ {WIDTH} := by decide +kernel
+theorem packed_sum : (batches.map Prod.snd).sum = histogram := by decide +kernel
+
+theorem packed_checked : OfferHistogram.check {BITS} wire active cuts histogram = true := by
+  exact @add_batches_checked 16 {BITS} wire active batches children_checked cuts rfl
+    carry_free histogram packed_sum
+
+theorem counts (i : Fin {LANES}) :
+    digit {WIDTH} i.val histogram = (cuts.map fun cut => cut.count {BITS} i).sum := by
+  apply check_sound {BITS} wire wire_checked
+    (fun x => decide ((BitVec.ofFin x).cpop.toNat = 8)) cuts histogram
+  rw [← weightTarget_eq, ← active_checked]
+  exact packed_checked
+
+#print axioms counts
+
+end Rubik.OfferHistogramReplay.{block}
+""")
 
 
 def main():
@@ -162,11 +243,17 @@ def main():
     base.add_argument("prefix", type=Path)
     block = commands.add_parser("emit")
     block.add_argument("interval", type=Path)
+    combined = commands.add_parser("merge")
+    combined.add_argument("output", type=Path)
+    combined.add_argument("children", type=Path, nargs="+")
+    combined.add_argument("--expected", type=Path)
     args = parser.parse_args()
     if args.command == "prepare":
         prepare(args.work, args.prefix)
-    else:
+    elif args.command == "emit":
         emit(args.interval)
+    else:
+        merge(args.output, args.children, args.expected)
 
 
 if __name__ == "__main__":
