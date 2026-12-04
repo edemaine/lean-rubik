@@ -69,12 +69,16 @@ private theorem sum_chunks (chunks width : Nat) (f : Nat → Nat) :
 /-- Use smaller bitmap sums to keep the verifier's memory bounded. -/
 def chunkedMaskMass (base chunks : Nat) (weight : List Nat) (selected : Nat) : Nat :=
   ∑ b ∈ Finset.range chunks,
-    maskMass base (weight.map (· >>> (b * 2 ^ base))) (selected >>> (b * 2 ^ base))
+    maskMass base (weight.map (· >>> (b * 2 ^ base)))
+      ((selected >>> (b * 2 ^ base)) % 2 ^ (2 ^ base))
 
 theorem chunkedMaskMass_eq (base chunks : Nat) (weight : List Nat) (selected : Nat) :
     chunkedMaskMass base chunks weight selected =
       ∑ i ∈ Finset.range (chunks * 2 ^ base), if selected.testBit i then planeCount i weight else 0 := by
-  simp only [chunkedMaskMass, maskMass_eq, Nat.testBit_shiftRight, planeCount_shift]
+  have clip (data : Nat) (i : Fin (2 ^ base)) :
+      (data % 2 ^ (2 ^ base)).testBit i.val = data.testBit i.val := by
+    simp only [Nat.testBit_mod_two_pow, decide_eq_true i.isLt, Bool.true_and]
+  simp only [chunkedMaskMass, maskMass_eq, clip, Nat.testBit_shiftRight, planeCount_shift]
   let f (i : Nat) := if selected.testBit i then planeCount i weight else 0
   change (∑ c ∈ Finset.range chunks, ∑ i : Fin (2 ^ base), f (c * 2 ^ base + i.val)) = _
   rw [← sum_chunks chunks (2 ^ base) f]
@@ -85,13 +89,16 @@ theorem chunkedMaskMass_eq (base chunks : Nat) (weight : List Nat) (selected : N
 /-- The same chunking for the product of two digit tables at selected rows. -/
 def chunkedProductMass (base chunks : Nat) (a b : List Nat) (selected : Nat) : Nat :=
   ∑ c ∈ Finset.range chunks, maskProductMass base (b.map (· >>> (c * 2 ^ base)))
-    (selected >>> (c * 2 ^ base)) (a.map (· >>> (c * 2 ^ base)))
+    ((selected >>> (c * 2 ^ base)) % 2 ^ (2 ^ base)) (a.map (· >>> (c * 2 ^ base)))
 
 theorem chunkedProductMass_eq (base chunks : Nat) (a b : List Nat) (selected : Nat) :
     chunkedProductMass base chunks a b selected =
       ∑ i ∈ Finset.range (chunks * 2 ^ base),
         if selected.testBit i then planeCount i a * planeCount i b else 0 := by
-  simp only [chunkedProductMass, maskProductMass_eq, Nat.testBit_shiftRight, planeCount_shift]
+  have clip (data : Nat) (i : Fin (2 ^ base)) :
+      (data % 2 ^ (2 ^ base)).testBit i.val = data.testBit i.val := by
+    simp only [Nat.testBit_mod_two_pow, decide_eq_true i.isLt, Bool.true_and]
+  simp only [chunkedProductMass, maskProductMass_eq, clip, Nat.testBit_shiftRight, planeCount_shift]
   let f (i : Nat) := if selected.testBit i then planeCount i a * planeCount i b else 0
   change (∑ c ∈ Finset.range chunks, ∑ i : Fin (2 ^ base), f (c * 2 ^ base + i.val)) = _
   rw [← sum_chunks chunks (2 ^ base) f]

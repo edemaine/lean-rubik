@@ -308,6 +308,27 @@ theorem stratified_first_moment_eq_label_masses {A P B I T : Type*}
       ∑ a : A, ∑ p ∈ univ with (eligible a p).card = m, weight a p * palette t a p
   simp only [mul_sum]
 
+/-- In the first moment the weighted eligibility masses can be reused for
+every threshold in a pool. -/
+theorem pooled_first_moment_eq_label_masses {A P B I T : Type*}
+    [Fintype A] [Fintype P] [Fintype B] [Fintype I] [DecidableEq I]
+    [Fintype T] [DecidableEq T]
+    (weight : A → P → Nat) (eligible : A → P → Finset I) (label : A → I → T)
+    (tail : Nat → T → B → Bool) (transport : A → I → Equiv.Perm B)
+    (thresholds : Finset Nat) (m : Nat) :
+    (∑ t ∈ thresholds, ∑ a : A, ∑ p ∈ univ with (eligible a p).card = m,
+      ∑ b : B, weight a p *
+        ((eligible a p).filter fun i => tail t (label a i) (transport a i b) = true).card) =
+    ∑ j : T, (∑ t ∈ thresholds, (univ.filter fun b : B => tail t j b = true).card) *
+      ∑ a : A, ∑ p ∈ univ with (eligible a p).card = m,
+        weight a p * ((eligible a p).filter fun i => label a i = j).card := by
+  classical
+  simp_rw [stratified_first_moment_eq_label_masses weight eligible label _ transport m]
+  rw [sum_comm]
+  apply sum_congr rfl
+  intro j _
+  rw [sum_mul]
+
 /-- A change of coordinates in the tail masks removes any common input
 permutation. The tail factor depends only on the selected routes' relative
 permutations and their individual threshold tests. -/
