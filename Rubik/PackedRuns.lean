@@ -293,41 +293,45 @@ theorem runLengthPlanes_runEnd {width links : Nat} {key : Nat → Nat}
     ← List.ofFn_eq_map, List.sum_ofFn]
   exact sum_congr rfl fun i _ => by simp [lane.isLt]
 
-/-- A selected key contributes once, at the last row in its run. -/
-theorem sum_at_run_ends {width : Nat} (key : Fin width → Nat)
-    (sorted : ∀ i j, i.val ≤ j.val → key i ≤ key j)
-    (selected : Nat → Bool) (value : Nat → ℤ) :
-    (∑ i ∈ univ with selected (key i) = true ∧
-        ∀ h : i.val + 1 < width, key ⟨i.val + 1, h⟩ ≠ key i, value (key i)) =
-      ∑ k ∈ (univ.image key) with selected k = true, value k := by
+/-- Select the last row of each supported key in a sorted stream. -/
+theorem sum_at_run_ends {width : Nat} {X M : Type*} [AddCommMonoid M]
+    (key : Fin width → Nat) (sorted : ∀ i j, i.val ≤ j.val → key i ≤ key j)
+    (selected : Nat → Bool) (flag : Fin width → Bool) (decode : Fin width → X)
+    (encode : X → Nat) (injective : Function.Injective encode) (support : Finset X)
+    (flag_spec : ∀ i, flag i = true ↔ selected (key i) = true ∧
+      ∀ h : i.val + 1 < width, key ⟨i.val + 1, h⟩ ≠ key i)
+    (read : ∀ i, flag i = true → key i = encode (decode i))
+    (support_spec : ∀ x, x ∈ support ↔ selected (encode x) = true ∧ ∃ i, key i = encode x)
+    (value : X → M) :
+    (∑ i ∈ univ with flag i = true, value (decode i)) = ∑ x ∈ support, value x := by
   classical
-  have stop (i j : Fin width) (last : ∀ h : i.val + 1 < width, key ⟨i.val + 1, h⟩ ≠ key i)
-      (eq : key i = key j) : j.val ≤ i.val := by
+  have stop (i j : Fin width) (last : flag i = true) (same : key i = key j) : j.val ≤ i.val := by
     by_contra! later
-    have bound := (Nat.succ_le_of_lt later).trans_lt j.isLt
-    apply last bound
-    exact Nat.le_antisymm
-      ((sorted ⟨i.val + 1, bound⟩ j (Nat.succ_le_of_lt later)).trans_eq eq.symm)
+    have next := Nat.succ_le_of_lt later
+    have bound := next.trans_lt j.isLt
+    apply ((flag_spec i).mp last).2 bound
+    exact Nat.le_antisymm ((sorted ⟨i.val + 1, bound⟩ j next).trans_eq same.symm)
       (sorted i ⟨i.val + 1, bound⟩ (Nat.le_succ _))
-  apply sum_bij (fun i _ => key i)
+  apply sum_bij (fun i _ => decode i)
   · intro i hi
-    exact mem_filter.mpr ⟨mem_image_of_mem key (mem_univ i), (mem_filter.mp hi).2.1⟩
+    have h := (mem_filter.mp hi).2
+    exact (support_spec _).mpr ⟨read i h ▸ ((flag_spec i).mp h).1, i, read i h⟩
   · intro i hi j hj same
-    exact Fin.ext (Nat.le_antisymm (stop j i (mem_filter.mp hj).2.2 same.symm)
-      (stop i j (mem_filter.mp hi).2.2 same))
-  · intro k hk
-    obtain ⟨i, _, same⟩ := mem_image.mp (mem_filter.mp hk).1
-    let group := (univ : Finset (Fin width)).filter fun j => key j = k
-    have live : group.Nonempty := ⟨i, mem_filter.mpr ⟨mem_univ i, same⟩⟩
+    have h := (mem_filter.mp hi).2
+    have h' := (mem_filter.mp hj).2
+    have eq := (read i h).trans ((congrArg encode same).trans (read j h').symm)
+    exact Fin.ext (le_antisymm (stop j i h' eq.symm) (stop i j h eq))
+  · intro x hx
+    obtain ⟨selectedKey, i, keyEq⟩ := (support_spec x).mp hx
+    let group := (univ : Finset (Fin width)).filter fun j => key j = encode x
+    have live : group.Nonempty := ⟨i, mem_filter.mpr ⟨mem_univ i, keyEq⟩⟩
     let last := group.max' live
-    have hm : last ∈ group := group.max'_mem live
-    have eq : key last = k := (mem_filter.mp hm).2
-    refine ⟨last, mem_filter.mpr ⟨mem_univ last, by rw [eq]; exact (mem_filter.mp hk).2, ?_⟩, eq⟩
-    intro bound next
-    have inGroup : (⟨last.val + 1, bound⟩ : Fin width) ∈ group :=
-      mem_filter.mpr ⟨mem_univ _, next.trans eq⟩
-    have below := group.le_max' _ inGroup
-    exact Nat.not_succ_le_self _ below
+    have eq := (mem_filter.mp (group.max'_mem live)).2
+    have h : flag last = true := (flag_spec last).mpr ⟨eq.symm ▸ selectedKey, fun bound next => by
+      have inGroup : (⟨last.val + 1, bound⟩ : Fin width) ∈ group :=
+        mem_filter.mpr ⟨mem_univ _, next.trans eq⟩
+      exact Nat.not_succ_le_self _ (group.le_max' _ inGroup)⟩
+    exact ⟨last, mem_filter.mpr ⟨mem_univ last, h⟩, injective ((read last h).symm.trans eq)⟩
   · intro i _
     rfl
 

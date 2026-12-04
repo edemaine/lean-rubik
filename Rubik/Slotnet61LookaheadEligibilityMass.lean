@@ -303,4 +303,31 @@ theorem cutWeightPlanes_sound (target : BitVec 24) :
   simp [cutWeightPlanes, planeCount_sumPlaneCounts, planeCount, preimageSteps_eq,
     stagePreimageBitmap_testBit, reverseSwaps, Nat.add_assoc, Nat.add_comm]
 
+open Finset in
+/-- A packed comparison followed by a population count counts the lanes
+whose score exceeds the threshold. -/
+theorem countAbove_sound (size logWidth cutoff : Nat) (data : List Nat)
+    (bound : size ≤ 2 ^ logWidth) :
+    sumLanesPow logWidth [(comparePlanes ((1 <<< size) - 1) data cutoff).2] =
+      (univ.filter fun i : Fin size => cutoff < planeCount i.val data).card := by
+  rw [sumLanesPow_eq, card_filter]
+  let event (i : Nat) := if cutoff < planeCount i data then 1 else 0
+  change _ = ∑ i : Fin size, event i.val
+  rw [Fin.sum_univ_eq_sum_range]
+  calc
+    _ = ∑ i ∈ range (2 ^ logWidth), if i < size then event i else 0 := by
+      apply sum_congr rfl
+      intro i _
+      have read := (comparePlanes_testBit ((1 <<< size) - 1) data cutoff i).2
+      simp only [planeCount, Nat.mul_zero, Nat.add_zero]
+      rw [read]
+      simp only [Nat.shiftLeft_eq, Nat.one_mul, Nat.testBit_two_pow_sub_one, event]
+      by_cases hi : i < size <;> by_cases ht : cutoff < planeCount i data <;> simp [hi, ht]
+    _ = ∑ i ∈ range size, if i < size then event i else 0 := by
+      symm
+      apply sum_subset (range_mono bound)
+      intro i _ h
+      rw [ite_eq_right (fun small : i < size => h (mem_range.mpr small))]
+    _ = _ := sum_congr rfl fun i hi => by simp [mem_range.mp hi]
+
 end Rubik.Cube.Slotnet61.Lookahead
