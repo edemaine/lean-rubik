@@ -104,4 +104,72 @@ theorem planeCount_subtractPlanes (digits active lane : Nat) (a b : List Nat)
       (planeCount lane a - planeCount lane b) + 2 ^ digits := by omega
   rw [eq, Nat.add_mod_right, Nat.mod_eq_of_lt (lt_of_le_of_lt (Nat.sub_le _ _) bound)]
 
+/-- Value of a little-endian list of scalar digits. -/
+def scalarDigits : List Bool → Nat
+  | [] => 0
+  | bit :: rest => bit.toNat + 2 * scalarDigits rest
+
+/-- Multiply a packed table by one scalar given by its binary digits. -/
+def scalePlanes (data : List Nat) : List Bool → List Nat
+  | [] => []
+  | bit :: rest =>
+    let doubled := 0 :: scalePlanes data rest
+    if bit then addPlaneCounts 0 data doubled else doubled
+
+theorem planeCount_scalePlanes (lane : Nat) (data : List Nat) (digits : List Bool) :
+    planeCount lane (scalePlanes data digits) = scalarDigits digits * planeCount lane data := by
+  induction digits with
+  | nil => simp [scalePlanes, scalarDigits, planeCount]
+  | cons bit rest ih =>
+    cases bit <;>
+      simp [scalePlanes, scalarDigits, planeCount_addPlaneCounts, planeCount, ih,
+        Nat.add_mul, Nat.mul_assoc]
+
+/-- Return the equal and greater lanes for a scalar comparison. -/
+def comparePlanes (active : Nat) : List Nat → Nat → Nat × Nat
+  | [], value => (if value = 0 then active else 0, 0)
+  | bit :: rest, value =>
+    let (same, greater) := comparePlanes active rest (value >>> 1)
+    if value.testBit 0 then (same &&& bit, greater)
+    else (same ^^^ (same &&& bit), greater ||| (same &&& bit))
+
+theorem comparePlanes_testBit (active : Nat) (data : List Nat) (value lane : Nat) :
+    let flags := comparePlanes active data value
+    flags.1.testBit lane = (active.testBit lane && decide (planeCount lane data = value)) ∧
+    flags.2.testBit lane = (active.testBit lane && decide (value < planeCount lane data)) := by
+  induction data generalizing value with
+  | nil => by_cases h : value = 0 <;> simp [comparePlanes, planeCount, h, eq_comm]
+  | cons bit rest ih =>
+    have scalar : value = (value.testBit 0).toNat + 2 * (value >>> 1) := by
+      rw [Nat.testBit_zero, Nat.shiftRight_one]
+      by_cases h : value % 2 = 1 <;> simp [h] <;> omega
+    obtain ⟨equal, greater⟩ := ih (value >>> 1)
+    simp only [comparePlanes, planeCount]
+    split
+    · rename_i on
+      have he : (bit.testBit lane).toNat + 2 * planeCount lane rest = value ↔
+          planeCount lane rest = value >>> 1 ∧ bit.testBit lane = true := by
+        simp only [on, Bool.toNat_true] at scalar
+        cases read : bit.testBit lane <;> simp [read] <;> omega
+      have hg : value < (bit.testBit lane).toNat + 2 * planeCount lane rest ↔
+          value >>> 1 < planeCount lane rest := by
+        simp only [on, Bool.toNat_true] at scalar
+        cases read : bit.testBit lane <;> simp [read] <;> omega
+      simp only [Nat.testBit_and, equal, greater, he, hg, Bool.and_assoc]
+      by_cases h : planeCount lane rest = value >>> 1 <;>
+        cases read : bit.testBit lane <;> simp [h, read]
+    · rename_i off
+      have low := Bool.eq_false_iff.mpr off
+      have he : (bit.testBit lane).toNat + 2 * planeCount lane rest = value ↔
+          planeCount lane rest = value >>> 1 ∧ bit.testBit lane = false := by
+        simp only [low, Bool.toNat_false, Nat.zero_add] at scalar
+        cases read : bit.testBit lane <;> simp [read] <;> omega
+      have hg : value < (bit.testBit lane).toNat + 2 * planeCount lane rest ↔
+          value >>> 1 < planeCount lane rest ∨
+            (planeCount lane rest = value >>> 1 ∧ bit.testBit lane = true) := by
+        simp only [low, Bool.toNat_false, Nat.zero_add] at scalar
+        cases read : bit.testBit lane <;> simp [read] <;> omega
+      simp only [Nat.testBit_and, Nat.testBit_xor, Nat.testBit_or, equal, greater, he, hg]
+      cases active.testBit lane <;> cases read : bit.testBit lane <;> simp [read]
+
 end Rubik.PackedDigits
