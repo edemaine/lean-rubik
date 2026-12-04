@@ -329,6 +329,57 @@ theorem pooled_first_moment_eq_label_masses {A P B I T : Type*}
   intro j _
   rw [sum_mul]
 
+/-- Charge a price increase only to inputs that have failed every preceding
+offer. Each removed input needs a successful route at the current price. -/
+theorem sum_cost_le_screened_offers {P : Type*} [Fintype P] [DecidableEq P]
+    (weight cost : P → Nat) (remaining : Nat → Finset P) (price : Nat → Nat) (n : Nat)
+    (initial : remaining 0 = univ)
+    (nested : ∀ i < n, remaining (i + 1) ⊆ remaining i)
+    (increasing : ∀ i < n, price i ≤ price (i + 1))
+    (accepted : ∀ i < n, ∀ p ∈ remaining i, p ∉ remaining (i + 1) → cost p ≤ price i)
+    (fallback : ∀ p ∈ remaining n, cost p ≤ price n) :
+    (∑ p : P, weight p * cost p) ≤
+      price 0 * (∑ p : P, weight p) +
+        ∑ i ∈ range n, (price (i + 1) - price i) * (∑ p ∈ remaining (i + 1), weight p) := by
+  let billed (i : Nat) := ∑ p : P, weight p * (if p ∈ remaining i then price i else cost p)
+  let charge (i : Nat) := (price (i + 1) - price i) * (∑ p ∈ remaining (i + 1), weight p)
+  have start : billed 0 = price 0 * ∑ p : P, weight p := by
+    simp only [billed, initial, mem_univ, ite_true, mul_sum]
+    exact sum_congr rfl fun p _ => mul_comm _ _
+  have step (i : Nat) (hi : i < n) : billed (i + 1) ≤ billed i + charge i := by
+    have read : (∑ p ∈ remaining (i + 1), weight p) =
+        ∑ p : P, if p ∈ remaining (i + 1) then weight p else 0 := by
+      rw [← sum_filter]
+      simp
+    simp only [billed, charge]
+    rw [read, mul_sum, ← sum_add_distrib]
+    simp only [mul_ite, mul_zero]
+    apply sum_le_sum
+    intro p _
+    by_cases next : p ∈ remaining (i + 1)
+    · have now := nested i hi next
+      simp only [next, now, ite_true, mul_comm (price (i + 1) - price i) (weight p),
+        ← mul_add, Nat.add_sub_of_le (increasing i hi)]
+      rfl
+    · by_cases now : p ∈ remaining i
+      · simpa only [next, now, ite_false, ite_true, add_zero] using
+          Nat.mul_le_mul_left (weight p) (accepted i hi p now next)
+      · simp [next, now]
+  have through (k : Nat) (hk : k ≤ n) : billed k ≤ billed 0 + ∑ i ∈ range k, charge i := by
+    induction k with
+    | zero => simp
+    | succ i ih =>
+      rw [sum_range_succ, ← Nat.add_assoc]
+      exact (step i (Nat.lt_of_succ_le hk)).trans (Nat.add_le_add_right (ih (Nat.le_of_succ_le hk)) _)
+  have final : (∑ p : P, weight p * cost p) ≤ billed n := by
+    apply sum_le_sum
+    intro p _
+    by_cases live : p ∈ remaining n
+    · simpa only [live, ite_true] using Nat.mul_le_mul_left (weight p) (fallback p live)
+    · simp [live]
+  exact final.trans (by simpa only [start, charge] using through n le_rfl)
+
+
 private theorem sum_fin_prefix {n k : Nat} (bound : k ≤ n) (f : Nat → Nat) :
     (∑ i : Fin n, if i.val < k then f i.val else 0) = ∑ i ∈ range k, f i := by
   rw [Fin.sum_univ_eq_sum_range (fun i => if i < k then f i else 0)]

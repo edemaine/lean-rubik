@@ -211,6 +211,64 @@ theorem momentJointTable_cost_le (second : Fin paletteSize → List Nat)
   intro k _
   exact (exists_min_routeCost second k).choose_spec (candidate k)
 
+set_option maxRecDepth 8192 in
+/-- Bound the weighted policy cost by screening the first palettes with a
+sequence of successively more expensive offers for each pair of coarse masks.
+The offers only need to provide replayable routes at the stated prices. -/
+theorem momentJointTable_count_le_screened_offers
+    (second : Fin paletteSize → List Nat)
+    (checked : ∀ j, secondPacketCheck j.val (second j) = true)
+    (price : Fin firstPacketSize → CoarseTail → Nat → Nat)
+    (remaining : Fin firstPacketSize → CoarseTail → Nat → Finset (Fin paletteSize))
+    (n : Fin firstPacketSize → CoarseTail → Nat)
+    (initial : ∀ x y, remaining x y 0 = univ)
+    (nested : ∀ x y i, i < n x y → remaining x y (i + 1) ⊆ remaining x y i)
+    (increasing : ∀ x y i, i < n x y → price x y i ≤ price x y (i + 1))
+    (accepted : ∀ x y i, i < n x y → ∀ p ∈ remaining x y i, p ∉ remaining x y (i + 1) →
+      ∃ route : FirstRoute (p, x), routeCost second ((p, x), y) route ≤ price x y i)
+    (fallback : ∀ x y p, p ∈ remaining x y (n x y) →
+      ∃ route : FirstRoute (p, x), routeCost second ((p, x), y) route ≤ price x y (n x y))
+    (missedCap : Fin firstPacketSize → CoarseTail → Nat → Nat)
+    (cap_sound : ∀ x y i, i < n x y → (remaining x y (i + 1)).card ≤ missedCap x y i) :
+    momentWeightedCount (momentJointTable second checked).policy ≤
+      ∑ x : Fin firstPacketSize, ∑ y : CoarseTail,
+        (paletteSize * price x y 0 +
+          ∑ i ∈ range (n x y), (price x y (i + 1) - price x y i) * missedCap x y i) := by
+  classical
+  let table := momentJointTable second checked
+  let cost (x : Fin firstPacketSize) (y : CoarseTail) (p : Fin paletteSize) :=
+    routeCost second ((p, x), y) (table.first ((p, x), y))
+  have cost_le (x : Fin firstPacketSize) (y : CoarseTail) (p : Fin paletteSize)
+      (route : FirstRoute (p, x)) : cost x y p ≤ routeCost second ((p, x), y) route :=
+    (exists_min_routeCost second ((p, x), y)).choose_spec route
+  have reordered : momentWeightedCount table.policy =
+      ∑ x : Fin firstPacketSize, ∑ y : CoarseTail, ∑ p : Fin paletteSize, cost x y p := by
+    rw [JointTable.momentWeightedCount_eq]
+    simp only [Fintype.sum_prod_type]
+    rw [sum_comm]
+    apply sum_congr rfl
+    intro x _
+    rw [sum_comm]
+    rfl
+  rw [show momentWeightedCount (momentJointTable second checked).policy =
+    momentWeightedCount table.policy from rfl, reordered]
+  apply sum_le_sum
+  intro x _
+  apply sum_le_sum
+  intro y _
+  have bound := sum_cost_le_screened_offers (fun _ => 1) (cost x y) (remaining x y)
+    (price x y) (n x y) (initial x y) (nested x y) (increasing x y)
+    (fun i hi p hp hn => by
+      obtain ⟨route, hr⟩ := accepted x y i hi p hp hn
+      exact (cost_le x y p route).trans hr)
+    (fun p hp => by
+      obtain ⟨route, hr⟩ := fallback x y p hp
+      exact (cost_le x y p route).trans hr)
+  simp only [Nat.one_mul, sum_const, card_univ, nsmul_eq_mul, Fintype.card_fin,
+    Nat.mul_one, Nat.mul_comm (price x y 0)] at bound
+  refine bound.trans (Nat.add_le_add_left (sum_le_sum fun i hi => ?_) _)
+  exact Nat.mul_le_mul_left _ (cap_sound x y i (mem_range.mp hi))
+
 /-- Upper-bound the least-cost policy using binned costs on any nonempty
 collection of replayable proposals. The per-key offset can include the
 cost of decisions shared by all its proposals. -/
