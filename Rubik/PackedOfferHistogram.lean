@@ -63,6 +63,16 @@ theorem pooled_transfer {R P : Type*} [DecidableEq R] [DecidableEq P]
     simp [h]
   · simp only [← and_assoc, h, false_and, ↓reduceIte, sum_const_zero]
 
+/-- Perform pooled transfers on packed rows. The pointwise balance proves
+that subtracting the debit from the whole integer gives the intended row. -/
+theorem encodeFin_transfer (width : Nat) (initial credit debit result : Fin n → Nat)
+    (balance : ∀ i, result i + debit i = initial i + credit i) :
+    encodeFin width result =
+      encodeFin width initial + encodeFin width credit - encodeFin width debit := by
+  have packed := congrArg (encodeFin width) (funext balance)
+  simp only [encodeFin_add] at packed
+  omega
+
 def addCell (index : Nat) (cell : Cell) (total : Nat) : Nat :=
   let w := cell.weight index
   if w = 0 then total else w * cell.mask + total
@@ -277,8 +287,34 @@ theorem check_sound (bits : Nat) (wire : Fin (bits + n) → Nat)
   rw [← h.2, replay.1, digit_encodeFin]
   exact fun j => (replay.2 j).trans_lt h.1.1
 
-/-- Combine individually checked batches by adding their packed histograms.
-The global cap prevents carries at the batch boundaries. -/
+/-- Assemble checked batches by proving the combined checker result from
+their existing proofs. Only the cap and the sum of packed histograms need
+to be checked at this step. -/
+theorem add_batches_checked (bits : Nat) (wire : Fin (bits + n) → Nat)
+    (target : Nat) (batches : List (List (Cut n) × Nat))
+    (checked : batches.all (fun (cuts, histogram) => check bits wire target cuts histogram) = true)
+    (cuts : List (Cut n)) (layout : cuts = batches.flatMap Prod.fst)
+    (cap : batchCap cuts < 2 ^ (2 ^ bits))
+    (histogram : Nat) (total : (batches.map Prod.snd).sum = histogram) :
+    check bits wire target cuts histogram = true := by
+  subst cuts
+  have verified : ∀ b ∈ batches, check bits wire target b.1 b.2 = true :=
+    List.all_eq_true.mp checked
+  clear checked
+  simp only [check, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at verified ⊢
+  refine ⟨⟨cap, ?_⟩, ?_⟩
+  · simp only [List.all_eq_true, List.mem_flatMap] at verified ⊢
+    rintro c ⟨b, hb, hc⟩
+    exact (verified b hb).1.2 c hc
+  · rw [← total]
+    clear total cap histogram
+    induction batches with
+    | nil => rfl
+    | cons b bs ih =>
+      simp only [List.flatMap_cons, List.map_append, List.sum_append, List.map_cons, List.sum_cons]
+      rw [(verified b (List.mem_cons_self ..)).2,
+        ih (fun c hc => verified c (List.mem_cons_of_mem _ hc))]
+
 theorem add_batches_sound (bits : Nat) (wire : Fin (bits + n) → Nat)
     (hw : ∀ i, wire i = wireBitmap (bits + n) i.val)
     (active : Fin (2 ^ n) → Bool) (batches : List (List (Cut n) × Nat))
@@ -287,22 +323,8 @@ theorem add_batches_sound (bits : Nat) (wire : Fin (bits + n) → Nat)
     (cap : batchCap (batches.flatMap Prod.fst) < 2 ^ (2 ^ bits))
     (histogram : Nat) (total : (batches.map Prod.snd).sum = histogram) (i : Fin (2 ^ n)) :
     digit (2 ^ bits) i.val histogram =
-      ((batches.flatMap Prod.fst).map fun cut => cut.count bits i).sum := by
-  have hall : check bits wire (encodeFin (2 ^ bits) fun x => (active x).toNat)
-      (batches.flatMap Prod.fst) histogram = true := by
-    simp only [check, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at verified ⊢
-    refine ⟨⟨cap, ?_⟩, ?_⟩
-    · simp only [List.all_eq_true, List.mem_flatMap] at verified ⊢
-      rintro c ⟨b, hb, hc⟩
-      exact (verified b hb).1.2 c hc
-    · rw [← total]
-      clear total cap histogram
-      induction batches with
-      | nil => rfl
-      | cons b bs ih =>
-        simp only [List.flatMap_cons, List.map_append, List.sum_append, List.map_cons, List.sum_cons]
-        rw [(verified b (List.mem_cons_self ..)).2,
-          ih (fun c hc => verified c (List.mem_cons_of_mem _ hc))]
-  exact check_sound bits wire hw active _ histogram hall i
+      ((batches.flatMap Prod.fst).map fun cut => cut.count bits i).sum :=
+  check_sound bits wire hw active _ histogram
+    (add_batches_checked bits wire _ batches (List.all_eq_true.mpr verified) _ rfl cap histogram total) i
 
 end Rubik.PackedDigits.OfferHistogram

@@ -122,6 +122,13 @@ def checkCut (mask : BitVec 24) (mass : Nat) (routes : List Geometry) (cut : Cut
       | some a, some b => cell.missed == overlap a b
       | _, _ => false
 
+theorem checkCut_metadata (mask : BitVec 24) (mass : Nat) (routes : List Geometry)
+    (cut : Cut 16) (h : checkCut mask mass routes cut = true) :
+    cut.mass = mass ∧ cut.routes = routes.map Geometry.tail ∧
+      ∀ g ∈ routes, check mask g = true := by
+  simp only [checkCut, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at h
+  exact ⟨h.1.1.1, h.1.1.2, h.1.2⟩
+
 theorem checkCut_overlap (mask : BitVec 24) (mass : Nat) (routes : List Geometry) (cut : Cut 16)
     (h : checkCut mask mass routes cut = true) (cell : Cell) (hc : cell ∈ cut.cells) :
     ∃ a b, routes[cell.first]? = some a ∧ routes[cell.second]? = some b ∧
@@ -218,5 +225,35 @@ theorem cut_mass_covers (cuts : Finset (Fin (2 ^ 24)))
     planeCount y.val cutWeightPlanes) (Finset.subset_univ (insert x cuts)) (by intros; omega)
   rw [Finset.sum_insert hx, total, total_cut_mass] at h
   omega
+
+/-- An original input whose fixed prefix leaves just one available suffix. -/
+abbrev SingletonInput := {x : BitVec 24 // x.cpop.toNat = 8 ∧
+  routeMultiplicityCount 255#24 (split24.drop 2) (firstGoodAfterPrefix x) = 1}
+
+noncomputable instance : Fintype SingletonInput := by
+  letI : Finite SingletonInput := Finite.of_injective (fun x : SingletonInput => x.val.toFin)
+    (fun _ _ h => Subtype.ext (BitVec.eq_of_toNat_eq (congrArg Fin.val h)))
+  exact Fintype.ofFinite _
+
+/-- A single available route receives all 70 palettes at each input tail.
+Its wire permutation preserves the uniform histogram, independently of the
+first finisher's failures. -/
+theorem singleton_histogram {T : Type*} [Fintype T] [DecidableEq T]
+    (transport : SingletonInput → Equiv.Perm T) (output : T) :
+    (∑ x : SingletonInput, ∑ input : T,
+      if transport x input = output then (70 : Nat) else 0) = 2076410 := by
+  have count : Fintype.card SingletonInput = 29663 := by
+    rw [← Nat.card_eq_fintype_card]
+    exact firstGood_singleton_count
+  have uniform (x : SingletonInput) :
+      (∑ input : T, if transport x input = output then (70 : Nat) else 0) = 70 := by
+    rw [Finset.sum_eq_single ((transport x).symm output)]
+    · simp
+    · intro j _ hj
+      rw [ite_eq_right]
+      intro eq
+      exact (hj ((transport x).eq_symm_apply.mpr eq)).elim
+    · simp
+  simp [uniform, count]
 
 end Rubik.Cube.Slotnet61.Lookahead.OfferGeometry
