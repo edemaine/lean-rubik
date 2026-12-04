@@ -331,6 +331,25 @@ theorem FirstRoute.remaining_complement {key : FirstKey} (route : FirstRoute key
   exact ref
 
 
+/-- Sum the costs in first-mask, tail-fiber, and palette order. -/
+theorem JointTable.momentWeightedCount_eq_tailFibers {T B : Type*} [Fintype T] [Fintype B]
+    (table : JointTable) (tailFibers : T × B ≃ CoarseTail) :
+    momentWeightedCount table.policy =
+      ∑ x : Fin firstPacketSize, ∑ y : T, ∑ p : Fin paletteSize, ∑ b : B,
+        routeCost table.second ((p, x), tailFibers (y, b)) (table.first ((p, x), tailFibers (y, b))) := by
+  let firstCost (k : FirstKey) (tail : CoarseTail) :=
+    routeCost table.second (k, tail) (table.first (k, tail))
+  rw [JointTable.momentWeightedCount_eq, Fintype.sum_prod_type]
+  change (∑ k : FirstKey, ∑ y : CoarseTail, firstCost k y) = _
+  have split (k : FirstKey) : (∑ y : CoarseTail, firstCost k y) =
+      ∑ v : T × B, firstCost k (tailFibers v) :=
+    Fintype.sum_equiv tailFibers.symm _ _ (fun y => by simp)
+  simp only [split, Fintype.sum_prod_type]
+  rw [sum_comm]
+  apply sum_congr rfl
+  intro x _
+  rw [sum_comm]
+
 set_option maxRecDepth 8192 in
 /-- Bound the weighted policy cost by screening the first palettes with a
 sequence of successively more expensive offers. A single route can pay for a
@@ -368,17 +387,8 @@ theorem momentJointTable_count_le_screened_offers {T B : Type*} [Fintype T] [Fin
       cost x y p ≤ ∑ b : B, routeCost second ((p, x), tailFibers (y, b)) route :=
     sum_le_sum fun b _ => (exists_min_routeCost second ((p, x), tailFibers (y, b))).choose_spec route
   have reordered : momentWeightedCount table.policy =
-      ∑ x : Fin firstPacketSize, ∑ y : T, ∑ p : Fin paletteSize, cost x y p := by
-    rw [JointTable.momentWeightedCount_eq, Fintype.sum_prod_type]
-    change (∑ k : FirstKey, ∑ y : CoarseTail, firstCost k y) = _
-    have split (k : FirstKey) : (∑ y : CoarseTail, firstCost k y) =
-        ∑ v : T × B, firstCost k (tailFibers v) :=
-      Fintype.sum_equiv tailFibers.symm _ _ (fun y => by simp)
-    simp only [split, Fintype.sum_prod_type]
-    rw [sum_comm]
-    apply sum_congr rfl
-    intro x _
-    rw [sum_comm]
+      ∑ x : Fin firstPacketSize, ∑ y : T, ∑ p : Fin paletteSize, cost x y p :=
+    table.momentWeightedCount_eq_tailFibers tailFibers
   rw [show momentWeightedCount (momentJointTable second checked).policy =
     momentWeightedCount table.policy from rfl, reordered]
   apply sum_le_sum
@@ -397,6 +407,62 @@ theorem momentJointTable_count_le_screened_offers {T B : Type*} [Fintype T] [Fin
     Nat.mul_one, Nat.mul_comm (price x y 0)] at bound
   refine bound.trans (Nat.add_le_add_left (sum_le_sum fun i hi => ?_) _)
   exact Nat.mul_le_mul_left _ (cap_sound x y i (mem_range.mp hi))
+
+
+set_option maxRecDepth 8192 in
+/-- Certify a weighted cost using two fixed offers on each cell of a tail
+partition. A cell is priced by two aggregate sums and palette counts. -/
+theorem momentJointTable_count_le_offer_partitions {T B I : Type*}
+    [Fintype T] [Fintype B] [DecidableEq T]
+    (tailFibers : T × B ≃ CoarseTail)
+    (second : Fin paletteSize → List Nat)
+    (checked : ∀ j, secondPacketCheck j.val (second j) = true)
+    (indices : Fin firstPacketSize → Finset I) (cells : Fin firstPacketSize → I → Finset T)
+    (badFirst badSecond : Fin firstPacketSize → I → Finset (Fin paletteSize))
+    (first next : Fin firstPacketSize → I → T → Nat) (penalty : Nat)
+    (covers : ∀ x, (indices x).biUnion (cells x) = univ)
+    (disjoint : ∀ x, (↑(indices x) : Set I).PairwiseDisjoint (cells x))
+    (first_valid : ∀ x i, i ∈ indices x → ∀ y ∈ cells x i, ∀ p ∉ badFirst x i,
+      ∃ route : FirstRoute (p, x),
+        (∑ b : B, routeCost second ((p, x), tailFibers (y, b)) route) ≤ first x i y)
+    (next_valid : ∀ x i, i ∈ indices x → ∀ y ∈ cells x i, ∀ p ∉ badSecond x i,
+      ∃ route : FirstRoute (p, x),
+        (∑ b : B, routeCost second ((p, x), tailFibers (y, b)) route) ≤ next x i y)
+    (fallback_valid : ∀ x i, i ∈ indices x → ∀ y ∈ cells x i, ∀ p ∈ badFirst x i ∩ badSecond x i,
+      ∃ route : FirstRoute (p, x),
+        (∑ b : B, routeCost second ((p, x), tailFibers (y, b)) route) ≤ first x i y + penalty) :
+    momentWeightedCount (momentJointTable second checked).policy ≤
+      ∑ x : Fin firstPacketSize, ∑ i ∈ indices x,
+        ((paletteSize - (badFirst x i \ badSecond x i).card) * (∑ y ∈ cells x i, first x i y) +
+          (badFirst x i \ badSecond x i).card * (∑ y ∈ cells x i, next x i y) +
+          (badFirst x i ∩ badSecond x i).card * ((cells x i).card * penalty)) := by
+  classical
+  let table := momentJointTable second checked
+  let cost (x : Fin firstPacketSize) (y : T) (p : Fin paletteSize) :=
+    ∑ b : B, routeCost second ((p, x), tailFibers (y, b)) (table.first ((p, x), tailFibers (y, b)))
+  have cost_le (x : Fin firstPacketSize) (y : T) (p : Fin paletteSize)
+      (route : FirstRoute (p, x)) :
+      cost x y p ≤ ∑ b : B, routeCost second ((p, x), tailFibers (y, b)) route :=
+    sum_le_sum fun b _ => (exists_min_routeCost second ((p, x), tailFibers (y, b))).choose_spec route
+  have sumCosts : momentWeightedCount table.policy =
+      ∑ x : Fin firstPacketSize, ∑ y : T, ∑ p : Fin paletteSize, cost x y p :=
+    table.momentWeightedCount_eq_tailFibers tailFibers
+  rw [show momentWeightedCount (momentJointTable second checked).policy =
+    momentWeightedCount table.policy from rfl, sumCosts]
+  apply sum_le_sum
+  intro x _
+  simpa only [Fintype.card_fin] using sum_cost_le_two_offer_partition (cost x) univ
+    (indices x) (cells x) (badFirst x) (badSecond x) (first x) (next x) penalty
+    (covers x) (disjoint x)
+    (fun i hi y hy p good => by
+      obtain ⟨r, hr⟩ := first_valid x i hi y hy p good
+      exact (cost_le x y p r).trans hr)
+    (fun i hi y hy p good => by
+      obtain ⟨r, hr⟩ := next_valid x i hi y hy p good
+      exact (cost_le x y p r).trans hr)
+    (fun i hi y hy p bad => by
+      obtain ⟨r, hr⟩ := fallback_valid x i hi y hy p bad
+      exact (cost_le x y p r).trans hr)
 
 /-- Upper-bound the least-cost policy using binned costs on any nonempty
 collection of replayable proposals. The per-key offset can include the

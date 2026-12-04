@@ -416,6 +416,96 @@ theorem sum_cost_le_two_offers {P : Type*} [Fintype P] [DecidableEq P]
     range_zero, sum_empty, zero_add, remaining, price, Nat.cast_id, Nat.mul_comm first] using h
 
 
+/-- On a cell with two fixed route offers, the price is linear in the sum
+of each route's scores on the cell. The second route is used only where
+the first misses and the second succeeds. -/
+theorem sum_cost_le_two_offer_cell {P Y : Type*} [Fintype P] [DecidableEq P]
+    (cost : Y → P → Nat) (cell : Finset Y)
+    (badFirst badSecond : Finset P) (first second : Y → Nat) (penalty : Nat)
+    (first_valid : ∀ y ∈ cell, ∀ p ∉ badFirst, cost y p ≤ first y)
+    (second_valid : ∀ y ∈ cell, ∀ p ∉ badSecond, cost y p ≤ second y)
+    (fallback_valid : ∀ y ∈ cell, ∀ p ∈ badFirst ∩ badSecond, cost y p ≤ first y + penalty) :
+    (∑ y ∈ cell, ∑ p : P, cost y p) ≤
+      (Fintype.card P - (badFirst \ badSecond).card) * (∑ y ∈ cell, first y) +
+        (badFirst \ badSecond).card * (∑ y ∈ cell, second y) +
+        (badFirst ∩ badSecond).card * (cell.card * penalty) := by
+  classical
+  let switch := badFirst \ badSecond
+  let missed := badFirst ∩ badSecond
+  have eqSwitch : (univ.filter fun p : P => p ∈ switch) = switch := by simp
+  have eqStay : (univ.filter fun p : P => p ∉ switch) = univ \ switch := by ext; simp
+  have eqMissed : (univ.filter fun p : P => p ∈ missed) = missed := by simp
+  have pointwise (y : Y) (hy : y ∈ cell) :
+      (∑ p : P, cost y p) ≤
+        (Fintype.card P - switch.card) * first y + switch.card * second y +
+          missed.card * penalty := by
+    calc
+      _ ≤ ∑ p : P, ((if p ∈ switch then second y else first y) +
+          (if p ∈ missed then penalty else 0)) := by
+        apply sum_le_sum
+        intro p _
+        by_cases a : p ∈ badFirst <;> by_cases b : p ∈ badSecond
+        · simpa only [switch, missed, mem_sdiff, mem_inter, a, b, true_and, not_true_eq_false,
+            ite_false, ite_true] using fallback_valid y hy p (mem_inter.mpr ⟨a, b⟩)
+        · simpa [switch, missed, a, b] using second_valid y hy p b
+        · simpa [switch, missed, a, b] using first_valid y hy p a
+        · simpa [switch, missed, a, b] using first_valid y hy p a
+      _ = _ := by
+        rw [sum_add_distrib, ← sum_filter]
+        rw [sum_ite, eqSwitch, eqStay, eqMissed, sum_const, sum_const, sum_const,
+          card_sdiff_of_subset (subset_univ switch), card_univ]
+        simp only [nsmul_eq_mul, Nat.cast_id]
+        ring
+  change _ ≤ (Fintype.card P - switch.card) * (∑ y ∈ cell, first y) +
+    switch.card * (∑ y ∈ cell, second y) + missed.card * (cell.card * penalty)
+  calc
+    _ ≤ ∑ y ∈ cell, ((Fintype.card P - switch.card) * first y + switch.card * second y +
+        missed.card * penalty) := sum_le_sum pointwise
+    _ = _ := by
+      rw [sum_add_distrib, sum_add_distrib, ← mul_sum, ← mul_sum, sum_const]
+      simp only [nsmul_eq_mul, Nat.cast_id]
+      ring
+
+/-- Each cell of a partition may choose its own two offers. Only the
+two score sums on the cell and its palette counts enter the bound. -/
+theorem sum_cost_le_two_offer_partition {P Y I : Type*}
+    [Fintype P] [DecidableEq P] [DecidableEq Y]
+    (cost : Y → P → Nat) (domain : Finset Y)
+    (indices : Finset I) (cell : I → Finset Y)
+    (badFirst badSecond : I → Finset P) (first second : I → Y → Nat) (penalty : Nat)
+    (covers : indices.biUnion cell = domain)
+    (disjoint : (↑indices : Set I).PairwiseDisjoint cell)
+    (first_valid : ∀ i ∈ indices, ∀ y ∈ cell i, ∀ p ∉ badFirst i, cost y p ≤ first i y)
+    (second_valid : ∀ i ∈ indices, ∀ y ∈ cell i, ∀ p ∉ badSecond i, cost y p ≤ second i y)
+    (fallback_valid : ∀ i ∈ indices, ∀ y ∈ cell i, ∀ p ∈ badFirst i ∩ badSecond i,
+      cost y p ≤ first i y + penalty) :
+    (∑ y ∈ domain, ∑ p : P, cost y p) ≤
+      ∑ i ∈ indices,
+        ((Fintype.card P - (badFirst i \ badSecond i).card) * (∑ y ∈ cell i, first i y) +
+          (badFirst i \ badSecond i).card * (∑ y ∈ cell i, second i y) +
+          (badFirst i ∩ badSecond i).card * ((cell i).card * penalty)) := by
+  rw [← covers, sum_biUnion disjoint]
+  exact sum_le_sum fun i hi => sum_cost_le_two_offer_cell cost (cell i)
+    (badFirst i) (badSecond i) (first i) (second i) penalty
+    (first_valid i hi) (second_valid i hi) (fallback_valid i hi)
+
+/-- Transport the multiplicities into the common scoring coordinates before
+taking a weighted sum. The score table is used only in the final dot product. -/
+theorem sum_transported_scores_eq_histogram {I Y : Type*} [Fintype I] [Fintype Y]
+    (transport : I → Equiv.Perm Y) (weight : I → Y → Nat) (score : Y → Nat) :
+    (∑ i : I, ∑ y : Y, weight i y * score (transport i y)) =
+      ∑ y : Y, (∑ i : I, weight i ((transport i).symm y)) * score y := by
+  calc
+    _ = ∑ i : I, ∑ y : Y, weight i ((transport i).symm y) * score y := by
+      apply sum_congr rfl
+      intro i _
+      simpa only [Equiv.symm_apply_apply] using
+        (Equiv.sum_comp (transport i) (fun y => weight i ((transport i).symm y) * score y))
+    _ = _ := by
+      rw [sum_comm]
+      simp only [sum_mul]
+
+
 private theorem sum_fin_prefix {n k : Nat} (bound : k ≤ n) (f : Nat → Nat) :
     (∑ i : Fin n, if i.val < k then f i.val else 0) = ∑ i ∈ range k, f i := by
   rw [Fin.sum_univ_eq_sum_range (fun i => if i < k then f i else 0)]
