@@ -283,4 +283,60 @@ theorem unrankBits_cpop {n k : Nat} (i : Fin (n.choose k)) :
     (unrankBits n k i.val).cpop.toNat = k := by
   rw [unrankBits_spec, Mask.asBitVec_cpop]
 
+private theorem castMask_bits {n k l : Nat} (h : k = l) (m : Mask n k) :
+    (h ▸ m : Mask n l).bits = m.bits := by cases h; rfl
+private theorem castMask_rank {n k l : Nat} (h : k = l) (m : Mask n k) :
+    (h ▸ m : Mask n l).rank = m.rank := by cases h; rfl
+
+/-- Complementing a fixed-weight mask reverses its colexicographic rank. -/
+theorem Mask.exists_complement {n k : Nat} (m : Mask n k) :
+    ∃ c : Mask n (n - k), c.bits + m.bits + 1 = 2 ^ n ∧
+      c.rank + m.rank + 1 = n.choose k := by
+  induction m with
+  | zero => exact ⟨.zero, rfl, rfl⟩
+  | @skip n k m ih =>
+    obtain ⟨c, bits, rank⟩ := ih
+    have hk : k ≤ n := by
+      by_contra! h
+      have bad := m.rank_lt
+      rw [Nat.choose_eq_zero_of_lt h] at bad
+      exact Nat.not_lt_zero _ bad
+    have shift : n - k + 1 = n + 1 - k := by omega
+    refine ⟨shift ▸ c.take, ?_, ?_⟩
+    · simp only [castMask_bits, Mask.bits, pow_succ]
+      omega
+    · simp only [castMask_rank, Mask.rank]
+      cases k with
+      | zero =>
+        simp only [Nat.sub_zero, Nat.choose_zero_right,
+          Nat.choose_eq_zero_of_lt (Nat.lt_succ_self n), zero_add] at rank ⊢
+        exact rank
+      | succ k =>
+        have eq : n - (k + 1) + 1 = n - k := by omega
+        rw [eq, Nat.choose_symm (show k ≤ n by omega), Nat.choose_succ_succ']
+        omega
+  | @take n k m ih =>
+    obtain ⟨c, bits, rank⟩ := ih
+    have shift : n - k = (n + 1) - (k + 1) := by omega
+    refine ⟨shift ▸ c.skip, ?_, ?_⟩
+    · simp only [castMask_bits, Mask.bits, pow_succ]
+      omega
+    · simp only [castMask_rank, Mask.rank, Nat.choose_succ_succ']
+      omega
+
+theorem unrankBits_complement {n k : Nat} (h : n - k = k) (r : Fin (n.choose k)) :
+    (unrankBits n k (n.choose k - 1 - r.val)).toNat =
+      2 ^ n - 1 - (unrankBits n k r.val).toNat := by
+  obtain ⟨c, bits, rank⟩ := (unrank n k r).exists_complement
+  let m : Mask n k := h ▸ c
+  let j : Fin (n.choose k) := m.ordinal
+  have mr : (unrank n k r).rank = r.val := congrArg Fin.val (rank_unrank r)
+  have jr : j.val = n.choose k - 1 - r.val := by
+    change m.rank = _
+    rw [show m.rank = c.rank from castMask_rank h c]
+    omega
+  rw [← jr, unrankBits_spec j, unrankBits_spec r, unrank_rank m, Mask.asBitVec_toNat,
+    Mask.asBitVec_toNat, show m.bits = c.bits from castMask_bits h c]
+  omega
+
 end Rubik.PackedChoose

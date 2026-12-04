@@ -6,6 +6,9 @@ public import Rubik.Slotnet61LookaheadMomentBounds
 public import Rubik.Slotnet61LookaheadMomentTarget
 public import Rubik.PackedPlaneCounts
 import all Rubik.Slotnet61LookaheadFirstGoodPolicy
+import all Rubik.Slotnet61LookaheadIndex
+import all Rubik.Slotnet61LookaheadCoordinates
+import all Rubik.Slotnet61LookaheadJoint
 import Mathlib.Tactic
 
 /-! Connect the scalar objective to the policy's branch counts. The first
@@ -211,45 +214,125 @@ theorem momentJointTable_cost_le (second : Fin paletteSize → List Nat)
   intro k _
   exact (exists_min_routeCost second k).choose_spec (candidate k)
 
+/-- Use the lower rank to represent a pair of complementary tail masks. -/
+def complementTailPairing : Fin 6435 × Bool ≃ CoarseTail where
+  toFun r := if r.2 then ⟨12869 - r.1.val, by change _ < 12870; omega⟩
+    else ⟨r.1.val, by change _ < 12870; omega⟩
+  invFun y := if h : y.val < 6435 then (⟨y.val, h⟩, false)
+    else (⟨12869 - y.val, by have hy : y.val < 12870 := y.isLt; omega⟩, true)
+  left_inv := by
+    rintro ⟨i, b⟩
+    have small := i.isLt
+    cases b
+    · simp [small]
+    · have big : ¬12869 - i.val < 6435 := by omega
+      simp [big]
+      apply Fin.ext
+      simp
+      omega
+  right_inv := by
+    intro y
+    by_cases h : y.val < 6435
+    · simp [h]
+    · simp [h]
+      apply Fin.ext
+      simp
+      have hy : y.val < 12870 := y.isLt
+      omega
+
+
+theorem complementTailPairing_unrank (r : Fin 6435) :
+    (unrankBits 16 8 (complementTailPairing (r, true)).val).toNat =
+      65535 - (unrankBits 16 8 (complementTailPairing (r, false)).val).toNat := by
+  have size : (16 : Nat).choose 8 = 12870 := by decide
+  have small : r.val < (16 : Nat).choose 8 := size ▸ (r.isLt.trans (by decide : 6435 < 12870))
+  have result := unrankBits_complement (n := 16) (k := 8) (by decide) ⟨r.val, small⟩
+  change (unrankBits 16 8 (12869 - r.val)).toNat = 65535 - (unrankBits 16 8 r.val).toNat
+  change (unrankBits 16 8 ((16 : Nat).choose 8 - 1 - r.val)).toNat =
+    2 ^ 16 - 1 - (unrankBits 16 8 r.val).toNat at result
+  rw [size] at result
+  exact result
+
+private theorem tailReference_bitvec (x : CoarseTail) :
+    pack (secondFlag ∘ (tailReference x).val) = unrankBits 16 8 x.val :=
+  tailDomain_pack x _
+
+private theorem tailReference_complement (r : Fin 6435) :
+    pack (secondFlag ∘ (tailReference (complementTailPairing (r, true))).val) =
+      ~~~ pack (secondFlag ∘ (tailReference (complementTailPairing (r, false))).val) := by
+  rw [tailReference_bitvec, tailReference_bitvec]
+  apply BitVec.eq_of_toNat_eq
+  rw [BitVec.toNat_not]
+  exact complementTailPairing_unrank r
+
+/-- The same first route sends complementary tail masks to complementary
+tail masks. This permits a single offer to be priced on both inputs. -/
+theorem FirstRoute.remaining_complement {key : FirstKey} (route : FirstRoute key) (r : Fin 6435) :
+    pack (secondFlag ∘ (route.remaining (tailReference (complementTailPairing (r, true)))).val) =
+      ~~~ pack (secondFlag ∘ (route.remaining (tailReference (complementTailPairing (r, false)))).val) := by
+  obtain ⟨e, action⟩ := route.permuteRemaining
+  rw [action, action]
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  let j : Fin 16 := ⟨i, hi⟩
+  have ref := congrArg (fun b : BitVec 16 => b.getLsbD (e j).val) (tailReference_complement r)
+  simp only [getLsbD_pack, BitVec.getLsbD_not, (e j).isLt, decide_true, Bool.true_and] at ref
+  change (pack (secondFlag ∘ (permuteRight e (tailReference
+      (complementTailPairing (r, true)))).val)).getLsbD j.val =
+    (~~~ pack (secondFlag ∘ (permuteRight e (tailReference
+      (complementTailPairing (r, false)))).val)).getLsbD j.val
+  simp only [getLsbD_pack, BitVec.getLsbD_not, j.isLt, decide_true, Bool.true_and]
+  exact ref
+
+
 set_option maxRecDepth 8192 in
 /-- Bound the weighted policy cost by screening the first palettes with a
-sequence of successively more expensive offers for each pair of coarse masks.
-The offers only need to provide replayable routes at the stated prices. -/
-theorem momentJointTable_count_le_screened_offers
+sequence of successively more expensive offers. A single route can pay for a
+whole fiber of tail masks, such as a complementary pair. -/
+theorem momentJointTable_count_le_screened_offers {T B : Type*} [Fintype T] [Fintype B]
+    (tailFibers : T × B ≃ CoarseTail)
     (second : Fin paletteSize → List Nat)
     (checked : ∀ j, secondPacketCheck j.val (second j) = true)
-    (price : Fin firstPacketSize → CoarseTail → Nat → Nat)
-    (remaining : Fin firstPacketSize → CoarseTail → Nat → Finset (Fin paletteSize))
-    (n : Fin firstPacketSize → CoarseTail → Nat)
+    (price : Fin firstPacketSize → T → Nat → Nat)
+    (remaining : Fin firstPacketSize → T → Nat → Finset (Fin paletteSize))
+    (n : Fin firstPacketSize → T → Nat)
     (initial : ∀ x y, remaining x y 0 = univ)
     (nested : ∀ x y i, i < n x y → remaining x y (i + 1) ⊆ remaining x y i)
     (increasing : ∀ x y i, i < n x y → price x y i ≤ price x y (i + 1))
     (accepted : ∀ x y i, i < n x y → ∀ p ∈ remaining x y i, p ∉ remaining x y (i + 1) →
-      ∃ route : FirstRoute (p, x), routeCost second ((p, x), y) route ≤ price x y i)
+      ∃ route : FirstRoute (p, x),
+        (∑ b : B, routeCost second ((p, x), tailFibers (y, b)) route) ≤ price x y i)
     (fallback : ∀ x y p, p ∈ remaining x y (n x y) →
-      ∃ route : FirstRoute (p, x), routeCost second ((p, x), y) route ≤ price x y (n x y))
-    (missedCap : Fin firstPacketSize → CoarseTail → Nat → Nat)
+      ∃ route : FirstRoute (p, x),
+        (∑ b : B, routeCost second ((p, x), tailFibers (y, b)) route) ≤ price x y (n x y))
+    (missedCap : Fin firstPacketSize → T → Nat → Nat)
     (cap_sound : ∀ x y i, i < n x y → (remaining x y (i + 1)).card ≤ missedCap x y i) :
     momentWeightedCount (momentJointTable second checked).policy ≤
-      ∑ x : Fin firstPacketSize, ∑ y : CoarseTail,
+      ∑ x : Fin firstPacketSize, ∑ y : T,
         (paletteSize * price x y 0 +
           ∑ i ∈ range (n x y), (price x y (i + 1) - price x y i) * missedCap x y i) := by
   classical
   let table := momentJointTable second checked
-  let cost (x : Fin firstPacketSize) (y : CoarseTail) (p : Fin paletteSize) :=
-    routeCost second ((p, x), y) (table.first ((p, x), y))
-  have cost_le (x : Fin firstPacketSize) (y : CoarseTail) (p : Fin paletteSize)
-      (route : FirstRoute (p, x)) : cost x y p ≤ routeCost second ((p, x), y) route :=
-    (exists_min_routeCost second ((p, x), y)).choose_spec route
+  let firstCost (k : FirstKey) (tail : CoarseTail) :=
+    routeCost second (k, tail) (table.first (k, tail))
+  let cost (x : Fin firstPacketSize) (y : T) (p : Fin paletteSize) :=
+    ∑ b : B, firstCost (p, x) (tailFibers (y, b))
+  have cost_le (x : Fin firstPacketSize) (y : T) (p : Fin paletteSize)
+      (route : FirstRoute (p, x)) :
+      cost x y p ≤ ∑ b : B, routeCost second ((p, x), tailFibers (y, b)) route :=
+    sum_le_sum fun b _ => (exists_min_routeCost second ((p, x), tailFibers (y, b))).choose_spec route
   have reordered : momentWeightedCount table.policy =
-      ∑ x : Fin firstPacketSize, ∑ y : CoarseTail, ∑ p : Fin paletteSize, cost x y p := by
-    rw [JointTable.momentWeightedCount_eq]
-    simp only [Fintype.sum_prod_type]
+      ∑ x : Fin firstPacketSize, ∑ y : T, ∑ p : Fin paletteSize, cost x y p := by
+    rw [JointTable.momentWeightedCount_eq, Fintype.sum_prod_type]
+    change (∑ k : FirstKey, ∑ y : CoarseTail, firstCost k y) = _
+    have split (k : FirstKey) : (∑ y : CoarseTail, firstCost k y) =
+        ∑ v : T × B, firstCost k (tailFibers v) :=
+      Fintype.sum_equiv tailFibers.symm _ _ (fun y => by simp)
+    simp only [split, Fintype.sum_prod_type]
     rw [sum_comm]
     apply sum_congr rfl
     intro x _
     rw [sum_comm]
-    rfl
   rw [show momentWeightedCount (momentJointTable second checked).policy =
     momentWeightedCount table.policy from rfl, reordered]
   apply sum_le_sum
