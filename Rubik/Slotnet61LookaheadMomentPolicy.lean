@@ -104,6 +104,52 @@ noncomputable def routeCost (second : Fin paletteSize → List Nat)
         (univ.filter fun a : TailPalettes => packetEvent second (i.val - 31) flip
           (reorderSecond.symm (tailOrdinal (r.remaining (tailReference k.2)), a))).card)
 
+private theorem sum_moment_prices (first : Nat → Bool) (tail : Nat → Bool → Nat) :
+    (∑ i : Fin 61, let e := momentEncoding i
+      e.slope * (if i.val < 31 then
+        if first i.val ^^ e.complement then 4900 else 0
+      else tail (i.val - 31) e.complement)) =
+      4900 * (110159 * (first 0).toNat + 60899 * (!first 1).toNat +
+        1091 * (first 2).toNat + 75000 * (!first 24).toNat) +
+        (59135 * tail 0 false + 43286 * tail 1 false + 22908 * tail 2 false +
+          29517 * tail 3 true + 5188 * tail 4 false + 12560 * tail 5 true +
+          50515 * tail 16 false + 52292 * tail 23 false) := by
+  let support : Finset (Fin 61) := {0, 1, 2, 24, 31, 32, 33, 34, 35, 36, 47, 54}
+  have zero : ∀ i : Fin 61, i ∉ support → (momentEncoding i).slope = 0 := by decide +kernel
+  rw [← sum_subset (subset_univ support) (fun i _ hi => by dsimp only; rw [zero i hi, zero_mul])]
+  simp only [support]
+  norm_num [Finset.sum_insert, momentEncoding, Bool.xor_false, Bool.xor_true]
+  cases first 0 <;> cases first 1 <;> cases first 2 <;> cases first 24 <;>
+    simp <;> ring
+
+/-- Only four first-route decisions enter the weighted numerator.
+The suffix contributions are the eight checked conditional branch counts. -/
+theorem routeCost_eq_first_suffix_prices (second : Fin paletteSize → List Nat)
+    (k : JointKey) (route : FirstRoute k.1) :
+    let first (i : Nat) := (route.firstWord[i]?).getD false
+    let output := tailOrdinal (route.remaining (tailReference k.2))
+    let tail (j : Nat) (flip : Bool) := (univ.filter fun a : TailPalettes =>
+      packetEvent second j flip (reorderSecond.symm (output, a))).card
+    routeCost second k route =
+      4900 * (110159 * (first 0).toNat + 60899 * (!first 1).toNat +
+        1091 * (first 2).toNat + 75000 * (!first 24).toNat) +
+        (59135 * tail 0 false + 43286 * tail 1 false + 22908 * tail 2 false +
+          29517 * tail 3 true + 5188 * tail 4 false + 12560 * tail 5 true +
+          50515 * tail 16 false + 52292 * tail 23 false) := by
+  let first (i : Nat) := (route.firstWord[i]?).getD false
+  let output := tailOrdinal (route.remaining (tailReference k.2))
+  let tail (j : Nat) (flip : Bool) := (univ.filter fun a : TailPalettes =>
+    packetEvent second j flip (reorderSecond.symm (output, a))).card
+  have card : Fintype.card TailPalettes = 4900 := by
+    rw [Fintype.card_prod, Fintype.card_fin]
+    rfl
+  refine Eq.trans ?_ (sum_moment_prices first tail)
+  rw [routeCost]
+  apply sum_congr rfl
+  intro i _
+  simp only [first, tail, output, card]
+
+
 theorem JointTable.momentWeightedCount_eq (p : JointTable) :
     momentWeightedCount p.policy = ∑ k : JointKey, routeCost p.second k (p.first k) := by
   unfold momentWeightedCount

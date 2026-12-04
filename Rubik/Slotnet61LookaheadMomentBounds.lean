@@ -380,6 +380,42 @@ theorem sum_cost_le_screened_offers {P : Type*} [Fintype P] [DecidableEq P]
   exact final.trans (by simpa only [start, charge] using through n le_rfl)
 
 
+/-- Two offers with a universal fallback require only the missed-palette
+count of the first offer and the intersection of the two missed sets. -/
+theorem sum_cost_le_two_offers {P : Type*} [Fintype P] [DecidableEq P]
+    (cost : P → Nat) (badFirst badSecond : Finset P) (first second fallback : Nat)
+    (ordered : first ≤ second) (cap : second ≤ fallback)
+    (first_valid : ∀ p ∉ badFirst, cost p ≤ first)
+    (second_valid : ∀ p ∉ badSecond, cost p ≤ second)
+    (fallback_valid : ∀ p, cost p ≤ fallback) :
+    (∑ p : P, cost p) ≤
+      Fintype.card P * first +
+        ((second - first) * badFirst.card + (fallback - second) * (badFirst ∩ badSecond).card) := by
+  let remaining : Nat → Finset P
+    | 0 => univ
+    | 1 => badFirst
+    | _ => badFirst ∩ badSecond
+  let price : Nat → Nat
+    | 0 => first
+    | 1 => second
+    | _ => fallback
+  have subset (i : Nat) (hi : i < 2) : remaining (i + 1) ⊆ remaining i := by
+    interval_cases i
+    · exact subset_univ _
+    · exact inter_subset_left
+  have monotone (i : Nat) (hi : i < 2) : price i ≤ price (i + 1) := by
+    interval_cases i <;> assumption
+  have accepts (i : Nat) (hi : i < 2) (p : P) (hp : p ∈ remaining i)
+      (done : p ∉ remaining (i + 1)) : cost p ≤ price i := by
+    interval_cases i
+    · exact first_valid p done
+    · exact second_valid p (fun bad => done (mem_inter.mpr ⟨hp, bad⟩))
+  have h := sum_cost_le_screened_offers (fun _ => 1) cost remaining price 2 rfl
+    subset monotone accepts (fun p _ => fallback_valid p)
+  simpa only [one_mul, sum_const, nsmul_eq_mul, Nat.mul_one, card_univ, sum_range_succ,
+    range_zero, sum_empty, zero_add, remaining, price, Nat.cast_id, Nat.mul_comm first] using h
+
+
 private theorem sum_fin_prefix {n k : Nat} (bound : k ≤ n) (f : Nat → Nat) :
     (∑ i : Fin n, if i.val < k then f i.val else 0) = ∑ i ∈ range k, f i := by
   rw [Fin.sum_univ_eq_sum_range (fun i => if i < k then f i else 0)]
