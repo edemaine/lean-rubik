@@ -231,6 +231,33 @@ private theorem reverseSwaps {n : Nat} (swaps : List (Fin n × Fin n)) (x : BitV
     change eval bitSwap tail (swapBits a b (swapBits a b (eval bitSwap tail.reverse x))) = x
     rw [swapBits_involutive, ih]
 
+open Finset in
+/-- A transported weight table can be scored in the output coordinates.
+The right-hand side counts each weight at its original input lane. -/
+theorem maskProductMass_transport {width : Nat} (swaps : List (Fin width × Fin width))
+    (weights scores : List Nat) :
+    maskProductMass width scores ((1 <<< (2 ^ width)) - 1)
+      (weights.map (preimageSteps swaps.reverse)) =
+      ∑ i : Fin (2 ^ width), planeCount i.val weights *
+        planeCount (eval bitSwap swaps (BitVec.ofFin i)).toNat scores := by
+  let p := eval bitSwap swaps
+  let perm : Equiv.Perm (Fin (2 ^ width)) :=
+    { toFun := fun i => (p (BitVec.ofFin i)).toFin
+      invFun := fun i => (p.symm (BitVec.ofFin i)).toFin
+      left_inv := by intro i; simp
+      right_inv := by intro i; simp }
+  have maskBit (i : Fin (2 ^ width)) : (((1 : Nat) <<< (2 ^ width)) - 1).testBit i.val = true := by
+    simp only [Nat.shiftLeft_eq, Nat.one_mul, Nat.testBit_two_pow_sub_one, decide_eq_true i.isLt]
+  simp only [maskProductMass_eq, maskBit, ite_true]
+  rw [← Equiv.sum_comp perm]
+  apply sum_congr rfl
+  intro i _
+  change planeCount (p (BitVec.ofFin i)).toNat (weights.map (preimageSteps swaps.reverse)) *
+    planeCount (p (BitVec.ofFin i)).toNat scores = _
+  rw [planeCount_preimageSteps, reverseSwaps]
+  exact congrArg (fun x : BitVec width => planeCount x.toNat weights *
+    planeCount (p (BitVec.ofFin i)).toNat scores) (p.symm_apply_apply (BitVec.ofFin i))
+
 private def prefixInputSet (a b : Bool) : Nat :=
   let first := if a then dropBits (weightBitmap 24 8) preferOffFirst else
     weightBitmap 24 8 &&& preferOffFirst
