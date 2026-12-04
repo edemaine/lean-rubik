@@ -329,6 +329,57 @@ theorem pooled_first_moment_eq_label_masses {A P B I T : Type*}
   intro j _
   rw [sum_mul]
 
+private theorem sum_fin_prefix {n k : Nat} (bound : k ≤ n) (f : Nat → Nat) :
+    (∑ i : Fin n, if i.val < k then f i.val else 0) = ∑ i ∈ range k, f i := by
+  rw [Fin.sum_univ_eq_sum_range (fun i => if i < k then f i else 0)]
+  calc
+    _ = ∑ i ∈ range k, if i < k then f i else 0 := by
+      symm
+      apply sum_subset (range_mono bound)
+      intro i _ off
+      exact ite_eq_right (fun h => off (mem_range.mpr h))
+    _ = _ := sum_congr rfl fun i hi => by simp [mem_range.mp hi]
+
+/-- For sorted candidate scores, an order statistic contributes to a pooled
+moment according to its rank. Tied scores retain their separate indices. -/
+theorem pooled_antitone_moment {n : Nat} (score : Fin n → Nat) (sorted : Antitone score)
+    (thresholds : Finset Nat) (degree : Nat) :
+    (∑ t ∈ thresholds, ((univ.filter fun i => t < score i).card.choose (degree + 1))) =
+      ∑ i : Fin n, i.val.choose degree * (thresholds.filter fun t => t < score i).card := by
+  have sumChoose (k : Nat) : (∑ i ∈ range k, i.choose degree) = k.choose (degree + 1) := by
+    induction k with
+    | zero => simp
+    | succ k ih => rw [sum_range_succ, ih, Nat.choose_succ_succ', Nat.add_comm]
+  have pointwise (t : Nat) :
+      (univ.filter fun i => t < score i).card.choose (degree + 1) =
+        ∑ i : Fin n, if t < score i then i.val.choose degree else 0 := by
+    let passing := (univ : Finset (Fin n)).filter fun i => t < score i
+    have hit (i : Fin n) : i ∈ passing ↔ t < score i := by simp [passing]
+    by_cases live : passing.Nonempty
+    · let last := passing.max' live
+      have yes := (hit last).mp (passing.max'_mem live)
+      have cut (i : Fin n) : t < score i ↔ i.val < last.val + 1 := by
+        constructor
+        · intro h
+          exact Nat.lt_succ_of_le (show i.val ≤ last.val from passing.le_max' i ((hit i).mpr h))
+        · intro h
+          exact yes.trans_le (sorted (show i ≤ last from Nat.le_of_lt_succ h))
+      simp only [card_filter, cut]
+      rw [sum_fin_prefix (Nat.succ_le_of_lt last.isLt) (fun _ => 1),
+        sum_fin_prefix (Nat.succ_le_of_lt last.isLt) (fun i => i.choose degree)]
+      rw [sum_const, card_range, nsmul_eq_mul, Nat.mul_one, sumChoose]
+      rfl
+    · have none (i : Fin n) : ¬ t < score i := fun h => live ⟨i, (hit i).mpr h⟩
+      simp [none]
+  simp only [pointwise]
+  rw [sum_comm]
+  apply sum_congr rfl
+  intro i _
+  rw [card_filter, mul_sum]
+  apply sum_congr rfl
+  intro t _
+  split <;> simp
+
 /-- A change of coordinates in the tail masks removes any common input
 permutation. The tail factor depends only on the selected routes' relative
 permutations and their individual threshold tests. -/
