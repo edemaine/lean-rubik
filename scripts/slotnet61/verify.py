@@ -1,4 +1,4 @@
-"""Build the unconditional 13.63975 theorems using freshly generated witnesses."""
+"""Build the unconditional 13.63744 theorems using freshly generated witnesses."""
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -16,7 +16,10 @@ def verify(jobs):
     source = work / "src"
     output = Path(".lake/build/lib/lean")
     env = dict(os.environ, LEAN_NUM_THREADS="1")
-    subprocess.run(["lake", "build", "+Rubik.Slotnet61LookaheadTable:olean"], env=env, check=True)
+    subprocess.run(
+        ["lake", "build", "+Rubik.Slotnet61LookaheadTable:olean", "+Rubik.Slotnet61LookaheadReplay:olean"],
+        env=env, check=True,
+    )
     subprocess.run([sys.executable, str(Path(__file__).with_name("generate.py")), str(work)], check=True)
     packets = emit(work, source)
     stages = rare_stages()

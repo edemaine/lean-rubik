@@ -28,6 +28,7 @@ def emit(inputs, output, selected_phase=None):
                 f"""private theorem plane{i} :
     runPacked {check}PacketSize {check}PacketStages acts ({check}Initial {index} ({flag})) =
       targetPlanes {check}PacketSize (({flag}) ∘ {check}PacketTarget) := by
+  rw [← runPackedStrict_eq]
   decide +kernel"""
                 for i, flag in enumerate(flags)
             )
@@ -35,6 +36,7 @@ def emit(inputs, output, selected_phase=None):
             file.write_text(f"""module
 
 public import Rubik.Slotnet61LookaheadPacket
+import Rubik.Slotnet61LookaheadReplay
 meta import Rubik.Slotnet61LookaheadPacket
 
 @[expose] public section
