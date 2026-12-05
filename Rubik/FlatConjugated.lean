@@ -32,8 +32,6 @@ attribute [local instance] Fintype.decidableForallFintype
 theorem run_label : ∀ (after : Bool) (q : Orbit), valid q = true →
     run after (label after q) q = shift after solved := by decide
 
-theorem col_col_false (q : Orbit) : col false (col false q) = q := col_col false q
-
 variable {I J : Type*} [DecidableEq I] [DecidableEq J]
 
 noncomputable def groupWord (a b : Bool) (rows : Finset I) (cols : Finset J) : List (Move I J) :=
@@ -47,16 +45,21 @@ theorem execute_groupWord (a b : Bool) (rows : Finset I) (cols : Finset J)
 
 /-- Partition the columns by the rows that should conjugate their turn.
 The empty pattern turns its columns without a conjugator. -/
+noncomputable def passUsing (a b : Bool) (hit : I → J → Bool) (rows : Finset I)
+    (cols : Finset J) (patterns : List (Finset I)) : List (Move I J) :=
+  patterns.flatMap fun r => groupWord a b r (columns hit rows cols r)
+
 noncomputable def pass (a b : Bool) (hit : I → J → Bool) (rows : Finset I)
     (cols : Finset J) : List (Move I J) :=
-  rows.powerset.toList.flatMap fun r => groupWord a b r (columns hit rows cols r)
+  passUsing a b hit rows cols rows.powerset.toList
 
-theorem execute_pass (a b : Bool) (hit : I → J → Bool) (rows : Finset I)
-    (cols : Finset J) (q : Board I J) (i : I) (j : J) :
-    execute (pass a b hit rows cols) q i j =
+theorem execute_passUsing (a b : Bool) (hit : I → J → Bool) (rows : Finset I)
+    (cols : Finset J) (patterns : List (Finset I)) (hpatterns : patterns.Perm rows.powerset.toList)
+    (q : Board I J) (i : I) (j : J) :
+    execute (passUsing a b hit rows cols patterns) q i j =
       if j ∈ cols then action a b (decide (i ∈ rows) && hit i j) (q i j) else q i j := by
   have h :=
-    execute_unique (grid := grid) rows.powerset.toList
+    execute_unique (grid := grid) patterns
       (fun r => groupWord a b r (columns hit rows cols r))
       (fun r => decide (j ∈ columns hit rows cols r))
       (action a b (decide (i ∈ pattern hit rows j))) i j
@@ -71,22 +74,28 @@ theorem execute_pass (a b : Bool) (hit : I → J → Bool) (rows : Finset I)
           subst r
           simp [hc]
         · simp [hc])
-      rows.powerset.nodup_toList
+      (hpatterns.nodup_iff.mpr rows.powerset.nodup_toList)
       (fun r _ r' _ h₁ h₂ =>
         ((mem_filter.mp (of_decide_eq_true h₁)).2).symm.trans
           ((mem_filter.mp (of_decide_eq_true h₂)).2)) q
   have any_col :
-      rows.powerset.toList.any (fun r => decide (j ∈ columns hit rows cols r)) = true ↔
+      patterns.any (fun r => decide (j ∈ columns hit rows cols r)) = true ↔
         j ∈ cols := by
-    simp only [List.any_eq_true, mem_toList, decide_eq_true_eq]
+    simp only [List.any_eq_true, hpatterns.mem_iff, mem_toList, decide_eq_true_eq]
     constructor
     · rintro ⟨r, _, hcol⟩
       exact (mem_filter.mp hcol).1
     · intro hj
       exact ⟨_, pattern_mem_powerset _ _ _, mem_filter.mpr ⟨hj, rfl⟩⟩
-  change execute (pass a b hit rows cols) q i j = _ at h
+  change execute (passUsing a b hit rows cols patterns) q i j = _ at h
   by_cases hi : i ∈ rows <;> cases hh : hit i j <;>
     simpa [any_col, pattern, hi, hh, grid] using h
+
+theorem execute_pass (a b : Bool) (hit : I → J → Bool) (rows : Finset I)
+    (cols : Finset J) (q : Board I J) (i : I) (j : J) :
+    execute (pass a b hit rows cols) q i j =
+      if j ∈ cols then action a b (decide (i ∈ rows) && hit i j) (q i j) else q i j :=
+  execute_passUsing a b hit rows cols _ (.refl _) q i j
 
 private theorem twice_sum_powerset_card (rows : Finset I) :
     2 * (∑ r ∈ rows.powerset, r.card) = rows.card * 2 ^ rows.card := by
@@ -115,7 +124,7 @@ private theorem twice_sum_powerset_card (rows : Finset I) :
 omit [DecidableEq J] in
 theorem pass_length (a b : Bool) (hit : I → J → Bool) (rows : Finset I) (cols : Finset J) :
     (pass a b hit rows cols).length = cols.card + rows.card * 2 ^ rows.card := by
-  simp only [pass, List.length_flatMap, sum_map_toList, groupWord, List.length_append,
+  simp only [pass, passUsing, List.length_flatMap, sum_map_toList, groupWord, List.length_append,
     rowWord, colWord, List.length_map, length_toList]
   simp only [sum_add_distrib, sum_column_cards]
   have total := twice_sum_powerset_card rows
@@ -144,13 +153,19 @@ theorem shift_succ (t : Nat) (q : Orbit) : col true (shift (parity t) q) =
 def stripLabel {m : Nat} (q : Board (Fin m) (Fin m)) (t : Nat) (i j : Fin m) : Fin 8 :=
   label (parity (t + 1)) (shift (parity t) (q i j))
 
-noncomputable def stripWord {m : Nat} (q : Board (Fin m) (Fin m)) (w t : Nat) :
+def stripWordUsing {m : Nat}
+    (emit : Bool → Bool → (Fin m → Fin m → Bool) → Finset (Fin m) → Finset (Fin m) →
+      List (Move (Fin m) (Fin m))) (q : Board (Fin m) (Fin m)) (w t : Nat) :
     List (Move (Fin m) (Fin m)) :=
   let hit (k : Nat) (i j : Fin m) := (stripLabel q t i j).val.testBit k
   let rows := stripRows m w t
-  pass false false (hit 0) rows univ ++
-    pass false false (hit 1) rows univ ++
-    pass (parity (t + 1)) true (hit 2) rows univ
+  emit false false (hit 0) rows univ ++
+    emit false false (hit 1) rows univ ++
+    emit (parity (t + 1)) true (hit 2) rows univ
+
+noncomputable def stripWord {m : Nat} (q : Board (Fin m) (Fin m)) (w t : Nat) :
+    List (Move (Fin m) (Fin m)) :=
+  stripWordUsing pass q w t
 
 theorem execute_strip {m : Nat} (q current : Board (Fin m) (Fin m)) (w t : Nat)
     (i j : Fin m) :
@@ -158,13 +173,13 @@ theorem execute_strip {m : Nat} (q current : Board (Fin m) (Fin m)) (w t : Nat)
       if i.val / w = t then run (parity (t + 1)) (stripLabel q t i j) (current i j)
       else col true (current i j) := by
   by_cases h : i.val / w = t <;>
-    simp [stripWord, execute_pass, stripRows, h, run, action]
+    simp [stripWord, stripWordUsing, execute_pass, stripRows, h, run, action]
 
 noncomputable def firstStrips {m : Nat} (q : Board (Fin m) (Fin m)) (w n : Nat) :
     List (Move (Fin m) (Fin m)) :=
   (List.range n).flatMap (stripWord q w)
 
-theorem prefix_succ {m : Nat} (q : Board (Fin m) (Fin m)) (w t : Nat) :
+theorem firstStrips_succ {m : Nat} (q : Board (Fin m) (Fin m)) (w t : Nat) :
     firstStrips q w (t + 1) = firstStrips q w t ++ stripWord q w t := by
   simp [firstStrips, List.range_succ]
 
@@ -175,7 +190,7 @@ private theorem prefix_effect {m : Nat} (q : Board (Fin m) (Fin m)) (w t : Nat)
   induction t with
   | zero => simp [firstStrips, execute, shift, parity]
   | succ t ih =>
-    rw [prefix_succ, execute_append, execute_strip, ih]
+    rw [firstStrips_succ, execute_append, execute_strip, ih]
     by_cases he : i.val / w = t
     · have validAfter : valid (shift (parity t) (q i j)) = true := by
         cases parity t <;> simp [shift, h, col_valid]
@@ -200,7 +215,7 @@ theorem solution_spec {m : Nat} (q : Board (Fin m) (Fin m)) (w : Nat)
 theorem solution_length {m : Nat} (q : Board (Fin m) (Fin m)) (w : Nat) (hw : 0 < w) :
     (solution q w).length ≤ 3 * ((m / w + 2) * (m + w * 2 ^ w)) := by
   have stripCost (t : Nat) : (stripWord q w t).length ≤ 3 * (m + w * 2 ^ w) := by
-    simp only [stripWord, List.length_append, pass_length, card_univ, Fintype.card_fin]
+    simp only [stripWord, stripWordUsing, List.length_append, pass_length, card_univ, Fintype.card_fin]
     have hcard := stripRows_card_le m w t hw
     have hmul : (stripRows m w t).card * 2 ^ (stripRows m w t).card ≤ w * 2 ^ w :=
       Nat.mul_le_mul hcard (Nat.pow_le_pow_right (by decide) hcard)

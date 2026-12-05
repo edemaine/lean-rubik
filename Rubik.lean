@@ -75,9 +75,9 @@ public import Rubik.OddHTMPackedJobIndex
 public import Rubik.OddWholeCube
 public import Rubik.Abstract
 public import Rubik.FlatAsymptotics
-public import Rubik.FlatConjugatedOdd
 public import Rubik.FlatCounting
 public import Rubik.FlatFive
+public import Rubik.FlatGrayOdd
 public import Rubik.FlatOdd
 public import Rubik.Greedy
 public import Rubik.CenterLocality

@@ -12,7 +12,7 @@ Lean 4 formalization of results from Mrzyglocki, Rokicki, Perroni-Scharf, and De
 
 ## Other bounds
 
-- Flat cubes have an asymptotic upper bound with leading coefficient $0.75$ in the same $n^2/\log_2 n$ scale, less than $1.161$ times the counting lower-bound coefficient. [Even](Rubik/FlatConjugated.lean) · [Odd and ratio](Rubik/FlatConjugatedOdd.lean)
+- Flat cubes have an asymptotic upper bound with leading coefficient $0.75$ in the same $n^2/\log_2 n$ scale, less than $1.161$ times the counting lower-bound coefficient. The Gray-code traversal improves the finite move bound. [Even](Rubik/FlatConjugated.lean) · [Odd and ratio](Rubik/FlatConjugatedOdd.lean) · [Gray code](Rubik/FlatGrayOdd.lean)
 - The development includes [finite bounds for even cubes](Rubik/EvenFinite.lean#L181) and a [14-turn bound for solving their corners](Rubik/CornerDiameter.lean#L85).
 - Lean proves a [42-face-turn bound for 3×3×3 outer-turn scrambles](Rubik/OddHTMDiameterBound.lean#L1505) and a [44-move bound for the reduced pieces of odd cubes](Rubik/OddHTMDiameterBound.lean#L1618), including center alignment. Development toward the exact 20-turn bound lives on the `twenty` branch.
 
