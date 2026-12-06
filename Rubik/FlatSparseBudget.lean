@@ -128,22 +128,19 @@ private abbrev Picks (m : ℕ) := Fin m → Fin 12
 private def sampled {m : ℕ} (q : Board (Fin m) (Fin m)) (pick : Picks m) :
     Board (Fin m) (Fin m) := fun i j => sample (pick i) (q i j)
 
-private theorem mean_heavyCol {m u : ℕ} (q : Board (Fin m) (Fin m))
-    (validQ : ∀ i j, valid (q i j) = true) (s : Fin 2) (rows : Finset (Fin m))
-    (hr : rows.card ≤ wide u) (j : Fin m) :
-    mean (fun a : Picks m => if limit u <
-      (pattern (hit (sampled q a) (wide u) (dense u) s.castSucc) rows j).card
-      then (1 : ℝ) else 0) ≤ decay ^ u := by
+theorem mean_over_limit {m : ℕ} (choice : Fin m → Fin 12 → Bool)
+    (rows : Finset (Fin m)) (k : ℕ) (p θ : ℝ) (hθ : 1 ≤ θ)
+    (hr : ∀ i, ((univ.filter fun a => choice i a).card : ℝ) ≤ p * 12) :
+    mean (fun a : Fin m → Fin 12 => if k < (rows.filter fun i => choice i (a i)).card
+      then (1 : ℝ) else 0) ≤ (1 + (θ - 1) * p) ^ rows.card / θ ^ k := by
   classical
   let e : Fin rows.card ≃ rows :=
     (Fintype.equivFinOfCardEq (Fintype.card_coe rows)).symm
   let emb : Fin rows.card ↪ Fin m :=
     e.toEmbedding.trans ⟨Subtype.val, Subtype.val_injective⟩
-  let test (i : Fin rows.card) (a : Fin 12) :=
-    routeBit s.castSucc (label (Conjugated.parity ((emb i).val / wide u))
-      (Conjugated.parity ((emb i).val / dense u)) (sample a (q (emb i) j)))
+  let test (i : Fin rows.card) (a : Fin 12) := choice (emb i) a
   have hc (a : Picks m) :
-      (pattern (hit (sampled q a) (wide u) (dense u) s.castSucc) rows j).card =
+      (rows.filter fun i => choice i (a i)).card =
         rowWeight test (a ∘ emb) := by
     symm
     apply card_nbij emb
@@ -158,14 +155,25 @@ private theorem mean_heavyCol {m u : ℕ} (q : Board (Fin m) (Fin m))
           congrArg Subtype.val (e.apply_symm_apply ⟨i, hm.1⟩)
         apply mem_filter.mpr
         refine ⟨mem_univ _, ?_⟩
-        simpa only [test, Function.comp_apply, he, hit, sampled] using hm.2
+        simpa only [test, Function.comp_apply, he] using hm.2
       · exact congrArg Subtype.val (e.apply_symm_apply ⟨i, hm.1⟩)
   simp only [hc, Fintype.expect_eq_sum_div_card, sum_ite, sum_const, nsmul_eq_mul, mul_one, mul_zero, add_zero]
-  refine (proportion_heavy_restrict_le emb test (limit u) (1 / 3) (728 / 723)
+  apply proportion_heavy_restrict_le emb test k p θ hθ
+  intro i
+  simpa only [test, Fintype.card_fin, Nat.cast_ofNat] using hr (emb i)
+
+private theorem mean_heavyCol {m u : ℕ} (q : Board (Fin m) (Fin m))
+    (validQ : ∀ i j, valid (q i j) = true) (s : Fin 2) (rows : Finset (Fin m))
+    (hr : rows.card ≤ wide u) (j : Fin m) :
+    mean (fun a : Picks m => if limit u <
+      (pattern (hit (sampled q a) (wide u) (dense u) s.castSucc) rows j).card
+      then (1 : ℝ) else 0) ≤ decay ^ u := by
+  refine (mean_over_limit (fun i a => routeBit s.castSucc
+    (label (Conjugated.parity (i.val / wide u))
+      (Conjugated.parity (i.val / dense u)) (sample a (q i j)))) rows (limit u) (1 / 3) (728 / 723)
     (by norm_num) ?_).trans (tail_bound hr)
   intro i
-  dsimp [test]
-  rw [sparse_rate _ _ _ _ (validQ _ _), Fintype.card_fin]
+  rw [sparse_rate _ _ _ _ (validQ _ _)]
   norm_num
 
 private theorem mean_heavyCols {m u : ℕ} (q : Board (Fin m) (Fin m))
@@ -229,12 +237,14 @@ private theorem mean_densePhase_le {m u : ℕ} (hu : 0 < u) (q : Board (Fin m) (
   intro a _
   exact_mod_cast densePass_length true _ _ (stripRows_card_le m (dense u) t (by unfold dense; positivity))
 
-/-- The mean of the two wide passes and the dense pass, plus the linear
-cost of preparing the rows. -/
+/-- An upper bound from the widths of the three passes and the expected
+number of exceptional columns per wide strip. -/
+noncomputable def passBudget (m w d : ℕ) (overweight : ℝ) : ℝ :=
+  192 * m + 2 * ((m : ℝ) / w + 2) * (m + 2 * w * ((2 : ℝ) ^ d + overweight)) +
+    ((m : ℝ) / d + 2) * (m + 2 * d * (2 : ℝ) ^ d)
+
 noncomputable def budget (m u : ℕ) : ℝ :=
-  192 * m + 2 * ((m : ℝ) / wide u + 2) *
-    (m + 2 * wide u * ((2 : ℝ) ^ dense u + m * decay ^ u)) +
-    ((m : ℝ) / dense u + 2) * (m + 2 * dense u * (2 : ℝ) ^ dense u)
+  passBudget m (wide u) (dense u) (m * decay ^ u)
 
 /-- A finite bound on any board made up of valid four-cell orbits. The
 same word construction will be lifted to the odd board. -/
@@ -264,7 +274,7 @@ theorem solve_with_preparation {m u : ℕ} (hu : 0 < u) (q : Board (Fin m) (Fin 
     simp only [he, List.length_append, Nat.cast_add]
     have hp : ((prepare a).length : ℝ) ≤ 192 * (m : ℝ) := by
       exact_mod_cast prepare_length a
-    unfold budget
+    unfold budget passBudget
     linarith only [hp, ha.trans hcost]
 
 end Rubik.Flat.Sparse

@@ -57,22 +57,29 @@ private theorem phase_centralRow {m : ℕ} (b : Bool) (hit : Fin m → Fin m →
 
 private noncomputable def crossShift {m : ℕ} : Sparse.Word m := colWord true univ
 
-private theorem route_shift_cross {m : ℕ} (base : Board (Fin m) (Fin m)) (w d : ℕ)
+private theorem phase_shift_cross {m : ℕ} (h₀ h₁ h₂ : Fin m → Fin m → Bool) (w d : ℕ)
     (q : State m) (i j : Coord m) (h : i = none ∨ j = none) :
-    execute ((Sparse.route base w d).map liftMove) (execute (crossShift.map liftMove) q) i j =
-      q i j := by
+    execute ((phase false h₀ w ++ phase false h₁ w ++ phase true h₂ d).map liftMove)
+      (execute (crossShift.map liftMove) q) i j = q i j := by
   rcases h with rfl | rfl
-  · simp only [Sparse.route, List.map_append, execute_append, phase_centralRow]
+  · simp only [List.map_append, execute_append, phase_centralRow]
     have he := lift_colWord true (univ : Finset (Fin m)) q none j
     simp only [crossShift, he, mem_univ, true_and, reflect_none]
     by_cases h₀ : ∃ c : Fin m, j = some (c, false) <;>
       by_cases h₁ : ∃ c : Fin m, j = some (c, true) <;> simp [h₀, h₁]
-  · simp [Sparse.route, phase_centralCol, crossShift, lift_colWord]
+  · simp [phase_centralCol, crossShift, lift_colWord]
 
-/-- The middle cross adds at most 5m+1 turns to the finite even-board budget. -/
-theorem flat_odd_sparse_solve {m u : ℕ} (hu : 0 < u) (scramble : List (Move m)) :
+/-- A solver in three column phases lifts to the odd board by allowing
+5m+1 extra turns for the middle cross. -/
+theorem solve_prepared_phases {m : ℕ} (scramble : List (Move m)) (w d : ℕ) (cost : ℝ)
+    (masks : Fin 3 → Board (Fin m) (Fin m) → Fin m → Fin m → Bool)
+    (hsolve : ∀ q, (∀ i j, valid (q i j) = true) → ∃ a : Fin m → Fin 12,
+      let base := Flat.execute (Sparse.prepare a) q
+      let word := Sparse.prepare a ++
+        (phase false (masks 0 base) w ++ phase false (masks 1 base) w ++ phase true (masks 2 base) d)
+      Flat.execute word q = (fun _ _ => solved) ∧ (word.length : ℝ) ≤ cost) :
     ∃ word : List (Move m), execute word (execute scramble (fun _ _ => false)) = (fun _ _ => false) ∧
-      (word.length : ℝ) ≤ 5 * (m : ℝ) + 1 + Sparse.budget m u := by
+      (word.length : ℝ) ≤ 5 * (m : ℝ) + 1 + cost := by
   let q := execute scramble (fun _ _ => false)
   let pr := crossPrep q
   let shifted := execute (crossShift.map liftMove) (execute pr q)
@@ -81,9 +88,10 @@ theorem flat_odd_sparse_solve {m u : ℕ} (hu : 0 < u) (scramble : List (Move m)
       simp [q, shifted]
     rw [h, inner_execute]
     exact Flat.execute_valid _ (fun _ _ => solved) (fun _ _ => rfl) i j
-  obtain ⟨pick, hs, hc⟩ := Sparse.solve_with_preparation hu (inner shifted) hvalid
+  obtain ⟨pick, hs, hc⟩ := hsolve (inner shifted) hvalid
   let prep := Sparse.prepare pick
-  let body := Sparse.route (Flat.execute prep (inner shifted)) (Sparse.wide u) (Sparse.dense u)
+  let base := Flat.execute prep (inner shifted)
+  let body := phase false (masks 0 base) w ++ phase false (masks 1 base) w ++ phase true (masks 2 base) d
   refine ⟨pr ++ crossShift.map liftMove ++ (prep ++ body).map liftMove, ?_, ?_⟩
   · change execute _ q = _
     rw [execute_append, execute_append]
@@ -91,16 +99,16 @@ theorem flat_odd_sparse_solve {m u : ℕ} (hu : 0 < u) (scramble : List (Move m)
     funext i j
     by_cases h : i = none ∨ j = none
     · rw [List.map_append, execute_append]
-      have hex := route_shift_cross (Flat.execute prep (inner shifted)) (Sparse.wide u)
-        (Sparse.dense u) (execute pr q) i j h
+      have hex := phase_shift_cross (masks 0 base) (masks 1 base) (masks 2 base) w d
+        (execute pr q) i j h
       rw [← (crossPrep_spec q).2 i j h, ← hex]
       rcases h with rfl | rfl
       · have hprep : execute (prep.map liftMove) shifted none j = shifted none j :=
           prepared_cross pick shifted none j (Or.inl rfl)
-        simp only [body, phase_centralRow, Sparse.route, List.map_append, execute_append, hprep, shifted]
+        simp only [body, phase_centralRow, List.map_append, execute_append, hprep, shifted]
       · have hprep : execute (prep.map liftMove) shifted i none = shifted i none :=
           prepared_cross pick shifted i none (Or.inr rfl)
-        simp only [body, phase_centralCol, Sparse.route, List.map_append, execute_append, hprep, shifted]
+        simp only [body, phase_centralCol, List.map_append, execute_append, hprep, shifted]
     · cases i with
       | none => exact (h (Or.inl rfl)).elim
       | some i =>
@@ -117,9 +125,16 @@ theorem flat_odd_sparse_solve {m u : ℕ} (hu : 0 < u) (scramble : List (Move m)
   · have hpr : (pr.length : ℝ) ≤ 4 * (m : ℝ) + 1 := by exact_mod_cast (crossPrep_spec q).1
     have hshift : (crossShift (m := m)).length = m := by simp [crossShift, colWord]
     simp only [List.length_append, List.length_map, Nat.cast_add, hshift]
-    change ((prep ++ body).length : ℝ) ≤ Sparse.budget m u at hc
+    change ((prep ++ body).length : ℝ) ≤ cost at hc
     simp only [List.length_append, Nat.cast_add] at hc
     linarith only [hpr, hc]
+
+theorem flat_odd_sparse_solve {m u : ℕ} (hu : 0 < u) (scramble : List (Move m)) :
+    ∃ word : List (Move m), execute word (execute scramble (fun _ _ => false)) = (fun _ _ => false) ∧
+      (word.length : ℝ) ≤ 5 * (m : ℝ) + 1 + Sparse.budget m u :=
+  solve_prepared_phases scramble (Sparse.wide u) (Sparse.dense u) (Sparse.budget m u)
+    (fun s q => Sparse.hit q (Sparse.wide u) (Sparse.dense u) s)
+    (Sparse.solve_with_preparation hu)
 
 open Filter
 open scoped Topology
@@ -131,7 +146,7 @@ theorem flat_odd_sparse_asymptotic_upper (ε : ℝ) (hε : 0 < ε) :
         (word.length : ℝ) ≤ (Sparse.coefficient + ε) *
           (2 * (m : ℝ) + 1) ^ 2 / lg (2 * (m : ℝ) + 1) := by
   let c : ℝ := Sparse.coefficient + ε / 2
-  have hc : 0 < c := by unfold c Sparse.coefficient; positivity
+  have hc : 0 < c := by unfold c Sparse.coefficient Sparse.coefficientFor; positivity
   let δ := (ε / 2) / c
   have hδ : 0 < δ := by unfold δ; positivity
   filter_upwards [Sparse.budget_eventually (ε / 2) (by positivity), shift_side δ hδ,
