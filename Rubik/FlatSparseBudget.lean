@@ -3,7 +3,7 @@ module
 public import Rubik.FlatSparseRouting
 import Rubik.SparseRowPatterns
 import Rubik.SparseRowConcentration
-import Rubik.Slotnet61Budget
+import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic
 
 /-! The first two flat-board passes only use one third of the rows in
@@ -15,7 +15,16 @@ remaining column can pay for its own row pattern. -/
 namespace Rubik.Flat.Sparse
 
 open Finset RectangleStage SparseRowPatterns
-open Cube.Slotnet61 (mean mean_const mean_mono mean_mul mean_add mean_list_le exists_le_mean)
+local notation "mean" => Finset.expect Finset.univ
+
+private theorem mean_list_le {A T : Type*} [Fintype A] (xs : List T)
+    (cost : A → T → ℝ) (bound : T → ℝ) (h : ∀ t ∈ xs, mean (fun a => cost a t) ≤ bound t) :
+    mean (fun a => (xs.map (cost a)).sum) ≤ (xs.map bound).sum := by
+  induction xs with
+  | nil => simp
+  | cons t ts ih =>
+    simp only [List.map_cons, List.sum_cons, Finset.expect_add_distrib]
+    exact add_le_add (h t List.mem_cons_self) (ih (fun t ht => h t (List.mem_cons_of_mem _ ht)))
 
 def wide (u : ℕ) : ℕ := 1087 * u
 def dense (u : ℕ) : ℕ := 1000 * u
@@ -151,7 +160,7 @@ private theorem mean_heavyCol {m u : ℕ} (q : Board (Fin m) (Fin m))
         refine ⟨mem_univ _, ?_⟩
         simpa only [test, Function.comp_apply, he, hit, sampled] using hm.2
       · exact congrArg Subtype.val (e.apply_symm_apply ⟨i, hm.1⟩)
-  simp only [hc, mean, sum_ite, sum_const, nsmul_eq_mul, mul_one, mul_zero, add_zero]
+  simp only [hc, Fintype.expect_eq_sum_div_card, sum_ite, sum_const, nsmul_eq_mul, mul_one, mul_zero, add_zero]
   refine (proportion_heavy_restrict_le emb test (limit u) (1 / 3) (728 / 723)
     (by norm_num) ?_).trans (tail_bound hr)
   intro i
@@ -200,12 +209,12 @@ private theorem mean_sparsePhase_le {m u : ℕ} (hu : 0 < u) (q : Board (Fin m) 
   intro t
   let rows := stripRows m (wide u) t
   have hr : rows.card ≤ wide u := stripRows_card_le _ _ _ (by unfold wide; positivity)
-  refine (mean_mono (g := fun a => (m : ℝ) + 2 * wide u * ((2 : ℝ) ^ dense u +
+  refine (Finset.expect_le_expect (g := fun a => (m : ℝ) + 2 * wide u * ((2 : ℝ) ^ dense u +
     (heavyCols (hit (sampled q a) (wide u) (dense u) s.castSucc) rows (limit u)).card)) ?_).trans ?_
-  · intro a
+  · intro a _
     exact_mod_cast sparsePass_length _ rows hr
-  rw [mean_add (fun _ => (m : ℝ)), mean_const, mean_mul, mean_add (fun _ => (2 : ℝ) ^ dense u),
-    mean_const]
+  rw [Finset.expect_add_distrib, Fintype.expect_const, ← Finset.mul_expect,
+    Finset.expect_add_distrib, Fintype.expect_const]
   gcongr
   exact mean_heavyCols q validQ s rows hr
 
@@ -215,9 +224,9 @@ private theorem mean_densePhase_le {m u : ℕ} (hu : 0 < u) (q : Board (Fin m) (
       ((m : ℝ) / dense u + 2) * (m + 2 * dense u * (2 : ℝ) ^ dense u) := by
   apply mean_phase_le _ _ _ _ (by positivity)
   intro t
-  refine (mean_mono (g := fun _ : Picks m => (m : ℝ) +
-    2 * dense u * (2 : ℝ) ^ dense u) ?_).trans_eq (mean_const _)
-  intro a
+  refine (Finset.expect_le_expect (g := fun _ : Picks m => (m : ℝ) +
+    2 * dense u * (2 : ℝ) ^ dense u) ?_).trans_eq (Fintype.expect_const _)
+  intro a _
   exact_mod_cast densePass_length true _ _ (stripRows_card_le m (dense u) t (by unfold dense; positivity))
 
 /-- The mean of the two wide passes and the dense pass, plus the linear
@@ -235,7 +244,7 @@ theorem solve_with_preparation {m u : ℕ} (hu : 0 < u) (q : Board (Fin m) (Fin 
       let word := prepare a ++ route (execute (prepare a) q) (wide u) (dense u)
       execute word q = (fun _ _ => solved) ∧ (word.length : ℝ) ≤ budget m u := by
   let cost (a : Picks m) := ((route (sampled q a) (wide u) (dense u)).length : ℝ)
-  obtain ⟨a, ha⟩ := exists_le_mean cost
+  obtain ⟨a, _, ha⟩ := Finset.exists_le_of_expect_le (f := cost) univ_nonempty le_rfl
   refine ⟨a, ?_, ?_⟩
   · rw [execute_append]
     exact execute_route _ _ _ (execute_valid _ _ validQ)
@@ -248,7 +257,7 @@ theorem solve_with_preparation {m u : ℕ} (hu : 0 < u) (q : Board (Fin m) (Fin 
         (m + 2 * wide u * ((2 : ℝ) ^ dense u + m * decay ^ u)) +
         ((m : ℝ) / dense u + 2) * (m + 2 * dense u * (2 : ℝ) ^ dense u) := by
       unfold cost route
-      simp only [List.length_append, Nat.cast_add, mean_add]
+      simp only [List.length_append, Nat.cast_add, Finset.expect_add_distrib]
       rw [show (0 : Fin 2).castSucc = (0 : Fin 3) by decide,
         show (1 : Fin 2).castSucc = (1 : Fin 3) by decide] at havg
       linear_combination havg
