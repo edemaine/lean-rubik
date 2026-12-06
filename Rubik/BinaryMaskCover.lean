@@ -79,6 +79,45 @@ private theorem half_after_block {M : ℕ} (hM : 0 < M) :
   rw [mul_pow, one_pow] at hpow
   nlinarith only [hpow, mul_le_mul_of_nonneg_left htwo (pow_nonneg hρ M)]
 
+/-- Greedy covering from a uniform lower bound on each request's match probability. -/
+theorem exists_finite_cover {A E : Type*} [DecidableEq A] (s : Finset A) (hs : s.Nonempty)
+    (requests : Finset E) (hit : A → E → Prop) [∀ a b, Decidable (hit a b)]
+    {M r : ℕ} (hM : 0 < M) (hcard : requests.card ≤ 2 ^ r)
+    (h : ∀ b ∈ requests, s.card ≤ M * (s.filter fun a => hit a b).card) :
+    ∃ masks ⊆ s, masks.card ≤ M * (r + 1) ∧
+      ∀ b ∈ requests, ∃ a ∈ masks, hit a b := by
+  classical
+  obtain ⟨l, hl, hmem, hrem⟩ := cover_steps s hs requests hit hM h (M * (r + 1))
+  have hc : (requests.card : ℝ) ≤ (2 : ℝ) ^ r := by exact_mod_cast hcard
+  have hsmall : ((requests.filter fun b => ∀ a ∈ l, ¬hit a b).card : ℝ) < 1 := by
+    have hh := half_after_block hM
+    have h₀ : 0 ≤ (1 - 1 / (M : ℝ)) := by
+      exact sub_nonneg.mpr ((div_le_one (by positivity)).mpr (by exact_mod_cast hM))
+    calc
+      _ ≤ ((1 - 1 / (M : ℝ)) ^ M) ^ (r + 1) * requests.card := by
+        rw [← pow_mul]
+        exact hrem
+      _ ≤ (1 / 2 : ℝ) ^ (r + 1) * (2 : ℝ) ^ r :=
+        mul_le_mul (pow_le_pow_left₀ (pow_nonneg h₀ _) hh _) hc (by positivity) (by positivity)
+      _ = 1 / 2 := by rw [pow_succ, ← mul_comm (1 / 2 : ℝ), mul_assoc, ← mul_pow]; norm_num
+      _ < _ := by norm_num
+  have he : (requests.filter fun b => ∀ a ∈ l, ¬hit a b) = ∅ := by
+    apply card_eq_zero.mp
+    have hnat : (requests.filter fun b => ∀ a ∈ l, ¬hit a b).card < 1 := by
+      exact_mod_cast hsmall
+    omega
+  refine ⟨l.toFinset, fun a ha => hmem a (List.mem_toFinset.mp ha),
+    (List.toFinset_card_le l).trans_eq hl, ?_⟩
+  intro b hb
+  have hm : ¬ (∀ a ∈ l, ¬hit a b) := by
+    intro ha
+    have hp : b ∈ requests.filter (fun b => ∀ a ∈ l, ¬hit a b) := mem_filter.mpr ⟨hb, ha⟩
+    rw [he] at hp
+    exact notMem_empty _ hp
+  push Not at hm
+  obtain ⟨a, ha, hm⟩ := hm
+  exact ⟨a, List.mem_toFinset.mpr ha, hm⟩
+
 variable {I : Type*} [DecidableEq I]
 
 private theorem matching_masks (rows forced wanted : Finset I) (hf : forced ⊆ rows) :
@@ -130,45 +169,18 @@ theorem exists_cover (rows : Finset I) (k : ℕ) :
         rw [card_powerset, ← pow_add, Nat.add_sub_of_le (card_le_card hf)]
       _ ≤ _ := Nat.mul_le_mul (Nat.pow_le_pow_right (by decide) hk)
         (matching_masks rows b.1 b.2 hf)
-  obtain ⟨l, hl, hmem, hrem⟩ := cover_steps s ⟨∅, by simp [s]⟩ requests hit
-    (M := 2 ^ k) (by positivity) h (2 ^ k * (2 * rows.card + 1))
-  let r := 2 * rows.card
-  have hc : (requests.card : ℝ) ≤ (2 : ℝ) ^ r := by
-    have hcard : requests.card ≤ 2 ^ r := by
-      calc
-        _ ≤ (s ×ˢ s).card := card_filter_le _ _
-        _ = _ := by simp [s, r, two_mul, pow_add]
-    exact_mod_cast hcard
-  have hsmall : ((requests.filter fun b => ∀ a ∈ l, ¬hit a b).card : ℝ) < 1 := by
-    have hh := half_after_block (M := 2 ^ k) (by positivity)
-    have h₀ : 0 ≤ (1 - 1 / ((2 ^ k : ℕ) : ℝ)) := by
-      exact sub_nonneg.mpr ((div_le_one (by positivity)).mpr (by exact_mod_cast Nat.one_le_pow k 2 (by decide)))
+  have hc : requests.card ≤ 2 ^ (2 * rows.card) := by
     calc
-      _ ≤ ((1 - 1 / ((2 ^ k : ℕ) : ℝ)) ^ (2 ^ k)) ^ (r + 1) * requests.card := by
-        rw [← pow_mul]
-        exact hrem
-      _ ≤ (1 / 2 : ℝ) ^ (r + 1) * (2 : ℝ) ^ r :=
-        mul_le_mul (pow_le_pow_left₀ (pow_nonneg h₀ _) hh _) hc (by positivity) (by positivity)
-      _ = 1 / 2 := by rw [pow_succ, ← mul_comm (1 / 2 : ℝ), mul_assoc, ← mul_pow]; norm_num
-      _ < _ := by norm_num
-  have he : (requests.filter fun b => ∀ a ∈ l, ¬hit a b) = ∅ := by
-    apply card_eq_zero.mp
-    have hnat : (requests.filter fun b => ∀ a ∈ l, ¬hit a b).card < 1 := by
-      exact_mod_cast hsmall
-    omega
-  refine ⟨l.toFinset, fun a ha => hmem a (List.mem_toFinset.mp ha),
-    (List.toFinset_card_le l).trans_eq hl, ?_⟩
+      _ ≤ (s ×ˢ s).card := card_filter_le _ _
+      _ = _ := by simp [s, two_mul, pow_add]
+  obtain ⟨masks, hm, hsize, hcover⟩ := exists_finite_cover s ⟨∅, by simp [s]⟩ requests hit
+    (M := 2 ^ k) (by positivity) hc h
+  refine ⟨masks, hm, hsize, ?_⟩
   intro forced hf hk wanted
   let req := (forced, wanted ∩ forced)
   have hr : req ∈ requests := mem_filter.mpr
     ⟨mem_product.mpr ⟨mem_powerset.mpr hf, mem_powerset.mpr (inter_subset_right.trans hf)⟩, hk⟩
-  have hm : ¬ (∀ a ∈ l, ¬hit a req) := by
-    intro ha
-    have hp : req ∈ requests.filter (fun b => ∀ a ∈ l, ¬hit a b) := mem_filter.mpr ⟨hr, ha⟩
-    rw [he] at hp
-    exact notMem_empty _ hp
-  push Not at hm
-  obtain ⟨a, ha, hm⟩ := hm
-  exact ⟨a, List.mem_toFinset.mpr ha, by simpa [hit, req, inter_assoc] using hm⟩
+  obtain ⟨a, ha, hc⟩ := hcover req hr
+  exact ⟨a, ha, by simpa [hit, req, inter_assoc] using hc⟩
 
 end Rubik.BinaryMaskCover
