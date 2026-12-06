@@ -79,6 +79,7 @@ public import Rubik.FlatCounting
 public import Rubik.FlatFive
 public import Rubik.FlatGrayOdd
 public import Rubik.FlatOdd
+public import Rubik.FlatSparseOdd
 public import Rubik.Greedy
 public import Rubik.CenterLocality
 public import Rubik.CenterOrbit

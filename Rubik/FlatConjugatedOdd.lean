@@ -36,21 +36,22 @@ private theorem conjugated_pass_centralCol {m : Nat} (a b : Bool)
   intro r _ state
   apply conjugated_group_centralCol
 
-private theorem conjugated_pass_centralRow {m : Nat} (a b : Bool)
+theorem conjugated_pass_centralRow_of_covers {m : Nat} (a b : Bool)
     (hit : Fin m → Fin m → Bool) (rows : Finset (Fin m)) (patterns : List (Finset (Fin m)))
-    (hp : patterns.Perm rows.powerset.toList) (q : State m) (j : Coord m) :
+    (hn : patterns.Nodup) (hcovers : ∀ c : Fin m, pattern hit rows c ∈ patterns)
+    (q : State m) (j : Coord m) :
     execute ((Conjugated.passUsing a b hit rows univ patterns).map liftMove) q none j =
       if ∃ c : Fin m, j = some (c, b) then !(q none j) else q none j := by
   let G : Grid (Move m) (State m) Bool Unit (Coord m) :=
     ⟨execute, fun _ => rfl, execute_append, fun state _ c => state none c⟩
   let hits (r : Finset (Fin m)) := decide (∃ c ∈ columns hit rows univ r, j = some (c, b))
   have exists_hit : patterns.any hits = true ↔ ∃ c : Fin m, j = some (c, b) := by
-    simp only [List.any_eq_true, hp.mem_iff, mem_toList, hits, decide_eq_true_eq]
+    simp only [List.any_eq_true, hits, decide_eq_true_eq]
     constructor
     · rintro ⟨r, _, c, _, rfl⟩
       exact ⟨c, rfl⟩
     · rintro ⟨c, rfl⟩
-      exact ⟨pattern hit rows c, pattern_mem_powerset _ _ _, c,
+      exact ⟨pattern hit rows c, hcovers c, c,
         mem_filter.mpr ⟨mem_univ _, rfl⟩, rfl⟩
   have hu (r : Finset (Fin m)) (_ : r ∈ patterns) (r' : Finset (Fin m))
       (_ : r' ∈ patterns) (hr : hits r = true) (hr' : hits r' = true) : r = r' := by
@@ -65,8 +66,17 @@ private theorem conjugated_pass_centralRow {m : Nat} (a b : Bool)
       intro r _ state
       simpa only [G, hits, decide_eq_true_eq] using
         conjugated_group_centralRow a b r (columns hit rows univ r) state j)
-    (hp.nodup_iff.mpr rows.powerset.nodup_toList) hu q
+    hn hu q
   simpa only [Conjugated.passUsing, List.map_flatMap, G, exists_hit] using h
+
+private theorem conjugated_pass_centralRow {m : Nat} (a b : Bool)
+    (hit : Fin m → Fin m → Bool) (rows : Finset (Fin m)) (patterns : List (Finset (Fin m)))
+    (hp : patterns.Perm rows.powerset.toList) (q : State m) (j : Coord m) :
+    execute ((Conjugated.passUsing a b hit rows univ patterns).map liftMove) q none j =
+      if ∃ c : Fin m, j = some (c, b) then !(q none j) else q none j :=
+  conjugated_pass_centralRow_of_covers a b hit rows patterns
+    (hp.nodup_iff.mpr rows.powerset.nodup_toList)
+    (fun j => hp.mem_iff.mpr (mem_toList.mpr (pattern_mem_powerset _ _ j))) q j
 
 theorem conjugated_pass_lift_perm {m : Nat} (a b : Bool) (hit : Fin m → Fin m → Bool)
     (rows : Finset (Fin m)) (patterns : List (Finset (Fin m)))
