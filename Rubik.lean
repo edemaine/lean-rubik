@@ -81,6 +81,7 @@ public import Rubik.FlatGrayOdd
 public import Rubik.FlatOdd
 public import Rubik.FlatPaired
 public import Rubik.FlatSparseOdd
+public import Rubik.FlatTernaryOdd
 public import Rubik.Greedy
 public import Rubik.CenterLocality
 public import Rubik.CenterOrbit

@@ -12,7 +12,7 @@ Lean 4 formalization of results from Mrzyglocki, Rokicki, Perroni-Scharf, and De
 
 ## Other bounds
 
-- Every reachable flat cube of sufficiently large side length $n$ can be solved in at most $(1599/2396 + \varepsilon)n^2/\log_2 n$ slice turns for any $\varepsilon > 0$. The coefficient is about $0.667362$, less than $1.033$ times the counting lower-bound coefficient. [Even, odd, and ratio](Rubik/FlatPaired.lean) · [Finite Gray-code bound](Rubik/FlatGrayOdd.lean)
+- Every reachable flat cube of sufficiently large side length $n$ can be solved in at most $(413/626 + \varepsilon)n^2/\log_2 n$ slice turns for any $\varepsilon > 0$. The coefficient is about $0.659744$, less than $1.021$ times the counting lower-bound coefficient. [Even and ratio](Rubik/FlatTernaryAsymptotics.lean) · [Odd](Rubik/FlatTernaryOdd.lean) · [Finite Gray-code bound](Rubik/FlatGrayOdd.lean)
 - The development includes [finite bounds for even cubes](Rubik/EvenFinite.lean#L181) and a [14-turn bound for solving their corners](Rubik/CornerDiameter.lean#L85).
 - Lean proves a [42-face-turn bound for 3×3×3 outer-turn scrambles](Rubik/OddHTMDiameterBound.lean#L1505) and a [44-move bound for the reduced pieces of odd cubes](Rubik/OddHTMDiameterBound.lean#L1618), including center alignment. Development toward the exact 20-turn bound lives on the `twenty` branch.
 
