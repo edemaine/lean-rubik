@@ -1,6 +1,8 @@
-# Lean Rubik
+# Rubik's Cube algorithms formalized in Lean
 
-Lean 4 formalization of results from Mrzyglocki, Rokicki, Perroni-Scharf, and Demaine’s [*Solving Large Rubik’s Cubes within a Factor of 2.37 + o(1) of Optimal*](https://arxiv.org/abs/2611.11018).
+## Jeremy Mrzyglocki, Tomas Rokicki, Maxine Perroni-Scharf, and Erik D. Demaine
+
+Lean 4 formalization of our paper [*Solving Large Rubik's Cubes within a Factor of 1.15 + o(1) of Optimal*](https://arxiv.org/abs/2611.11018).
 
 ## Main results
 
@@ -42,3 +44,7 @@ lake build
 Import `Rubik.Abstract` for the self-contained cube definitions and move-bound theorem. Lean checks the proof through [`Rubik.AbstractBridge`](Rubik/AbstractBridge.lean).
 
 For the 13.63744 bound, run `python scripts/slotnet61/verify.py` with NumPy and a C++20 compiler installed. This generates and checks the route certificates in `.lake` and builds the module `Rubik.Slotnet61LookaheadCertified`.
+
+## License
+
+Copyright 2026 the Lean Rubik authors. Released under the [Apache License 2.0](LICENSE).
