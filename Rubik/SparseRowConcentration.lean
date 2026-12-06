@@ -159,4 +159,37 @@ theorem proportion_heavy_rows_le {J : Type*} [Fintype J] [DecidableEq J] [Nonemp
   exact proportion_heavy_prod_le (B := B → A) (fun b => test (b col')) k p θ hθ hpos
     (fun b i => hrows (b col') i)
 
+/-- Independent choices restricted to an arbitrary subset of indices. -/
+theorem proportion_heavy_restrict_le {J : Type*} [Fintype J] [DecidableEq J] [Nonempty A]
+    {w : ℕ} (rows : Fin w ↪ J) (test : Fin w → A → Bool) (k : ℕ) (p θ : ℝ) (hθ : 1 ≤ θ)
+    (hrows : ∀ i, ((univ.filter fun a => test i a).card : ℝ) ≤ p * Fintype.card A) :
+    ((univ.filter fun x : J → A => k < rowWeight test (x ∘ rows)).card : ℝ) /
+        (Fintype.card (J → A) : ℝ) ≤ (1 + (θ - 1) * p) ^ w / θ ^ k := by
+  classical
+  let B : Type _ := {i : J // i ∉ Set.range rows}
+  let _ : Fintype B := Fintype.ofFinite _
+  let fromSum : B ⊕ Fin w ≃ J :=
+    (Equiv.sumCongr (Equiv.refl B) (Equiv.ofInjective rows rows.injective)).trans
+      ((Equiv.sumComm B (Set.range rows)).trans (Equiv.Set.sumCompl (Set.range rows)))
+  let split : (J → A) ≃ (B → A) × (Fin w → A) :=
+    (Equiv.arrowCongr fromSum.symm (Equiv.refl A)).trans (Equiv.sumArrowEquivProdArrow _ _ _)
+  have hright (x : J → A) : (split x).2 = x ∘ rows := by
+    funext i
+    show x (fromSum (Sum.inr i)) = x (rows i)
+    rfl
+  have hfilter :
+      (univ.filter fun x : J → A => k < rowWeight test (x ∘ rows)).card =
+      (univ.filter fun x : (B → A) × (Fin w → A) => k < rowWeight test x.2).card := by
+    apply Finset.card_nbij split
+    · intro x hx
+      simpa only [mem_coe, mem_filter, mem_univ, true_and, hright] using hx
+    · exact fun _ _ _ _ h => split.injective h
+    · intro y hy
+      refine ⟨split.symm y, ?_, split.apply_symm_apply y⟩
+      rw [← split.apply_symm_apply y] at hy
+      simpa only [mem_coe, mem_filter, mem_univ, true_and, hright] using hy
+  rw [hfilter, Fintype.card_congr split]
+  exact proportion_heavy_prod_le (B := B → A) (fun _ => test) k p θ hθ
+    Fintype.card_pos (fun _ i => hrows i)
+
 end Rubik.SparseRowPatterns

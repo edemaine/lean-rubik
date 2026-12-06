@@ -53,8 +53,9 @@ noncomputable def pass (a b : Bool) (hit : I → J → Bool) (rows : Finset I)
     (cols : Finset J) : List (Move I J) :=
   passUsing a b hit rows cols rows.powerset.toList
 
-theorem execute_passUsing (a b : Bool) (hit : I → J → Bool) (rows : Finset I)
-    (cols : Finset J) (patterns : List (Finset I)) (hpatterns : patterns.Perm rows.powerset.toList)
+theorem execute_passUsing_of_covers (a b : Bool) (hit : I → J → Bool) (rows : Finset I)
+    (cols : Finset J) (patterns : List (Finset I)) (hn : patterns.Nodup)
+    (hcovers : ∀ j ∈ cols, pattern hit rows j ∈ patterns)
     (q : Board I J) (i : I) (j : J) :
     execute (passUsing a b hit rows cols patterns) q i j =
       if j ∈ cols then action a b (decide (i ∈ rows) && hit i j) (q i j) else q i j := by
@@ -74,22 +75,31 @@ theorem execute_passUsing (a b : Bool) (hit : I → J → Bool) (rows : Finset I
           subst r
           simp [hc]
         · simp [hc])
-      (hpatterns.nodup_iff.mpr rows.powerset.nodup_toList)
+      hn
       (fun r _ r' _ h₁ h₂ =>
         ((mem_filter.mp (of_decide_eq_true h₁)).2).symm.trans
           ((mem_filter.mp (of_decide_eq_true h₂)).2)) q
   have any_col :
       patterns.any (fun r => decide (j ∈ columns hit rows cols r)) = true ↔
         j ∈ cols := by
-    simp only [List.any_eq_true, hpatterns.mem_iff, mem_toList, decide_eq_true_eq]
+    simp only [List.any_eq_true, decide_eq_true_eq]
     constructor
     · rintro ⟨r, _, hcol⟩
       exact (mem_filter.mp hcol).1
     · intro hj
-      exact ⟨_, pattern_mem_powerset _ _ _, mem_filter.mpr ⟨hj, rfl⟩⟩
+      exact ⟨_, hcovers _ hj, mem_filter.mpr ⟨hj, rfl⟩⟩
   change execute (passUsing a b hit rows cols patterns) q i j = _ at h
   by_cases hi : i ∈ rows <;> cases hh : hit i j <;>
     simpa [any_col, pattern, hi, hh, grid] using h
+
+theorem execute_passUsing (a b : Bool) (hit : I → J → Bool) (rows : Finset I)
+    (cols : Finset J) (patterns : List (Finset I)) (hp : patterns.Perm rows.powerset.toList)
+    (q : Board I J) (i : I) (j : J) :
+    execute (passUsing a b hit rows cols patterns) q i j =
+      if j ∈ cols then action a b (decide (i ∈ rows) && hit i j) (q i j) else q i j :=
+  execute_passUsing_of_covers a b hit rows cols patterns
+    (hp.nodup_iff.mpr rows.powerset.nodup_toList)
+    (fun j _ => hp.mem_iff.mpr (mem_toList.mpr (pattern_mem_powerset _ _ j))) q i j
 
 theorem execute_pass (a b : Bool) (hit : I → J → Bool) (rows : Finset I)
     (cols : Finset J) (q : Board I J) (i : I) (j : J) :
