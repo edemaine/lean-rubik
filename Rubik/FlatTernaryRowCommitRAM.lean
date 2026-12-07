@@ -56,7 +56,7 @@ theorem exec {W n src counters scratch tbl pick bound : ℕ} (x : Data 21)
     (hraw : ∀ j < n, x.mem (src + j) < 16)
     (hflag : ∀ i < 16, x.mem (tbl + 48 * pick + i) ≤ 1)
     (hcount : ∀ j < n, x.mem (counters + j) ≤ bound) :
-    ∃ y, ExecWithin W code x y (18 * n + 7) ∧
+    ∃ y, ExecWithin W code x y (18 * n + 7) ∧ y.regs rank = x.regs rank ∧
       (∀ j < n, y.mem (counters + j) =
         x.mem (counters + j) + x.mem (tbl + 48 * pick + x.mem (src + j))) ∧
       ∀ p, ¬(counters ≤ p ∧ p < counters + n) → ¬(scratch ≤ p ∧ p < scratch + n) →
@@ -104,9 +104,12 @@ theorem exec {W n src counters scratch tbl pick bound : ℕ} (x : Data 21)
     have h₁ := hcount j hj
     have h₂ := hflag _ (hraw j hj)
     exact hvalue.of_le (by unfold addr offset; omega)
-  obtain ⟨y, hy, ⟨_, hvalues, hyframe⟩, _⟩ := ExecWithin.rename_post countersBank_injective
+  obtain ⟨y, hy, ⟨_, hvalues, hyframe⟩, hyreg⟩ := ExecWithin.rename_post countersBank_injective
     (CountersRAM.exec (b.comap countersBank) hbr ((hregs _).trans hr.counterIndex) hc haddr hf)
-  refine ⟨y, (ha.seq (hb.seq hy)).mono (by omega), ?_, ?_⟩
+  refine ⟨y, (ha.seq (hb.seq hy)).mono (by omega), ?_, ?_, ?_⟩
+  · rw [hyreg _ (fun j he => by have hv := congrArg Fin.val he; change 9 + j.val = 18 at hv; omega),
+      hbreg _ (fun j he => by have hv := congrArg Fin.val he; change j.val = 18 at hv; omega)]
+    simp +decide [a, rank, stride, table, flagsBank, Data.set_regs_of_ne]
   · intro j hj
     have hv := hvalues j hj
     change y.mem (counters + j) = b.mem (counters + j) + b.mem (scratch + j) at hv
