@@ -286,4 +286,33 @@ theorem exec {W bound u t : ℕ} (l : Layout) (x : Data 64) (hr : Registers l x)
           rw [h.flagAddress]; simp only [CommitScanRAM.flagAddress, Nat.add_zero],
       hmem (l.row.flagTable a k + x.mem (l.row.source + j)) (by have := hf k; omega)]
 
+/-- The RAM updates implement the same minimizer and counter transition
+as the deterministic move proof. -/
+theorem exec_correct {W bound u t m : ℕ} (l : Layout) (x : Data 64) (hr : Registers l x)
+    (h : Valid l W bound u t x.mem) (q : Board (Fin m) (Fin m)) (i : Fin m)
+    (counts : Fin m × Fin 3 → ℕ) (hc : l.row.columns = m)
+    (hraw : ∀ j : Fin m, x.mem (l.row.source + j.val) = RowFlagsRAM.encodeOrbit (q i j))
+    (hread : ∀ j : Fin m, ∀ k, x.mem (l.row.counters k + j.val) = counts (j, k))
+    (hflag : ∀ b k word, word < 16 → x.mem (l.row.flagTable b k + word) =
+      RowFlagsRAM.flag (Conjugated.parity (i.val / wide u)) (Conjugated.parity (i.val / dense u))
+        b k word) :
+    let a := TailChoice.best (RowSelection.yes ·.2) (cap ·.2 u) t counts (RowSelection.test q u i)
+    ∃ y, ExecWithin W code x y (882 * m + 1705) ∧ y.mem l.output = a.val ∧
+      (∀ j : Fin m, ∀ k, y.mem (l.row.counters k + j.val) =
+        TailChoice.advance (RowSelection.test q u i) counts a (j, k)) ∧
+      ∀ p < l.row.scratch, p ≠ l.output →
+        ¬(l.counts ≤ p ∧ p < l.counts + 3 * m) → y.mem p = x.mem p := by
+  obtain ⟨y, hy, hframe, a, ha, hnew, hmin⟩ := exec l x hr h
+  have hb := RowChoiceRAM.best_eq l.row u t x.mem q i a counts hc hraw hread hflag hmin
+  rw [hc] at hy hframe
+  refine ⟨y, hy, by rw [hb]; exact ha, ?_, hframe⟩
+  intro j k
+  have hh : j.val < l.row.columns := hc.symm ▸ j.isLt
+  have hslot := h.countAddress k
+  have he := hnew k j.val hh
+  rw [← hslot, hread j k, hraw j, hflag a k _ (RowFlagsRAM.encodeOrbit_lt _),
+    RowFlagsRAM.flag_encode] at he
+  rw [hb, he]
+  cases ht : RowSelection.test q u i a (j, k) <;> simp [TailChoice.advance, ht]
+
 end Rubik.Flat.Ternary.RowStepRAM
