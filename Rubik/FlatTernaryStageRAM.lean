@@ -170,11 +170,11 @@ theorem exec {W n m w base scratch out : ℕ} (layouts : ℕ → Layout) (side :
     let words := outputPrefix layouts side x.mem n
     ∃ y, ExecWithin W (code side) x y (1221 * m ^ 2 + 2) ∧
       y.regs output = out + words.length ∧ Block.HoldsList out words y.mem ∧
-      ∀ p < scratch, y.mem p = x.mem p := by
+      ∀ p, p < scratch ∨ (scratch + 2 * m ≤ p ∧ p < out) → y.mem p = x.mem p := by
   let wordsBefore (i : ℕ) := outputPrefix layouts side x.mem i
   let P (i : ℕ) (z : Data 65) : Prop :=
     z.regs output = out + (wordsBefore i).length ∧ Block.HoldsList out (wordsBefore i) z.mem ∧
-      ∀ p < scratch, z.mem p = x.mem p
+      ∀ p, p < scratch ∨ (scratch + 2 * m ≤ p ∧ p < out) → z.mem p = x.mem p
   have hlen : registers.length = 17 := rfl
   have hroom : Fits W (base + n * registers.length) :=
     hspace.of_le (by rw [hlen]; omega)
@@ -200,7 +200,7 @@ theorem exec {W n m w base scratch out : ℕ} (layouts : ℕ → Layout) (side :
       have hfx := hf i.val hi
       refine { hfx with data := ?_ }
       intro b hb hh
-      rw [hmem, hz.2.2 b (by rw [← htmp']; exact hh.trans_le hfx.above)]
+      rw [hmem, hz.2.2 b (.inl (by rw [← htmp']; exact hh.trans_le hfx.above))]
       exact hfx.data b hb hh
     have hroom' : Fits W (p + room l) := by
       have hpre : (wordsBefore i.val).length ≤ roomPrefix layouts i.val := prefix_length_le _ _ _ _
@@ -217,7 +217,7 @@ theorem exec {W n m w base scratch out : ℕ} (layouts : ℕ → Layout) (side :
       apply word_congr
       rw [hmem]
       intro b _ hb
-      exact hz.2.2 b ((hb.trans_le hfz.above).trans_le htmp'.le)
+      exact hz.2.2 b (.inl ((hb.trans_le hfz.above).trans_le htmp'.le))
     have hprefix : wordsBefore (i.val + 1) = wordsBefore i.val ++ word l side x.mem := by
       simp [wordsBefore, outputPrefix, List.range_succ, List.flatMap_append, l]
     have hprev : Block.HoldsList out (wordsBefore i.val) y.mem := by
@@ -231,7 +231,13 @@ theorem exec {W n m w base scratch out : ℕ} (layouts : ℕ → Layout) (side :
     · rw [hprefix]
       exact hprev.append hyword
     · intro b hb
-      exact (hys b (.inl (by rwa [htmp']))).trans ((congrFun hmem b).trans (hz.2.2 b hb))
+      have hk : b < l.scratch ∨
+          (l.scratch + 2 * l.cols ≤ b ∧ (b < p ∨ p + (word l side a.mem).length ≤ b)) := by
+        rcases hb with hb | ⟨hb, hb'⟩
+        · exact .inl (by rwa [htmp'])
+        · exact .inr ⟨by rwa [htmp', show l.cols = m from hcols],
+            .inl (hb'.trans_le (Nat.le_add_right ..))⟩
+      exact (hys b hk).trans ((congrFun hmem b).trans (hz.2.2 b hb))
   obtain ⟨y, hy, hyP⟩ := RAMRegisterHeader.exec_stream descriptor descriptorEnd one registers
     ((GroupedRAM.code side).rename bank) (fun i => fields (layouts i.val)) P (fun _ => cost) remaining x
     (by decide) (by decide) (by decide) (fun _ => rfl) (by decide) hroom
@@ -250,7 +256,7 @@ theorem exec {W n m w base scratch out : ℕ} (layouts : ℕ → Layout) (side :
       have hlen' : ((fields (layouts i.val)).map Prod.snd).length = 17 := rfl
       have hi := i.isLt
       rw [hlen'] at hp₂
-      exact hz.2.2 p (by omega))
+      exact hz.2.2 p (.inl (by omega)))
     (fun i z a hz hm _ _ _ hreg hfields => hbody i z a hz hm hreg hfields)
     (by decide) (by decide) hP hstart (by simpa only [hlen] using hstop) h1
   refine ⟨y, hy.mono ?_, hyP⟩
