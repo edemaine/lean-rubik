@@ -6,16 +6,25 @@ Lean 4 formalization of our paper [*Solving Large Rubik's Cubes within a Factor 
 
 ## Main results
 
-- Every reachable cube of sufficiently large side length $n$ can be solved in at most $(30.5 + \varepsilon)n^2/\log_2 n$ slice turns for any $\varepsilon > 0$. [Formal abstract](Rubik/Abstract.lean)
-- The solution length is within a factor of 2.37 of optimal for all but a vanishing fraction of reachable states. [Even](Rubik/Approximation.lean#L111) · [Odd](Rubik/OddApproximation.lean#L119)
-- The formalized word-RAM solver achieves the same move bound in $O(N)$ time and $O(\sqrt{N}\log N)$ auxiliary words from an encoded coloring of size $N = \Theta(n^2)$. [Even](Rubik/RawRAMAsymptotics.lean#L36) · [Odd](Rubik/OddRawRAMAsymptotics.lean#L77)
-- The checked lookahead policy solves sufficiently large reachable cubes in at most $(13.63744 + \varepsilon)n^2/\log_2 n$ slice turns, about $1.05865$ times the counting lower-bound coefficient. [Even and odd](scripts/slotnet61/Certified.lean)
-- A deterministic solver uses at most $(13.884 + \varepsilon)n^2/\log_2 n$ slice turns for sufficiently large cubes, about $1.0778$ times the counting lower-bound coefficient. It runs in $O(n^2)$ word-RAM time from encoded colors and fixed lookup tables, including geometry descriptor generation. [Even](Rubik/Slotnet61GeometryQuadratic.lean#L16) · [Odd](Rubik/Slotnet61GeometryQuadratic.lean#L36)
+For $n \times n \times n$ cubes and $n \times n \times 1$ flat cubes, a leading coefficient $c$ gives a worst-case bound of $(c+\varepsilon)n^2/\log_2 n$ slice turns for every $\varepsilon>0$ and all sufficiently large $n$.
+
+| Result | Puzzle | Move coefficient | Ratio to counting lower bound | Running time |
+| --- | --- | ---: | ---: | --- |
+| [Original paper](https://arxiv.org/abs/2611.11018v1) | n×n×n | 30.5 | <2.37 | O(n²) |
+| [Revised paper](https://arxiv.org/abs/2611.11018v2) | n×n×n | 14.75 | <1.15 | O(n²) |
+| Lean word-RAM solver ([even](Rubik/Slotnet61GeometryQuadratic.lean#L16), [odd](Rubik/Slotnet61GeometryQuadratic.lean#L36)) | n×n×n | 13.884 | ≈1.07779 | O(n²) |
+| [Lean lookahead solver](scripts/slotnet61/Certified.lean) | n×n×n | 13.63744 | ≈1.05865 | — |
+| [Original paper](https://arxiv.org/abs/2611.11018v1) | n×n×1 | 1.5 | <2.322 | — |
+| [Revised paper](https://arxiv.org/abs/2611.11018v2) | n×n×1 | 0.75 | <1.161 | — |
+| Lean solver ([even](Rubik/FlatTernaryAsymptotics.lean), [odd](Rubik/FlatTernaryOdd.lean)) | n×n×1 | 413/626 ≈ 0.659744 | <1.021 | — |
+
+The Lean word-RAM solver starts from encoded colors and fixed lookup tables. Its time bound includes computing the geometry descriptors.
 
 ## Other bounds
 
-- Every reachable flat cube of sufficiently large side length $n$ can be solved in at most $(413/626 + \varepsilon)n^2/\log_2 n$ slice turns for any $\varepsilon > 0$. The coefficient is about $0.659744$, less than $1.021$ times the counting lower-bound coefficient. [Even and ratio](Rubik/FlatTernaryAsymptotics.lean) · [Odd](Rubik/FlatTernaryOdd.lean) · [Finite Gray-code bound](Rubik/FlatGrayOdd.lean)
-- The development includes [finite bounds for even cubes](Rubik/EvenFinite.lean#L181) and a [14-turn bound for solving their corners](Rubik/CornerDiameter.lean#L85).
+- The original $n \times n \times n$ solver has leading coefficient 30.5. Its word-RAM implementation takes $O(N)$ time and $O(\sqrt{N}\log N)$ auxiliary words on an encoded coloring of size $N = \Theta(n^2)$. [Formal abstract](Rubik/Abstract.lean) · [Even](Rubik/RawRAMAsymptotics.lean#L19) · [Odd](Rubik/OddRawRAMAsymptotics.lean#L77)
+- The original solver is within a factor of 2.37 of optimal for all but a vanishing fraction of reachable states. [Even](Rubik/Approximation.lean#L111) · [Odd](Rubik/OddApproximation.lean#L119)
+- The development includes a [finite Gray-code bound for flat cubes](Rubik/FlatGrayOdd.lean), [finite bounds for even cubes](Rubik/EvenFinite.lean#L181), and a [14-turn bound for solving their corners](Rubik/CornerDiameter.lean#L85).
 - Lean proves a [42-face-turn bound for 3×3×3 outer-turn scrambles](Rubik/OddHTMDiameterBound.lean#L1505) and a [44-move bound for the reduced pieces of odd cubes](Rubik/OddHTMDiameterBound.lean#L1618), including center alignment. Development toward the exact 20-turn bound lives on the `twenty` branch.
 
 ## Build
