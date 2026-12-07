@@ -26,17 +26,17 @@ abbrev firstLog : Fin 5 := 4
 
 def between : Code .standard 5 := ram[firstLog ← output; arg ← output + one]
 def doubleLog : Code .standard 5 := ram[arg ← output + one; arg ← arg * two]
-def finish : Code .standard 5 := .branch (.lt firstLog arg)
+def finishFor (block : ℕ) : Code .standard 5 := .branch (.lt firstLog arg)
   (ram[output ← #0])
-  (ram[output ← firstLog - arg; arg ← #176; output ← output / arg])
+  (ram[output ← firstLog - arg; arg ← #block; output ← output / arg])
 
-def code : Code .standard 5 := .seq (NatLog.program.rename bank)
-  (.seq between (.seq (NatLog.program.rename bank) (.seq doubleLog finish)))
+def codeFor (block : ℕ) : Code .standard 5 := .seq (NatLog.program.rename bank)
+  (.seq between (.seq (NatLog.program.rename bank) (.seq doubleLog (finishFor block))))
 
-theorem exec {W n : ℕ} (x : Data 5) (hx : x.regs arg = n)
-    (hfit : Fits W (max 176 (2 * (n + 2)))) :
-    ∃ y, ExecWithin W code x y (4 * n.log2 + 4 * (n.log2 + 1).log2 + 20) ∧
-      y.regs output = integerWidthUnit n ∧ y.mem = x.mem := by
+theorem execFor {W n block : ℕ} (x : Data 5) (hx : x.regs arg = n)
+    (hfit : Fits W (max block (2 * (n + 2)))) :
+    ∃ y, ExecWithin W (codeFor block) x y (4 * n.log2 + 4 * (n.log2 + 1).log2 + 20) ∧
+      y.regs output = integerWidthUnitFor block n ∧ y.mem = x.mem := by
   let l := n.log2
   let k := (l + 1).log2
   have hL : n.log2 ≤ n := by rw [Nat.log2_eq_log_two]; exact Nat.log_le_self _ _
@@ -79,8 +79,8 @@ theorem exec {W n : ℕ} (x : Data 5) (hx : x.regs arg = n)
     ram_eval [v, k, huout, hu1, hu2, hm, hd₁, hd₂]
   have hvarg : v.regs arg = 2 * (k + 1) := by simp [v]
   have hvl : v.regs firstLog = l := by simpa +decide [v, bank] using hul
-  have hfin : ∃ y, ExecWithin W finish v y 5 ∧
-      y.regs output = (l - 2 * (k + 1)) / 176 ∧ y.mem = v.mem := by
+  have hfin : ∃ y, ExecWithin W (finishFor block) v y 5 ∧
+      y.regs output = (l - 2 * (k + 1)) / block ∧ y.mem = v.mem := by
     by_cases h : l < 2 * (k + 1)
     · let y := v.set output 0
       have hg : (Cond.lt firstLog arg).Holds v := by simpa only [Cond.holds_lt, hvl, hvarg] using h
@@ -88,18 +88,28 @@ theorem exec {W n : ℕ} (x : Data 5) (hx : x.regs arg = n)
       refine ⟨y, (ExecWithin.branch_pos hg he).mono (by decide), ?_, rfl⟩
       simp [y, Nat.sub_eq_zero_of_le h.le]
     · let d := l - 2 * (k + 1)
-      let y := (v.set output d).set arg 176 |>.set output (d / 176)
+      let y := (v.set output d).set arg block |>.set output (d / block)
       have hg : ¬(Cond.lt firstLog arg).Holds v := by simpa only [Cond.holds_lt, hvl, hvarg] using h
       have hd : Fits W d := hs _ (by dsimp [d]; omega)
-      have hn : Fits W (d / 176) := hd.of_le (Nat.div_le_self _ _)
-      have h176 : Fits W 176 := hfit.of_le (le_max_left _ _)
-      have he : ExecWithin W (ram[output ← firstLog - arg; arg ← #176; output ← output / arg]
+      have hn : Fits W (d / block) := hd.of_le (Nat.div_le_self _ _)
+      have hblock : Fits W block := hfit.of_le (le_max_left _ _)
+      have he : ExecWithin W (ram[output ← firstLog - arg; arg ← #block; output ← output / arg]
           : Code .standard 5) v y 3 := by
-        ram_eval [y, hvl, hvarg, d, hd, hn, h176]
+        ram_eval [y, hvl, hvarg, d, hd, hn, hblock]
       exact ⟨y, ExecWithin.branch_neg hg he, by simp [y, d], rfl⟩
   obtain ⟨y, he₅, hyo, hym⟩ := hfin
   have htime : (4 * l + 5) + (2 + ((4 * k + 5) + (2 + 5))) ≤ 4 * l + 4 * k + 20 := by omega
   exact ⟨y, (he₁.seq (he₂.seq (he₃.seq (he₄.seq he₅)))).mono htime,
     hyo, hym.trans (hum.trans hsm)⟩
+
+def finish : Code .standard 5 := finishFor 176
+
+def code : Code .standard 5 := codeFor 176
+
+theorem exec {W n : ℕ} (x : Data 5) (hx : x.regs arg = n)
+    (hfit : Fits W (max 176 (2 * (n + 2)))) :
+    ∃ y, ExecWithin W code x y (4 * n.log2 + 4 * (n.log2 + 1).log2 + 20) ∧
+      y.regs output = integerWidthUnit n ∧ y.mem = x.mem :=
+  execFor x hx hfit
 
 end Rubik.Cube.Slotnet61.WidthRAM
