@@ -64,7 +64,9 @@ def verify(jobs):
         "import Rubik.Slotnet61LookaheadCertified\n"
         "open Rubik.Cube.Slotnet61.Lookahead.Certified\n"
         "#print axioms even_cube_upper\n"
-        "#print axioms odd_cube_upper\n",
+        "#print axioms odd_cube_upper\n"
+        "#print axioms even_ram_quadratic\n"
+        "#print axioms odd_ram_quadratic\n",
         encoding="utf-8", newline="\n",
     )
     result = subprocess.run(["lake", "env", "lean", str(audit)], capture_output=True, text=True, check=True)
