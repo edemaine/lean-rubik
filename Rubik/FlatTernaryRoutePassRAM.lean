@@ -179,7 +179,7 @@ private theorem route_budget {m u : ℕ} (hw : wide u ≤ m) (hu : 64 ≤ u) :
 
 def Label {m u : ℕ} (q : Board (Fin m) (Fin m)) (hu : 0 < u)
     (i j : Fin m) (w : ℕ) : Prop :=
-  w % 4 = (Deterministic.first q hu i j).val ∧
+  w < 16 ∧ w % 4 = (Deterministic.first q hu i j).val ∧
     w.testBit 2 = Deterministic.tail q hu 0 i j ∧ w.testBit 3 = Deterministic.tail q hu 1 i j
 
 

@@ -81,7 +81,7 @@ theorem exec_correct {W m u t : ℕ} (l : Layout) (q : Board (Fin m) (Fin m))
       (∀ (z : Fin blockSize) (hz : z.val < height m u t b),
         let i := actualRow b z hz
         let k := y.mem (l.router.output + z.val)
-        k % 4 = (first q hu i j).val ∧ k.testBit 2 = tail q hu 0 i j ∧
+        k < 16 ∧ k % 4 = (first q hu i j).val ∧ k.testBit 2 = tail q hu 0 i j ∧
           k.testBit 3 = tail q hu 1 i j) ∧
       ∀ p, ¬(l.router.source ≤ p ∧ p < l.router.source + blockSize) →
         ¬(l.router.digits ≤ p ∧ p < l.router.digits + blockSize) →
@@ -105,7 +105,15 @@ theorem exec_correct {W m u t : ℕ} (l : Layout) (q : Board (Fin m) (Fin m))
   have hout := hlabel z (hh.symm ▸ hz)
   rw [blockWord, hh, ite_eq_left hz, hread z hz, ← hsel, RouteLabelsRAM.routeTable_tagged] at hout
   simp only [hout, first, tail]
-  exact RouteLabelsRAM.label_bits _ _ _ _
+  refine ⟨?_, RouteLabelsRAM.label_bits _ _ _ _⟩
+  unfold routeLabel
+  have ha := (symbol (parity (i.val / wide u)) (parity (i.val / dense u)) (selectFirst q hu i j)).isLt
+  have hb := ((tailFor (parity (i.val / wide u)) (parity (i.val / dense u))
+    (symbol (parity (i.val / wide u)) (parity (i.val / dense u)) (selectFirst q hu i j))
+      (q i j)).getD 0).isLt
+  dsimp only
+  change _ + 4 * _ < 16
+  omega
 
 /-- Every physical row is visited by exactly one real slot in the
 padded strip schedule. -/
