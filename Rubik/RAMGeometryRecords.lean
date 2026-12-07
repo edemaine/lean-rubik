@@ -187,4 +187,59 @@ theorem stream_exec {W out n : ℕ} (idx stop unit : Fin vars) (dest : Fin r)
   rw [hlen] at hyMem
   exact ⟨y, hy, hyWords, hyMem, hyReg⟩
 
+
+/-- A fixed arithmetic record template with verified space bounds. -/
+structure Template (vars budget : ℕ) where
+  fields : List (Expr vars)
+  size_le : ∀ e ∈ fields, e.size ≤ budget
+  arithmetic : ∀ e ∈ fields, e.Arithmetic
+
+def Template.dest (vars budget : ℕ) : Fin (vars + budget + 1) := ⟨vars + budget, Nat.lt_succ_self _⟩
+
+def Template.code {size : ℕ} (t : Template (vars + 3) size) :
+    Code .standard (vars + 3 + size + 1) :=
+  streamCode ⟨0, by omega⟩ ⟨1, by omega⟩ (Template.dest ..) ⟨2, by omega⟩ t.fields
+    (fun e he => by have := t.size_le e he; omega)
+
+theorem Template.exec {size W out n bound : ℕ} (t : Template (vars + 3) size)
+    (x : Data (vars + 3 + size + 1)) (input : Fin (vars + 3) → ℕ)
+    (hs : input ⟨1, by omega⟩ = n) (hu : input ⟨2, by omega⟩ = 1)
+    (hi : x.regs ⟨0, by omega⟩ = 0)
+    (hread : ∀ i : Fin (vars + 3), i.val ≠ 0 → x.regs ⟨i.val, by have := i.isLt; omega⟩ = input i)
+    (hd : x.regs (Template.dest ..) = out)
+    (hf : Fits W (out + n * t.fields.length))
+    (hb : ∀ i, input i ≤ bound)
+    (hconst : ∀ e ∈ t.fields, e.literalMax ≤ bound)
+    (hfit : Fits W ((bound + 2) ^ size)) (hsize : 0 < size) :
+    ∃ y, ExecWithin W t.code x y ((recordCost t.fields + 3) * n + 2) ∧
+      (∀ i : Fin n, Block.HoldsList (out + i.val * t.fields.length)
+        (recordAt t.fields ⟨0, by omega⟩ input i.val) y.mem) ∧
+      ∀ a, a < out ∨ out + n * t.fields.length ≤ a → y.mem a = x.mem a := by
+  let idx : Fin (vars + 3) := ⟨0, by omega⟩
+  let stop : Fin (vars + 3) := ⟨1, by omega⟩
+  let unit : Fin (vars + 3) := ⟨2, by omega⟩
+  let dest := Template.dest (vars + 3) size
+  have hlen (j : ℕ) : (recordAt t.fields idx input j).length = t.fields.length := List.length_map ..
+  have hn : n ≤ bound := hs ▸ hb stop
+  obtain ⟨y, hy, hWords, hMem, _⟩ := stream_exec idx stop unit dest t.fields x
+    (by omega) input (by simp [idx, stop, Fin.ext_iff]) (by simp [idx, unit, Fin.ext_iff])
+    (Nat.le_add_right ..) (fun e he => Nat.add_le_add_left (t.size_le e he) _)
+    hi (fun i hi => hread i (fun he => hi (Fin.ext he))) hs hu hd hf
+    (hfit.of_le (hn.trans ((Nat.le_add_right _ _).trans (Nat.le_self_pow hsize.ne' _))))
+    (by
+      intro j hj e he
+      have hinput (i : Fin (vars + 3)) : (Function.update input idx j) i ≤ bound := by
+        by_cases hi : i = idx
+        · subst i; rw [Function.update_self]; omega
+        · rw [Function.update_of_ne hi]; exact hb i
+      exact Expr.safe_of_bound (t.arithmetic e he) _ bound hinput (hconst e he)
+        (hfit.of_le (Nat.pow_le_pow_right (by omega) (t.size_le e he))))
+  refine ⟨y, hy, ?_, hMem⟩
+  intro i
+  let j : Fin (List.range n).length := ⟨i.val, by rw [List.length_range]; exact i.isLt⟩
+  have hh := (RAMDescriptorWriter.holds_records_iff _ hlen).mp hWords j
+  have he : (List.range n).get j = i.val := by simp [j]
+  rw [he] at hh
+  exact hh
+
 end Rubik.RAMGeometryExpr
