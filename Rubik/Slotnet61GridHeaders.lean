@@ -80,4 +80,34 @@ theorem usedFields_mem (l : Layout) (job : GridJobs.Job l.side) {p : Fin 100 × 
 
 def code : Code .standard 100 := RAMRegisterHeader.stream cursor limit one registers GridStep.code
 
+def usedFieldsFor (cfg : Parameters) (l : Layout) (job : GridJobs.Job l.side) : List (Fin 100 × ℕ) :=
+  match job.task with
+  | .block b frame => blockFieldsFor cfg l job.stage job.strip b.first b.height frame
+  | .pad => padFieldsFor cfg l job.stage job.strip
+
+theorem usedFieldsFor_registers (cfg : Parameters) (l : Layout) (job : GridJobs.Job l.side) :
+    (usedFieldsFor cfg l job).map Prod.fst = (usedFields l job).map Prod.fst := by
+  obtain ⟨k, i, task⟩ := job
+  cases task <;> rfl
+
+def fieldsFor (cfg : Parameters) (l : Layout) (job : GridJobs.Job l.side) : List (Fin 100 × ℕ) :=
+  registers.map fun r => (r, value (usedFieldsFor cfg l job) r)
+
+theorem fieldsFor_registers (cfg : Parameters) (l : Layout) (job : GridJobs.Job l.side) :
+    (fieldsFor cfg l job).map Prod.fst = registers := by
+  simp only [fieldsFor, List.map_map, Function.comp_def]
+  exact List.map_id _
+
+theorem usedFieldsFor_mem (cfg : Parameters) (l : Layout) (job : GridJobs.Job l.side)
+    {p : Fin 100 × ℕ} (hp : p ∈ usedFieldsFor cfg l job) : p ∈ fieldsFor cfg l job := by
+  have ⟨hn, hr⟩ := usedFields_valid l job
+  have he := usedFieldsFor_registers cfg l job
+  have hr' : p.1 ∈ registers := by
+    obtain ⟨q, hq, h⟩ := List.mem_map.mp (he ▸ List.mem_map_of_mem (f := Prod.fst) hp)
+    exact h ▸ hr _ hq
+  exact List.mem_map.mpr ⟨p.1, hr', Prod.ext rfl (value_eq _ (he ▸ hn) p hp)⟩
+
+def codeFor (cfg : Parameters) : Code .standard 100 :=
+  RAMRegisterHeader.stream cursor limit one registers (GridStep.codeFor cfg)
+
 end Rubik.Cube.Slotnet61.GridHeaders

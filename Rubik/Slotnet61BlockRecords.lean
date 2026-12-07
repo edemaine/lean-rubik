@@ -165,19 +165,18 @@ theorem exec {w h m d W k start tmp out t keyBits : ℕ} (x : Data 43)
 
 /-- The row-major mask buffer yields the exact column keys of this
 sub-strip after the sample moves. -/
-theorem fromRouteMasks {m h d W k first base : ℕ} (rows : Fin h ↪ Fin m)
-    (scramble : List (Move m)) (alphabet : Fin IntegerScores.letters → EvenWires)
-    (sample : Fin m → Fin IntegerScores.letters) (i : Fin 61) (mem : ℕ → ℕ)
+theorem fromMasks {m h d W k first base : ℕ} (rows : Fin h ↪ Fin m)
+    (choice : Fin (m + 1) → Fin (m + 1) → Bool) (i : Fin 61) (mem : ℕ → ℕ)
     (hrows : ∀ j, (rows j).val = first + j.val)
     (hstrip : ∀ j, (rows j).val / W = k)
     (hmasks : ∀ r c : Fin m, r ≠ c →
       (mem (base + (r.val * m + c.val))).testBit i.val =
-        choicesFor (scramble ++ sampleRows (alphabet ∘ sample)) (stageAt i) c.succ r.succ)
+        choice c.succ r.succ)
     (keys : List ℕ)
     (hp : keys.Perm ((outside m d W k).map
       (stripRecord (hit (rows := h) (cols := m) mem (base + first * m) i.val)))) :
     keys.Perm ((outside m d W k).map (stripRecord fun j c =>
-      choicesFor (scramble ++ sampleRows (alphabet ∘ sample)) (stageAt i) c.succ (rows j).succ)) := by
+      choice c.succ (rows j).succ)) := by
   apply hp.trans (List.Perm.of_eq ?_)
   apply List.map_congr_left
   intro c hc
@@ -192,5 +191,21 @@ theorem fromRouteMasks {m h d W k first base : ℕ} (rows : Fin h ↪ Fin m)
     ring
   rw [haddr]
   exact hmasks _ _ hne
+
+theorem fromRouteMasks {m h d W k first base : ℕ} (rows : Fin h ↪ Fin m)
+    (scramble : List (Move m)) (alphabet : Fin IntegerScores.letters → EvenWires)
+    (sample : Fin m → Fin IntegerScores.letters) (i : Fin 61) (mem : ℕ → ℕ)
+    (hrows : ∀ j, (rows j).val = first + j.val)
+    (hstrip : ∀ j, (rows j).val / W = k)
+    (hmasks : ∀ r c : Fin m, r ≠ c →
+      (mem (base + (r.val * m + c.val))).testBit i.val =
+        choicesFor (scramble ++ sampleRows (alphabet ∘ sample)) (stageAt i) c.succ r.succ)
+    (keys : List ℕ)
+    (hp : keys.Perm ((outside m d W k).map
+      (stripRecord (hit (rows := h) (cols := m) mem (base + first * m) i.val)))) :
+    keys.Perm ((outside m d W k).map (stripRecord fun j c =>
+      choicesFor (scramble ++ sampleRows (alphabet ∘ sample)) (stageAt i) c.succ (rows j).succ)) :=
+  fromMasks rows (choicesFor (scramble ++ sampleRows (alphabet ∘ sample)) (stageAt i)) i mem
+    hrows hstrip hmasks keys hp
 
 end Rubik.Cube.Slotnet61.BlockRecords

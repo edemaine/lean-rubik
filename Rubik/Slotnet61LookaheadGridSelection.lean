@@ -55,28 +55,45 @@ theorem events_valid {m u W : ℕ} (D : Finset (Fin m)) {e : Selection.Column m}
 
 /-- Each stage accounts for at most one event weight per ordered pair
 of interior depths. -/
-set_option maxHeartbeats 1000000 in
 theorem events_mass_le {m u W : ℕ} (hu : 0 < u) (D : Finset (Fin m)) :
     ((events u W D).map fun e => (e.rows.card : ℚ)).sum ≤ 61 * (m : ℚ) ^ 2 := by
+  let bs := blocks u W D
+  have hlen (b : SelectionBlock m) (hb : b ∈ bs) :
+      b.columns.length ≤ m := (gridSelection_valid_for D hb).2
+  have hflat (xs : List (SelectionBlock m)) :
+      ((xs.flatMap fun b => b.columns.map fun c => (Selection.Column.mk b.stage b.rows c)).map
+        fun e => e.rows.card).sum =
+      (xs.map fun b => b.columns.length * b.rows.card).sum := by
+    induction xs with
+    | nil => rfl
+    | cons b xs ih =>
+      rw [List.flatMap_cons, List.map_append, List.sum_append, List.map_map, ih,
+        List.map_cons, List.sum_cons]
+      congr 1
+      change (b.columns.map (Function.const _ b.rows.card)).sum = _
+      rw [List.map_const, List.sum_replicate, Nat.nsmul_eq_mul]
+  have hrows : (bs.map fun b => b.rows.card).sum = selectionStages.length * D.card :=
+    gridSelection_rows_for selectionStages (fun i => blockWidth i u) (fun i _ => width_positive i hu) D
   have hn : ((events u W D).map fun e => e.rows.card).sum ≤ 61 * m ^ 2 := by
-    simp only [events, List.flatMap_def, List.map_flatten, List.sum_flatten, List.map_map,
-      Function.comp_def]
+    change ((bs.flatMap _).map _).sum ≤ _
+    rw [hflat]
     calc
-      _ = ((blocks u W D).map fun b => b.columns.length * b.rows.card).sum := by
-        apply congrArg List.sum
-        apply List.map_congr_left
-        simp
-      _ ≤ ((blocks u W D).map fun b => m * b.rows.card).sum :=
-        List.sum_le_sum fun b hb => Nat.mul_le_mul_right _ (gridSelection_valid_for D hb).2
+      _ ≤ (bs.map fun b => m * b.rows.card).sum :=
+        List.sum_le_sum fun b hb => Nat.mul_le_mul_right _ (hlen b hb)
+      _ = selectionStages.length * (m * D.card) := by
+        rw [List.sum_map_mul_left, hrows, Nat.mul_left_comm]
       _ ≤ 61 * m ^ 2 := by
-        rw [List.sum_map_mul_left, blocks, gridSelection_rows_for _ _
-          (fun i _ => width_positive i hu), pow_two, Nat.mul_left_comm]
+        rw [pow_two]
         exact Nat.mul_le_mul selectionStages_length
-          (Nat.mul_le_mul_left _ ((card_le_univ D).trans_eq (Fintype.card_fin m)))
-  have hq : (((events u W D).map fun e => e.rows.card).sum : ℚ) ≤ (↑(61 * m ^ 2 : ℕ) : ℚ) :=
-    Nat.cast_le.mpr hn
-  simpa only [Nat.cast_list_sum, List.map_map, Function.comp_def, Nat.cast_mul, Nat.cast_pow,
-    Nat.cast_ofNat] using hq
+          (Nat.mul_le_mul_left m ((card_le_univ D).trans_eq (Fintype.card_fin m)))
+  have hcast (es : List (Selection.Column m)) :
+      ((es.map fun e => (e.rows.card : ℚ)).sum) = (((es.map fun e => e.rows.card).sum : ℕ) : ℚ) := by
+    induction es with
+    | nil => simp
+    | cons a es ih => simp only [List.map_cons, List.sum_cons, Nat.cast_add, ih]
+  rw [hcast, ← Nat.cast_pow, ← Nat.cast_ofNat (R := ℚ), ← Nat.cast_mul]
+  exact (Nat.cast_le (α := ℚ)).mpr hn
+
 
 def stripOverweight {m : ℕ} (u : ℕ) (rows cols : List (Fin (m + 1)))
     (choice : OneTurnStage → Fin (m + 1) → Fin (m + 1) → Bool) : ℕ :=

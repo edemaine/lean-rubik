@@ -24,9 +24,9 @@ theorem block_length {m h u : ℕ} (hm : 0 < m) (rows : Fin h ↪ Fin m) (cols :
     (hp : keys.Perm (cols.map (stripRecord fun j c => choice c.succ (rows j).succ)))
     (hs : keys.Pairwise (· < ·)) :
     let t := SlotnetColumnFrame.framedStage (refinedStageAt i) frame
-    (blockMoves rows t keys).length ≤ cols.length + 508 * (h + 1) +
+    (blockMoves rows t keys).length ≤ cols.length + 404 * (h + 1) +
       208 * (h * 2 ^ (BlockBudget.bits * u) +
-        h * (heavies i u (allRows rows) (cols.map Fin.succ) choice).length) := by
+        h * (heavies i u (allRows rows) (cols.map Fin.succ) choice).length) + 104 := by
   let t := SlotnetColumnFrame.framedStage (refinedStageAt i) frame
   let pat := visitPatterns i u (allRows rows) (cols.map Fin.succ) choice
   have ht : OneTurnStage.Projection.ReferenceShape t :=
