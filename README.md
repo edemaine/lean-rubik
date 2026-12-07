@@ -18,7 +18,7 @@ For $n \times n \times n$ cubes and $n \times n \times 1$ flat cubes, a leading 
 | [Revised paper](https://arxiv.org/abs/2611.11018v2) | n×n×1 | 0.75 | <1.161 | — |
 | Lean solver ([even](Rubik/FlatTernaryRAMTheorem.lean#L247), [odd](Rubik/FlatTernaryRAMTheorem.lean#L267)) | n×n×1 | 413/626 ≈ 0.659744 | <1.021 | O(n²) |
 
-The Lean word-RAM solvers start from encoded colors and fixed lookup tables. The n×n×n programs also take a fixed number of scalar registers derived from the dimensions. The time bounds include geometry descriptor generation, including odd-cube padding. The lookahead and n×n×1 solvers also build their score tables within those bounds.
+The Lean word-RAM solvers start from encoded colors and fixed lookup tables. The lookahead routing tables are computed offline by scoring each candidate color split together with the steps needed to finish sorting the groups it produces. The n×n×n programs also take a fixed number of scalar registers derived from the dimensions. The time bounds include geometry descriptor generation, including odd-cube padding. The lookahead and n×n×1 solvers also build their score tables within those bounds.
 
 ## Other bounds
 
