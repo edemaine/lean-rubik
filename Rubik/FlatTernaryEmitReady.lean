@@ -130,10 +130,10 @@ def StageHeaders (m w pbase : ℕ) (p : Fin 3) (mem : ℕ → ℕ) : Prop :=
     ((StageRAM.fields (StageRAM.layout m w t (base m 31) (base m 32) p)).map Prod.snd) mem
 
 private theorem stage_ready {m u w k : ℕ} (hm : 0 < m) (hw : w ≤ wide u) (_hwide : wide u ≤ m)
-    (hlog : wide u ≤ 2 * m.log2) (hb : m.log2 + 1 ≤ 2 * w) (hk : k < 24)
+    (hlog : wide u ≤ 2 * m.log2) (hb : m.log2 + 1 ≤ 2 * w) (hk₀ : 7 ≤ k) (hk : k < 24)
     (p : Fin 3) (hit : Fin m → Fin m → Fin 3) (mem : ℕ → ℕ) (x : Data 65)
     (hplane : StageRAM.PlaneExact (base m 31) p hit x.mem) (h : StageHeaders m w (base m k) p mem)
-    (hf : ∀ p < base m 24, x.mem p = mem p)
+    (hf : ∀ p, base m 7 ≤ p → p < base m 24 → x.mem p = mem p)
     (hc : x.regs StageRAM.descriptor = base m k)
     (hn : x.regs StageRAM.descriptorEnd = base m k + Sparse.oddStripCount m w * 17)
     (h1 : x.regs StageRAM.one = 1) :
@@ -144,13 +144,13 @@ private theorem stage_ready {m u w k : ℕ} (hm : 0 < m) (hw : w ≤ wide u) (_h
     apply poly_span
     nlinarith
   have hdes := span_le (m := m) (t := 24) hk hcount
-  refine ⟨hplane, fun t _ => fits_strip hm hw hwide hlog hb p hit x.mem hplane,
+  refine ⟨hplane, fun t _ => fits_strip hm hw _hwide hlog hb p hit x.mem hplane,
     hdes.trans (base_mono m (by decide)), ?_, fun a b c => plane_slot_lt (p, c) a b, hc, hn, h1⟩
   intro i hi
   apply (h i hi).frame
-  intro a _ ha
+  intro a hlo ha
   change a < base m k + i * 17 + 17 at ha
-  exact hf a (by omega)
+  exact hf a ((base_mono m hk₀).trans ((Nat.le_add_right ..).trans hlo)) (by omega)
 
 
 def ScanHeaders (m hbase : ℕ) (plan : List MovePlan.Scan) (mem : ℕ → ℕ) : Prop :=
@@ -181,10 +181,10 @@ structure MoveRegisters (m u : ℕ) (x : Data 228) : Prop where
   hs : (x.comap EmitRAM.highBank).regs StageRAM.descriptorEnd = base m 19 + Sparse.oddStripCount m (dense u) * 17
   h1 : (x.comap EmitRAM.highBank).regs StageRAM.one = 1
 
-private theorem scan_ready {m u k : ℕ} (hm : 0 < m) (hk : k < 24)
+private theorem scan_ready {m u k : ℕ} (hm : 0 < m) (hk₀ : 7 ≤ k) (hk : k < 24)
     (picks : Fin m → Fin 12) (plan : List MovePlan.Scan) (hn : plan.length ≤ 108)
     (mem : ℕ → ℕ) (x : Data 16)
-    (h : ScanHeaders m (base m k) plan mem) (hs : ∀ p < base m 24, x.mem p = mem p)
+    (h : ScanHeaders m (base m k) plan mem) (hs : ∀ p, base m 7 ≤ p → p < base m 24 → x.mem p = mem p)
     (hmem : MovePlan.Memory (moves m 0).scans u picks x.mem)
     (hc : x.regs MoveScanPass.cursor = base m k)
     (hstop : x.regs MoveScanPass.stop = base m k + plan.length * 8)
@@ -217,14 +217,15 @@ private theorem scan_ready {m u k : ℕ} (hm : 0 < m) (hk : k < 24)
       nlinarith
   · intro i hi
     apply (h i hi).frame
-    intro a _ ha
+    intro a hlo ha
     change a < base m k + i * 8 + 8 at ha
-    exact hs a (by omega)
+    exact hs a ((base_mono m hk₀).trans ((Nat.le_add_right ..).trans hlo)) (by omega)
 
 theorem emit_ready {m u out : ℕ} (q : Board (Fin m) (Fin m)) (x : Data 228)
     (hu : 0 < u) (hw : wide u ≤ m) (hlog : wide u ≤ 2 * m.log2) (hb : m.log2 + 1 ≤ 2 * dense u)
     (mem : ℕ → ℕ) (hf : FixedTables mem) (hh : Headers m u mem) (h : MoveHeaders m u mem)
-    (r : MoveRegisters m u x) (hframe : ∀ p < base m 24, x.mem p = mem p)
+    (r : MoveRegisters m u x) (hframe : ∀ p, base m 7 ≤ p → p < base m 24 → x.mem p = mem p)
+    (hzero : x.mem 0 = mem 0)
     (hp : CoreRAM.Picks (u := u) q (base m 24) x.mem)
     (hplanes : CoreRAM.ReadyPlanes q hu (base m 31) x.mem)
     (hstart : x.regs EmitRAM.dest = out) (hbase : base m 33 ≤ out) (hout : out ≤ base m 33 + 7 * m) :
@@ -234,22 +235,21 @@ theorem emit_ready {m u out : ℕ} (q : Board (Fin m) (Fin m)) (x : Data 228)
   have hb' : m.log2 + 1 ≤ 2 * wide u := hb.trans (Nat.mul_le_mul_left _ hsw)
   have hc : base m 7 + m ≤ base m 24 := span_le (by decide)
     (by simpa using line_span m 1 (by decide))
-  have hzero : 0 < base m 24 := (Nat.zero_le (base m 0)).trans_lt (base_lt (by decide))
   have hmem : MovePlan.Memory (moves m 0).scans u (Deterministic.preparation q u) x.mem :=
-    ⟨hp, fun i => (hframe _ ((Nat.add_lt_add_left i.isLt _).trans_le hc)).trans (hh.parity i),
-      (hframe _ hzero).trans hf.zero⟩
+    ⟨hp, fun i => (hframe _ (Nat.le_add_right ..) ((Nat.add_lt_add_left i.isLt _).trans_le hc)).trans (hh.parity i),
+      hzero.trans hf.zero⟩
   have hfit : Fits (wordWidth m) (out + 217 * m ^ 2) := by
     have hspan : 7 * m + 217 * m ^ 2 ≤ pitch m := poly_span m _ (by nlinarith)
     exact addr_fits hm ((Nat.add_le_add_right hout _).trans ((Nat.add_assoc ..).trans_le
       (within (m := m) (s := 33) (by decide) hspan)))
   have hpre : base m 32 + 2 * m ≤ out :=
     (span_le (s := 32) (t := 33) (by decide) (line_span m 2 (by decide))).trans hbase
-  exact ⟨scan_ready hm (by decide) _ _ (by rw [MovePlan.preparation_length]) mem _ h.prep hframe
+  exact ⟨scan_ready hm (by decide) (by decide) _ _ (by rw [MovePlan.preparation_length]) mem _ h.prep hframe
       hmem r.pc r.ps r.p1,
-    stage_ready (u := u) hm le_rfl hw hlog hb' (by decide) _ _ mem _ (hplanes 0) h.first hframe r.fc r.fs r.f1,
-    stage_ready (u := u) hm hsw hw hlog hb (by decide) _ _ mem _ (hplanes 1) h.low hframe r.lc r.ls r.l1,
-    scan_ready hm (by decide) _ _ (by decide) mem _ h.mid hframe hmem r.mc r.ms r.m1,
-    stage_ready (u := u) hm hsw hw hlog hb (by decide) _ _ mem _ (hplanes 2) h.high hframe r.hc r.hs r.h1,
+    stage_ready (u := u) hm le_rfl hw hlog hb' (by decide) (by decide) _ _ mem _ (hplanes 0) h.first hframe r.fc r.fs r.f1,
+    stage_ready (u := u) hm hsw hw hlog hb (by decide) (by decide) _ _ mem _ (hplanes 1) h.low hframe r.lc r.ls r.l1,
+    scan_ready hm (by decide) (by decide) _ _ (by decide) mem _ h.mid hframe hmem r.mc r.ms r.m1,
+    stage_ready (u := u) hm hsw hw hlog hb (by decide) (by decide) _ _ mem _ (hplanes 2) h.high hframe r.hc r.hs r.h1,
     hfit, hpre, hstart⟩
 
 end Rubik.Flat.Ternary.RAMLayout

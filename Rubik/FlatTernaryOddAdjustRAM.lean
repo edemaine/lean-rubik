@@ -123,10 +123,14 @@ structure Registers (l : Layout) (m cen : ℕ) (x : Data 22) : Prop where
   sixteen_eq : x.regs sixteen = 16
 
 structure Space (W m : ℕ) (l : Layout) : Prop where
-  raw : l.raw + m * m ≤ l.output
-  rows : l.rows + m ≤ l.output
-  cols : l.cols + m ≤ l.output
-  parity : l.parity + m ≤ l.output
+  raw : l.raw + m * m ≤ l.output ∨ l.output + m * m ≤ l.raw
+  rawFit : Fits W (l.raw + m * m)
+  rows : l.rows + m ≤ l.output ∨ l.output + m * m ≤ l.rows
+  rowsFit : Fits W (l.rows + m)
+  cols : l.cols + m ≤ l.output ∨ l.output + m * m ≤ l.cols
+  colsFit : Fits W (l.cols + m)
+  parity : l.parity + m ≤ l.output ∨ l.output + m * m ≤ l.parity
+  parityFit : Fits W (l.parity + m)
   table : l.table + 1024 ≤ l.output
   fit : Fits W (l.output + m * m)
 
@@ -157,10 +161,10 @@ private theorem read_exec {W m cen k : ℕ} (l : Layout) (x : Data 22)
   let b := ((a.set orbitWord (x.mem (l.raw + k))).set addr (l.rows + i)).set rword (x.mem (l.rows + i))
   let c := ((b.set addr (l.cols + j)).set cword (x.mem (l.cols + j))).set addr (l.parity + i)
   let y := c.set pword (x.mem (l.parity + i))
-  have hraw := hs.fit.of_le (show l.raw + k ≤ l.output + m * m by have := hs.raw; omega)
-  have hrows := hs.fit.of_le (show l.rows + i ≤ l.output + m * m by have := hs.rows; change i < m at hi; omega)
-  have hcols := hs.fit.of_le (show l.cols + j ≤ l.output + m * m by have := hs.cols; change j < m at hj; omega)
-  have hpar := hs.fit.of_le (show l.parity + i ≤ l.output + m * m by have := hs.parity; change i < m at hi; omega)
+  have hraw := hs.rawFit.of_le (show l.raw + k ≤ l.raw + m * m by omega)
+  have hrows := hs.rowsFit.of_le (show l.rows + i ≤ l.rows + m by change i < m at hi; omega)
+  have hcols := hs.colsFit.of_le (show l.cols + j ≤ l.cols + m by change j < m at hj; omega)
+  have hpar := hs.parityFit.of_le (show l.parity + i ≤ l.parity + m by change i < m at hi; omega)
   have hiFit := hrows.of_le (show i ≤ l.rows + i from Nat.le_add_left ..)
   have hjFit := hcols.of_le (show j ≤ l.cols + j from Nat.le_add_left ..)
   have hcode : ExecWithin W read x y 10 := by
@@ -251,12 +255,20 @@ theorem exec {W m cen : ℕ} (l : Layout) (x : Data 22) (hr : Registers l m cen 
     have hok : k < m * m := hk
     obtain ⟨a, ha, haMem, haK, haReg, ho, hrows, hcols, hpar⟩ :=
       read_exec l z hz.1 rfl hm hi' hj hk hs
-    have haRead (p : ℕ) (hp : p < l.output) : a.mem p = x.mem p :=
-      (congrFun haMem p).trans (hz.2.2 p (.inl hp))
-    have he₀ : a.mem (l.raw + k) = x.mem (l.raw + k) := haRead _ (by have := hs.raw; omega)
-    have he₁ : a.mem (l.rows + i) = x.mem (l.rows + i) := haRead _ (by have := hs.rows; omega)
-    have he₂ : a.mem (l.cols + j) = x.mem (l.cols + j) := haRead _ (by have := hs.cols; omega)
-    have he₃ : a.mem (l.parity + i) = x.mem (l.parity + i) := haRead _ (by have := hs.parity; omega)
+    have haRead (p : ℕ) (hp : p < l.output ∨ l.output + m * m ≤ p) : a.mem p = x.mem p :=
+      (congrFun haMem p).trans (hz.2.2 p (hp.imp_right (fun h => by omega)))
+    have he₀ : a.mem (l.raw + k) = x.mem (l.raw + k) := haRead _ (hs.raw.imp
+      (fun h => (Nat.add_lt_add_left (show k < _ from hok) _).trans_le h)
+      (fun h => h.trans (Nat.le_add_right ..)))
+    have he₁ : a.mem (l.rows + i) = x.mem (l.rows + i) := haRead _ (hs.rows.imp
+      (fun h => (Nat.add_lt_add_left (show i < _ from hi') _).trans_le h)
+      (fun h => h.trans (Nat.le_add_right ..)))
+    have he₂ : a.mem (l.cols + j) = x.mem (l.cols + j) := haRead _ (hs.cols.imp
+      (fun h => (Nat.add_lt_add_left (show j < _ from hj) _).trans_le h)
+      (fun h => h.trans (Nat.le_add_right ..)))
+    have he₃ : a.mem (l.parity + i) = x.mem (l.parity + i) := haRead _ (hs.parity.imp
+      (fun h => (Nat.add_lt_add_left (show i < _ from hi') _).trans_le h)
+      (fun h => h.trans (Nat.le_add_right ..)))
     obtain ⟨y, hy, hyReg, hyIndex, hyMem⟩ := write_exec l a haReg haK
       (ho.trans ((congrFun haMem _).symm.trans he₀))
       (hrows.trans ((congrFun haMem _).symm.trans he₁))
@@ -280,7 +292,7 @@ theorem exec {W m cen : ℕ} (l : Layout) (x : Data 22) (hr : Registers l m cen 
       by_cases he : t = k
       · subst t
         rw [hyMem, Function.update_self]
-        exact (haRead (l.table + addressKey l m cen k x.mem) (by have := hs.table; omega)).trans (hv.table _ hkey)
+        exact (haRead (l.table + addressKey l m cen k x.mem) (.inl (by have := hs.table; omega))).trans (hv.table _ hkey)
       · exact (hframe _ (by omega)).trans (hz.2.1 t (by omega))
     · intro p hp
       rcases hp with hp | hp
