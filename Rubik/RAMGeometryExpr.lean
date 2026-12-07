@@ -35,7 +35,7 @@ def Expr.Safe (w : ℕ) (input : Fin vars → ℕ) : Expr vars → Prop
   | .var _ => True
   | .bin op a b => a.Safe w input ∧ b.Safe w input ∧ Fits w (op.eval (a.eval input) (b.eval input))
 
-private theorem Expr.size_pos (e : Expr vars) : 0 < e.size := by cases e <;> simp [Expr.size]
+theorem Expr.size_pos (e : Expr vars) : 0 < e.size := by cases e <;> simp [Expr.size]
 
 def evalCode {r atReg : ℕ} (e : Expr vars) (hvars : vars ≤ atReg)
     (hsize : atReg + e.size ≤ r) : Code .standard r :=
@@ -127,5 +127,94 @@ theorem eval_exec {W r atReg : ℕ} (e : Expr vars) (x : Data r) (hvars : vars �
         · exact .inl (by omega)
         · exact .inr (by omega)
       exact (Data.set_regs_of_ne hne _).trans ((hzr i hb).trans (hyr i ha))
+
+
+instance (n : ℕ) : OfNat (Expr vars) n := ⟨.constant n⟩
+instance : Add (Expr vars) := ⟨.bin .add⟩
+instance : Sub (Expr vars) := ⟨.bin .sub⟩
+instance : Mul (Expr vars) := ⟨.bin .mul⟩
+instance : Div (Expr vars) := ⟨.bin .div⟩
+instance : Mod (Expr vars) := ⟨.bin .mod⟩
+
+@[simp] theorem eval_nat (input : Fin vars → ℕ) (n : ℕ) : (OfNat.ofNat n : Expr vars).eval input = n := rfl
+@[simp] theorem eval_add (input : Fin vars → ℕ) (a b : Expr vars) :
+    (a + b).eval input = a.eval input + b.eval input := rfl
+@[simp] theorem eval_sub (input : Fin vars → ℕ) (a b : Expr vars) :
+    (a - b).eval input = a.eval input - b.eval input := rfl
+@[simp] theorem eval_mul (input : Fin vars → ℕ) (a b : Expr vars) :
+    (a * b).eval input = a.eval input * b.eval input := rfl
+@[simp] theorem eval_div (input : Fin vars → ℕ) (a b : Expr vars) :
+    (a / b).eval input = a.eval input / b.eval input := rfl
+@[simp] theorem eval_mod (input : Fin vars → ℕ) (a b : Expr vars) :
+    (a % b).eval input = a.eval input % b.eval input := rfl
+
+def minimum (a b : Expr vars) : Expr vars := a - (a - b)
+
+@[simp] theorem eval_minimum (input : Fin vars → ℕ) (a b : Expr vars) :
+    (minimum a b).eval input = min (a.eval input) (b.eval input) := by
+  simp only [minimum, eval_sub]
+  omega
+
+/-- The arithmetic used in geometry records, with no shifts or bitwise
+operations. Bounds on intermediate values follow from the expression size. -/
+def Expr.Arithmetic : Expr vars → Prop
+  | .constant _ | .var _ => True
+  | .bin op a b =>
+    (op = .add ∨ op = .sub ∨ op = .mul ∨ op = .div ∨ op = .mod) ∧ a.Arithmetic ∧ b.Arithmetic
+
+def Expr.literalMax : Expr vars → ℕ
+  | .var _ => 0
+  | .constant v => v
+  | .bin _ a b => max a.literalMax b.literalMax
+
+private theorem op_le {op : BinOp} (h : op = .add ∨ op = .sub ∨ op = .mul ∨ op = .div ∨ op = .mod)
+    {a b L R : ℕ} (ha : a ≤ L) (hb : b ≤ R) (hL : 2 ≤ L) (hR : 2 ≤ R) :
+    op.eval a b ≤ L * R := by
+  rcases h with rfl | rfl | rfl | rfl | rfl
+  · change a + b ≤ L * R
+    have hr : R ≤ L * (R - 1) := by
+      calc
+        _ ≤ 2 * (R - 1) := by omega
+        _ ≤ _ := Nat.mul_le_mul_right _ hL
+    have hsplit : L * R = L * (R - 1) + L := by
+      calc
+        _ = L * ((R - 1) + 1) := by rw [Nat.sub_add_cancel (by omega : 1 ≤ R)]
+        _ = _ := by rw [Nat.mul_add, Nat.mul_one]
+    omega
+  · exact (Nat.sub_le _ _).trans (ha.trans (Nat.le_mul_of_pos_right _ (by omega)))
+  · exact Nat.mul_le_mul ha hb
+  · exact (Nat.div_le_self ..).trans (ha.trans (Nat.le_mul_of_pos_right _ (by omega)))
+  · exact (Nat.mod_le ..).trans (ha.trans (Nat.le_mul_of_pos_right _ (by omega)))
+
+theorem Expr.bounded {e : Expr vars} (h : e.Arithmetic) (input : Fin vars → ℕ) (B : ℕ)
+    (hv : ∀ i, input i ≤ B) (hc : e.literalMax ≤ B) :
+    e.eval input ≤ (B + 2) ^ e.size := by
+  induction e with
+  | var i => simpa [Expr.eval, Expr.size] using (hv i).trans (Nat.le_add_right _ 2)
+  | constant v => simpa [Expr.eval, Expr.size, Expr.literalMax] using hc.trans (Nat.le_add_right _ 2)
+  | bin op a b iha ihb =>
+    obtain ⟨hop, ha, hb⟩ := h
+    have hmax : max a.literalMax b.literalMax ≤ B := hc
+    have h₂ (p : ℕ) (hp : 0 < p) : 2 ≤ (B + 2) ^ p :=
+      (show 2 ≤ B + 2 by omega).trans (Nat.le_self_pow hp.ne' _)
+    have hu := op_le hop (iha ha ((le_max_left ..).trans hmax)) (ihb hb ((le_max_right ..).trans hmax))
+      (h₂ a.size a.size_pos) (h₂ b.size b.size_pos)
+    rw [← Nat.pow_add] at hu
+    exact hu.trans (Nat.pow_le_pow_right (by omega) (Nat.le_add_right _ _))
+
+theorem Expr.safe_of_bound {W : ℕ} {e : Expr vars} (h : e.Arithmetic) (input : Fin vars → ℕ)
+    (B : ℕ) (hv : ∀ i, input i ≤ B) (hc : e.literalMax ≤ B)
+    (hf : Fits W ((B + 2) ^ e.size)) : e.Safe W input := by
+  induction e with
+  | var => trivial
+  | constant => exact hf.of_le (Expr.bounded h input B hv hc)
+  | bin op a b iha ihb =>
+    obtain ⟨_, ha, hb⟩ := h
+    have hmax : max a.literalMax b.literalMax ≤ B := hc
+    refine ⟨iha ha ((le_max_left ..).trans hmax) (hf.of_le (Nat.pow_le_pow_right (by omega) ?_)),
+      ihb hb ((le_max_right ..).trans hmax) (hf.of_le (Nat.pow_le_pow_right (by omega) ?_)),
+      hf.of_le (Expr.bounded (e := .bin op a b) ⟨‹_›, ha, hb⟩ input B hv hc)⟩
+    · change a.size ≤ a.size + b.size + 1; omega
+    · change b.size ≤ a.size + b.size + 1; omega
 
 end Rubik.RAMGeometryExpr
