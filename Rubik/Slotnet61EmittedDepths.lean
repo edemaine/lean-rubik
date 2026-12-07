@@ -26,9 +26,9 @@ private theorem batch_depth {m : ℕ} (d : Fin m) (rows cols : List (Fin (m + 1)
   · exact fun h => hr (h ▸ hi)
   · exact fun h => hc (h ▸ hi)
 
-theorem GridEmitter.avoids (l : GridStep.Layout) (hd : l.active ≤ l.side) (hW : 0 < l.superWidth)
+theorem GridEmitter.avoidsFor (cfg : Parameters) (l : GridStep.Layout) (hd : l.active ≤ l.side) (hW : 0 < l.superWidth)
     (mem : ℕ → ℕ) (d : Fin l.side) (hinactive : l.active ≤ d.val) :
-    ∀ v ∈ (GridJobs.jobs hd l.unit l.superWidth).flatMap (GridEmitter.wordFor l mem),
+    ∀ v ∈ (GridJobs.jobsFor hd cfg.width l.superWidth).flatMap (GridEmitter.jobWord cfg l mem),
       v.2.1.1 ≠ d.succ := by
   have hcols (k : ℕ) : d ∉ BlockRecords.outside l.side l.active l.superWidth k := by
     intro h
@@ -39,16 +39,16 @@ theorem GridEmitter.avoids (l : GridStep.Layout) (hd : l.active ≤ l.side) (hW 
   obtain ⟨j, hj, h⟩ := List.mem_flatMap.mp hv
   cases ht : j.task with
   | pad =>
-    simp only [GridEmitter.wordFor, ht, padWord] at h
+    simp only [GridEmitter.jobWord, ht, padWordFor] at h
     obtain ⟨c, hc, rfl⟩ := List.mem_map.mp h
     exact fun he => hcols j.strip ((Fin.succ_injective _ he) ▸ hc)
   | block b frame =>
-    have hb := GridJobs.block_mem hd l.unit l.superWidth hj ht
+    have hb := GridJobs.block_memFor hd cfg.width l.superWidth hj ht
     let rows := rowInterval b.fit
     let keys := GridEmitter.keysFor l mem j.stage j.strip b
-    let t := SlotnetColumnFrame.framedStage (stageAt j.stage) frame
-    change v ∈ GridEmitter.wordFor l mem j at h
-    simp only [GridEmitter.wordFor, ht] at h
+    let t := SlotnetColumnFrame.framedStage (cfg.stage j.stage) frame
+    change v ∈ GridEmitter.jobWord cfg l mem j at h
+    simp only [GridEmitter.jobWord, ht] at h
     change v ∈ blockMoves rows t keys at h
     have hrow : d.succ ∉ allRows rows := by
       rw [show allRows rows = b.rows from (intervalRows_eq b.fit).symm]
@@ -74,6 +74,12 @@ theorem GridEmitter.avoids (l : GridStep.Layout) (hd : l.active ≤ l.side) (hW 
         rw [stripRecord_column] at hk
         exact hcols j.strip ((Fin.ext hk : c = d) ▸ hc)
     · exact batch_depth d _ [] hrow (by simp) _ v h
+
+theorem GridEmitter.avoids (l : GridStep.Layout) (hd : l.active ≤ l.side) (hW : 0 < l.superWidth)
+    (mem : ℕ → ℕ) (d : Fin l.side) (hinactive : l.active ≤ d.val) :
+    ∀ v ∈ (GridJobs.jobs hd l.unit l.superWidth).flatMap (GridEmitter.wordFor l mem),
+      v.2.1.1 ≠ d.succ :=
+  GridEmitter.avoidsFor (GridStep.standardParameters l.unit) l hd hW mem d hinactive
 
 theorem RepairRAM.avoids {m d W : ℕ} (q : State m) (alphabet : Fin IntegerScores.letters → EvenWires)
     (sample : Fin m → Fin IntegerScores.letters) (i : Fin m) (hi : d ≤ i.val) :
