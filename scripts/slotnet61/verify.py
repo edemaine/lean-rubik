@@ -17,7 +17,8 @@ def verify(jobs):
     output = Path(".lake/build/lib/lean")
     env = dict(os.environ, LEAN_NUM_THREADS="1")
     subprocess.run(
-        ["lake", "build", "+Rubik.Slotnet61LookaheadTable:olean", "+Rubik.Slotnet61LookaheadReplay:olean"],
+        ["lake", "build", "+Rubik.Slotnet61LookaheadTable:olean", "+Rubik.Slotnet61LookaheadReplay:olean",
+         "+Rubik.Slotnet61LookaheadEvenSolver:olean", "+Rubik.Slotnet61LookaheadOddSolver:olean"],
         env=env, check=True,
     )
     subprocess.run([sys.executable, str(Path(__file__).with_name("generate.py")), str(work)], check=True)
@@ -69,7 +70,7 @@ def verify(jobs):
     result = subprocess.run(["lake", "env", "lean", str(audit)], capture_output=True, text=True, check=True)
     print(result.stdout, end="")
     expected = "depends on axioms: [propext, Classical.choice, Quot.sound]"
-    if result.stdout.count(expected) != 2:
+    if result.stdout.count(expected) != 4:
         raise RuntimeError("Unexpected axiom audit output")
 
 

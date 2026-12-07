@@ -13,12 +13,12 @@ For $n \times n \times n$ cubes and $n \times n \times 1$ flat cubes, a leading 
 | [Original paper](https://arxiv.org/abs/2611.11018v1) | n×n×n | 30.5 | <2.37 | O(n²) |
 | [Revised paper](https://arxiv.org/abs/2611.11018v2) | n×n×n | 14.75 | <1.15 | O(n²) |
 | Lean word-RAM solver ([even](Rubik/Slotnet61GeometryQuadratic.lean#L16), [odd](Rubik/Slotnet61GeometryQuadratic.lean#L36)) | n×n×n | 13.884 | ≈1.07779 | O(n²) |
-| [Lean lookahead solver](scripts/slotnet61/Certified.lean) | n×n×n | 13.63744 | ≈1.05865 | — |
+| [Lean lookahead solver](scripts/slotnet61/Certified.lean) | n×n×n | 13.63744 | ≈1.05865 | O(n²) |
 | [Original paper](https://arxiv.org/abs/2611.11018v1) | n×n×1 | 1.5 | <2.322 | — |
 | [Revised paper](https://arxiv.org/abs/2611.11018v2) | n×n×1 | 0.75 | <1.161 | — |
 | Lean word-RAM solver ([even](Rubik/FlatTernaryRAMTheorem.lean#L247), [odd](Rubik/FlatTernaryRAMTheorem.lean#L267)) | n×n×1 | 413/626 ≈ 0.659744 | <1.021 | O(n²) |
 
-The Lean word-RAM solvers start from encoded colors and fixed lookup tables. Their time bounds include computing the geometry descriptors. The n×n×1 solver also builds the score tables within its time bound.
+The Lean word-RAM solvers start from encoded colors and fixed lookup tables. The n×n×n programs also take a fixed number of scalar registers derived from the dimensions. The time bounds include geometry descriptor generation, including odd-cube padding. The lookahead and n×n×1 solvers also build their score tables within those bounds.
 
 ## Other bounds
 
@@ -52,7 +52,7 @@ lake build
 
 Import `Rubik.Abstract` for the self-contained cube definitions and move-bound theorem. Lean checks the proof through [`Rubik.AbstractBridge`](Rubik/AbstractBridge.lean).
 
-For the 13.63744 bound, run `python scripts/slotnet61/verify.py` with NumPy and a C++20 compiler installed. This generates and checks the route certificates in `.lake` and builds the module `Rubik.Slotnet61LookaheadCertified`.
+For the 13.63744 bound, run `python scripts/slotnet61/verify.py` with NumPy and a C++20 compiler installed. This generates and checks the route certificates in `.lake` and builds the module `Rubik.Slotnet61LookaheadCertified` with the move and word-RAM theorems for both parities.
 
 ## License
 

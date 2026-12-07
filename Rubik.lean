@@ -135,6 +135,8 @@ public import Rubik.Slotnet61RAMBudgets
 public import Rubik.Slotnet61WidthRAM
 public import Rubik.Slotnet61RawQuadratic
 public import Rubik.Slotnet61GeometryQuadratic
+public import Rubik.Slotnet61LookaheadEvenSolver
+public import Rubik.Slotnet61LookaheadOddSolver
 public import Rubik.OneTurnStageSparse
 public import Rubik.SparseColumnWalk
 public import Rubik.SparseRowConcentration
