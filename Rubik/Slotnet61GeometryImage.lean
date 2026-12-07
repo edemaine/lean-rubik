@@ -13,14 +13,14 @@ open Cslib.WordRAM IntegerScores IntegerScores.DepthPass
 
 attribute [local irreducible] letters OrbitLookup.tableLength RepairRAM.templateWords
 
-private structure Section where
+structure Section where
   base : ℕ
   size : ℕ
   value : ℕ → ℕ
 
-private def Section.finish (s : Section) := s.base + s.size
+def Section.finish (s : Section) := s.base + s.size
 
-private def image : List Section → ℕ → ℕ
+@[expose] def image : List Section → ℕ → ℕ
   | [], _ => 0
   | s :: ss, a =>
     if s.base ≤ a ∧ a < s.finish then s.value (a - s.base) else image ss a
@@ -111,11 +111,11 @@ private theorem packet_memory_of_rows {K : Type} (ptr : K → ℕ) (refs : K →
     rw [Nat.add_assoc, Nat.add_comm 1]
     exact hread k (i.val + 1) hi
 
-private noncomputable def templateData (alphabet : Fin letters → EvenWires) (a : ℕ) : ℕ :=
+noncomputable def templateData (alphabet : Fin letters → EvenWires) (a : ℕ) : ℕ :=
   let row := Function.extend OrbitLookup.Key.index (templateRow alphabet) (fun _ => []) (a / 145)
   row[a % 145]?.getD 0
 
-private noncomputable def repairPointers : ℕ → ℕ :=
+noncomputable def repairPointers : ℕ → ℕ :=
   Function.extend OrbitLookup.Key.index RepairRAM.offset (fun _ => 0)
 
 private theorem repairPointers_at (k : OrbitLookup.Key) : repairPointers k.index = RepairRAM.offset k :=
