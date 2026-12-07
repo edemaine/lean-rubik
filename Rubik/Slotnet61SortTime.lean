@@ -22,16 +22,20 @@ def stripSortTime (m u : ℕ) (i : Fin 61) (rows : ℕ) : ℕ :=
   (rows / substripWidth i u + 1) *
     RadixSort.timeBound m (substripWidth i u + Nat.log2 (m + 1) + 1)
 
+def gridSortTimeFor {m : ℕ} (width : Fin 61 → ℕ) (W : ℕ) (D : Finset (Fin m)) : ℕ :=
+  ∑ i : Fin 61, ((partitionStrips D W).map fun pair =>
+    (pair.1.length / width i + 1) *
+      RadixSort.timeBound m (width i + Nat.log2 (m + 1) + 1)).sum
+
 def gridSortTime {m : ℕ} (u W : ℕ) (D : Finset (Fin m)) : ℕ :=
   ∑ i : Fin 61, ((partitionStrips D W).map fun pair =>
     stripSortTime m u i pair.1.length).sum
 
-private theorem blockCount_mul_le {m u W : ℕ} (D : Finset (Fin m))
-    (i : Fin 61) (hW : 176 * u ≤ W) (hm : 176 * u ≤ m + 1) :
-    (((partitionStrips D W).map fun pair => pair.1.length / substripWidth i u + 1).sum) *
-      (176 * u) ≤ 3 * (m + 1) := by
+private theorem blockCount_mul_le {m w W : ℕ} (D : Finset (Fin m))
+    (width : ℕ) (hw : w ≤ width) (hW : w ≤ W) (hm : w ≤ m + 1) :
+    (((partitionStrips D W).map fun pair => pair.1.length / width + 1).sum) *
+      w ≤ 3 * (m + 1) := by
   let P := partitionStrips D W
-  let w := 176 * u
   have hrows : (P.map fun pair => pair.1.length).sum ≤ m :=
     (partition_row_count D).trans_le ((Finset.card_le_univ D).trans_eq (Fintype.card_fin m))
   have hp : P.length * w ≤ (m + 1) + w := calc
@@ -54,53 +58,57 @@ private theorem blockCount_mul_le {m u W : ℕ} (D : Finset (Fin m))
       intro pair _
       rw [Nat.add_mul, Nat.one_mul]
       exact Nat.add_le_add_right
-        ((Nat.mul_le_mul_left _ (width_bounds i u).1).trans (Nat.div_mul_le_self _ _)) _
+        ((Nat.mul_le_mul_left _ hw).trans (Nat.div_mul_le_self _ _)) _
     _ ≤ _ := by
       rw [hsplit]
-      change w ≤ m + 1 at hm
       omega
 
 /-- The radix calls over all stages cost quadratic time if the dense block
 width controls the logarithm of the side length. -/
-theorem gridSortTime_le {m u W rounding : ℕ} (D : Finset (Fin m))
-    (hu : 0 < u) (hW : 176 * u ≤ W) (hm : 176 * u ≤ m + 1)
-    (hlog : Nat.log2 (m + 1) + 1 ≤ rounding * (176 * u)) :
-    gridSortTime u W D ≤ 183 * ((64 + rounding) * 37 + 5) * (m + 1) ^ 2 := by
+theorem gridSortTimeFor_le {m w W stretch rounding : ℕ} (D : Finset (Fin m)) (width : Fin 61 → ℕ)
+    (hw : 0 < w) (hW : w ≤ W) (hm : w ≤ m + 1)
+    (hwidth : ∀ i, w ≤ width i ∧ width i ≤ stretch * w)
+    (hlog : Nat.log2 (m + 1) + 1 ≤ rounding * w) :
+    gridSortTimeFor width W D ≤ 183 * ((stretch + rounding) * 37 + 5) * (m + 1) ^ 2 := by
   let P := partitionStrips D W
-  let w := 176 * u
-  let K := (64 + rounding) * 37 + 5
-  have hw : 1 ≤ w := by dsimp [w]; omega
+  let K := (stretch + rounding) * 37 + 5
   have hstage (i : Fin 61) :
-      (P.map fun p => stripSortTime m u i p.1.length).sum ≤
+      (P.map fun p => (p.1.length / width i + 1) * RadixSort.timeBound m (width i + (m + 1).log2 + 1)).sum ≤
         3 * K * (m + 1) ^ 2 := by
     have hcall (p : List (Fin (m + 1)) × List (Fin (m + 1))) (_hp : p ∈ P) :
-        RadixSort.timeBound m (substripWidth i u + Nat.log2 (m + 1) + 1) ≤ K * w * (m + 1) := by
-      have hbit : substripWidth i u + Nat.log2 (m + 1) + 1 ≤ (64 + rounding) * w := by
+        RadixSort.timeBound m (width i + Nat.log2 (m + 1) + 1) ≤ K * w * (m + 1) := by
+      have hbit : width i + Nat.log2 (m + 1) + 1 ≤ (stretch + rounding) * w := by
         rw [Nat.add_mul]
-        exact (Nat.add_assoc _ _ _).symm ▸ Nat.add_le_add (width_bounds i u).2 hlog
+        exact (Nat.add_assoc _ _ _).symm ▸ Nat.add_le_add (hwidth i).2 hlog
       have hlin : 22 * m + 15 ≤ 37 * (m + 1) := by omega
       have hconst : 5 ≤ 5 * (w * (m + 1)) := by
         exact Nat.le_mul_of_pos_right _ (Nat.mul_pos hw (Nat.succ_pos _))
       unfold RadixSort.timeBound
       calc
-        _ ≤ ((64 + rounding) * w) * (37 * (m + 1)) + 5 * (w * (m + 1)) :=
+        _ ≤ ((stretch + rounding) * w) * (37 * (m + 1)) + 5 * (w * (m + 1)) :=
           Nat.add_le_add (Nat.mul_le_mul hbit hlin) hconst
         _ = _ := by dsimp [K]; ring
     calc
-      _ ≤ (P.map fun p => (p.1.length / substripWidth i u + 1) * (K * w * (m + 1))).sum := by
+      _ ≤ (P.map fun p => (p.1.length / width i + 1) * (K * w * (m + 1))).sum := by
         apply List.sum_le_sum
         intro p hp
         exact Nat.mul_le_mul_left _ (hcall p hp)
-      _ = (((P.map fun p => p.1.length / substripWidth i u + 1).sum) * w) * (K * (m + 1)) := by
+      _ = (((P.map fun p => p.1.length / width i + 1).sum) * w) * (K * (m + 1)) := by
         rw [List.sum_map_mul_right]
         ring
       _ ≤ 3 * (m + 1) * (K * (m + 1)) :=
-        Nat.mul_le_mul_right _ (blockCount_mul_le D i hW hm)
+        Nat.mul_le_mul_right _ (blockCount_mul_le D (width i) (hwidth i).1 hW hm)
       _ = _ := by ring
   exact (Finset.sum_le_sum (fun i _ => hstage i)).trans_eq (by
     simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, Nat.cast_id]
     dsimp [K]
     ring)
+
+theorem gridSortTime_le {m u W rounding : ℕ} (D : Finset (Fin m))
+    (hu : 0 < u) (hW : 176 * u ≤ W) (hm : 176 * u ≤ m + 1)
+    (hlog : Nat.log2 (m + 1) + 1 ≤ rounding * (176 * u)) :
+    gridSortTime u W D ≤ 183 * ((64 + rounding) * 37 + 5) * (m + 1) ^ 2 :=
+  gridSortTimeFor_le D _ (Nat.mul_pos (by decide) hu) hW hm (fun i => width_bounds i u) hlog
 
 open Filter in
 theorem gridSortTime_eventually :

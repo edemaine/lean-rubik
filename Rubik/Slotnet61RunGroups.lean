@@ -190,26 +190,26 @@ theorem allRows_length (rows : Fin h ↪ Fin m) : (allRows rows).length = h := b
 
 /-- Each occupied mask needs one switch template. The empty block has only
 one mask and can pay for its outer-only switch separately. -/
-theorem stripMoves_length_le (hm : 0 < m) (rows : Fin h ↪ Fin m) (cols : List (Fin m))
+theorem stripMoves_length_le_of_cover (hm : 0 < m) (rows : Fin h ↪ Fin m) (cols : List (Fin m))
     (t : OneTurnStage) (ht : OneTurnStage.Projection.ReferenceShape t)
     (choice : Fin (m + 1) → Fin (m + 1) → Bool) (keys : List ℕ)
     (hp : keys.Perm (cols.map (stripRecord fun i c => choice c.succ (rows i).succ)))
-    (hs : keys.Pairwise (· < ·)) (cutoff B K : ℕ)
-    (hB : t.baseline.length ≤ B) (hK : t.switch.length ≤ K) :
-    let patterns := OneTurnStage.sparsePatterns (allRows rows) (cols.map Fin.succ) cutoff choice
+    (hs : keys.Pairwise (· < ·)) (B K : ℕ)
+    (hB : t.baseline.length ≤ B) (hK : t.switch.length ≤ K)
+    (patterns : List (Finset (Fin (m + 1))))
+    (cover : ∀ c ∈ cols.map Fin.succ, OneTurnStage.columnSetting (allRows rows) choice c ∈ patterns) :
     (stripMoves rows t keys).length ≤
       cols.length + 2 * B * (h + 1) + patterns.length * (4 * K * h) + 2 * K := by
   let rs := runs m keys
-  let pat := OneTurnStage.sparsePatterns (allRows rows) (cols.map Fin.succ) cutoff choice
   obtain ⟨hg, hnonempty⟩ := groups_spec hm rows cols choice keys hp hs
-  have hgroups : rs.length ≤ pat.length := by
-    have hsub : ((groups rows keys).map Prod.fst).Subperm pat := by
+  have hgroups : rs.length ≤ patterns.length := by
+    have hsub : ((groups rows keys).map Prod.fst).Subperm patterns := by
       apply List.subperm_of_subset hg.distinct
       intro p h
       obtain ⟨g, hmem, rfl⟩ := List.mem_map.mp h
       obtain ⟨c, hc⟩ := List.exists_mem_of_ne_nil _ (hnonempty g hmem)
       rw [← hg.same g hmem c hc]
-      exact OneTurnStage.sparsePatterns_complete _ _ _ _ _
+      exact cover _
         (hg.covers.mem_iff.mp (List.mem_flatMap.mpr ⟨g, hmem, hc⟩))
     simpa only [groups, List.length_map] using hsub.length_le
   have hrows (mask : ℕ) : (depthList (maskRows rows mask)).length ≤ h := by
@@ -217,7 +217,7 @@ theorem stripMoves_length_le (hm : 0 < m) (rows : Fin h ↪ Fin m) (cols : List 
     exact (Finset.card_le_univ _).trans_eq (Fintype.card_fin h)
   have hcolSum : (rs.map fun r => (depthList (r.columns m)).length).sum = cols.length := by
     simpa only [groups, List.length_flatMap, List.map_map, Function.comp_def, List.length_map] using hg.covers.length_eq
-  have hswitch : rs.length * (2 * K * (h + 1)) ≤ pat.length * (4 * K * h) + 2 * K := by
+  have hswitch : rs.length * (2 * K * (h + 1)) ≤ patterns.length * (4 * K * h) + 2 * K := by
     by_cases hn : h = 0
     · have he : allRows rows = [] := List.length_eq_zero_iff.mp ((allRows_length rows).trans hn)
       have hzero : ∀ g ∈ groups rows keys, g.1 = ∅ := by
@@ -234,9 +234,9 @@ theorem stripMoves_length_le (hm : 0 < m) (rows : Fin h ↪ Fin m) (cols : List 
       simpa [hn] using Nat.mul_le_mul_right (2 * K) hrs
     · have hh : h + 1 ≤ 2 * h := by omega
       calc
-        _ ≤ pat.length * (2 * K * (2 * h)) :=
+        _ ≤ patterns.length * (2 * K * (2 * h)) :=
           Nat.mul_le_mul hgroups (Nat.mul_le_mul_left _ hh)
-        _ ≤ pat.length * (4 * K * h) + 2 * K := by
+        _ ≤ patterns.length * (4 * K * h) + 2 * K := by
           rw [show 2 * K * (2 * h) = 4 * K * h by ring]
           exact Nat.le_add_right ..
   have hrun : (runMoves rows t keys).length ≤
@@ -255,9 +255,21 @@ theorem stripMoves_length_le (hm : 0 < m) (rows : Fin h ↪ Fin m) (cols : List 
     exact (Nat.add_le_add (List.countP_le_length.trans hB)
       (Nat.mul_le_mul_right _ (List.countP_le_length.trans hB))).trans_eq (Nat.add_comm _ _)
   change (stripMoves rows t keys).length ≤
-    cols.length + 2 * B * (h + 1) + pat.length * (4 * K * h) + 2 * K
+    cols.length + 2 * B * (h + 1) + patterns.length * (4 * K * h) + 2 * K
   simp only [stripMoves, List.length_append, undo_length, Nat.mul_assoc]
   rw [← Nat.mul_assoc 4 K h]
   omega
+
+theorem stripMoves_length_le (hm : 0 < m) (rows : Fin h ↪ Fin m) (cols : List (Fin m))
+    (t : OneTurnStage) (ht : OneTurnStage.Projection.ReferenceShape t)
+    (choice : Fin (m + 1) → Fin (m + 1) → Bool) (keys : List ℕ)
+    (hp : keys.Perm (cols.map (stripRecord fun i c => choice c.succ (rows i).succ)))
+    (hs : keys.Pairwise (· < ·)) (cutoff B K : ℕ)
+    (hB : t.baseline.length ≤ B) (hK : t.switch.length ≤ K) :
+    let patterns := OneTurnStage.sparsePatterns (allRows rows) (cols.map Fin.succ) cutoff choice
+    (stripMoves rows t keys).length ≤
+      cols.length + 2 * B * (h + 1) + patterns.length * (4 * K * h) + 2 * K := by
+  exact stripMoves_length_le_of_cover hm rows cols t ht choice keys hp hs B K hB hK _
+    (fun c hc => OneTurnStage.sparsePatterns_complete _ _ _ _ _ hc)
 
 end Rubik.Cube.Slotnet61.RunEmission
