@@ -259,4 +259,197 @@ theorem exec {m u W wordWidth src sel store : ℕ} (hu : 0 < u) (D : Finset (Fin
       exact hcache' k hk)
     exact hkeep.trans (frame addr hweights)
 
+/-- Execute one depth from encoded factor records, using a caller-supplied
+interpretation of the candidate scores and cache entries. -/
+theorem execRecords {n q wordWidth src sel store ceiling : ℕ} (x : Data 35)
+    (cache : Fin n → ℕ) (terms : Fin q → Fin n → TrialTerm) (hq : 0 < q) :
+    let wr := x.comap weightsBank
+    let sr := x.comap selectBank
+    let mr := sr.comap ColumnSelectionRAM.selectBank
+    ColumnTrialWeightsRAM.Registers wr src sel (n * q) q →
+    wr.regs ColumnTrialWeightsRAM.cursor = 0 →
+    ColumnScoreMinRAM.Registers mr n q →
+    mr.regs ColumnScoreMinRAM.index = 0 →
+    sr.regs ColumnSelectionRAM.source = src →
+    mr.regs ColumnScoreMinRAM.cost = ceiling →
+    x.regs choiceAddr = store →
+    sel + 2 * (n * q) ≤ src →
+    Fits wordWidth (termBase src n q + 4) → Fits wordWidth q →
+    (∀ (i : Fin q) (k : Fin n),
+      let addr := termBase src n i.val + 4 * k.val
+      x.mem (x.mem addr) = cache k ∧ x.mem (addr + 1) = (terms i k).divisor ∧
+        x.mem (addr + 2) = (terms i k).factor ∧
+        ColumnTrialWeightsRAM.termWeight x.mem src sel q (n * i.val + k.val) = (terms i k).weight) →
+    (∀ i < n * q, x.mem (sel + 2 * i) < src) →
+    (∀ i < n * q, x.mem (src + 4 * i) < src ∧ x.mem (src + 4 * i) ≠ store) →
+    (∀ (i : Fin q) (k : Fin n), Fits wordWidth (terms i k).weight) →
+    (∀ i < q, ∀ a < n, ∀ b < n,
+      x.mem (termBase src n i + 4 * a) = x.mem (termBase src n i + 4 * b) → a = b) →
+    (∀ i k, 0 < (terms i k).divisor) →
+    (∀ k, Fits wordWidth (cache k)) →
+    (∀ i k, Fits wordWidth (cache k / (terms i k).divisor * (terms i k).factor)) →
+    (∀ i, (∑ k, (terms i k).value (cache k)) < ceiling) →
+    Fits wordWidth ceiling →
+    ∃ y, ExecWithin wordWidth code x y (20 * (n * q) + ((17 * n + 11) * q + 14 * n) + 11) ∧
+      ∃ i : Fin q,
+        y.mem store = i.val ∧
+        (∀ j : Fin q, (∑ k, (terms i k).value (cache k)) ≤ (∑ k, (terms j k).value (cache k)) ∧
+          ((∑ k, (terms i k).value (cache k)) = (∑ k, (terms j k).value (cache k)) → i.val ≤ j.val)) ∧
+        (∀ k : Fin n, y.mem (x.mem (termBase src n i.val + 4 * k.val)) =
+          cache k / (terms i k).divisor * (terms i k).factor) ∧
+        ∀ addr, addr ≠ store → (∀ k < n, addr ≠ x.mem (termBase src n i.val + 4 * k)) →
+          (∀ t < n * q, addr ≠ src + 4 * t + 3) → y.mem addr = x.mem addr := by
+  intro wr sr mr hwreg hc hsreg hi hsrc hcost hstore hsel hspace
+    hqFit hstatic hchoices hcache hfits hdistinct hdiv hcacheVal hnew hceiling hceilingFit
+  have hAt (i : Fin q) (k : Fin n) :
+      ColumnTrialWeightsRAM.termWeight x.mem src sel q (n * i.val + k.val) =
+        (terms i k).weight := by
+    obtain ⟨_, _, _, hw⟩ := hstatic i k
+    simpa only [ColumnTrialWeightsRAM.termWeight, term_offset, selector_offset] using hw
+  have hfit' (t : ℕ) (ht : t < n * q) :
+      Fits wordWidth (ColumnTrialWeightsRAM.termWeight wr.mem src sel q t) := by
+    obtain ⟨a, k, rfl⟩ := flatten_eq ht
+    change Fits wordWidth (ColumnTrialWeightsRAM.termWeight x.mem src sel q (n * a.val + k.val))
+    rw [hAt a k]
+    exact hfits a k
+  have hspace' : Fits wordWidth (src + 4 * (n * q) + 4) := by
+    simpa only [termBase, Nat.mul_assoc] using hspace
+  have hselFit (t : ℕ) (ht : t < n * q) : Fits wordWidth (wr.mem (sel + 2 * t)) :=
+    hspace'.of_le (by
+      have hh := hchoices t ht
+      change x.mem (sel + 2 * t) ≤ _
+      omega)
+  obtain ⟨a, he, ⟨haw, haf⟩, haRegs⟩ := ExecWithin.rename_post weights_injective
+    (ColumnTrialWeightsRAM.exec wr hwreg hc hsel hspace'
+      (fun t ht => Or.inl (hchoices t ht)) hselFit hfit')
+  have frame (i : ℕ) (h : ∀ t < n * q, i ≠ src + 4 * t + 3) : a.mem i = x.mem i := haf i h
+  have hpres (r : Fin 17) : (a.comap selectBank).regs r = sr.regs r := by
+    change a.regs (selectBank r) = x.regs (selectBank r)
+    exact haRegs _ (not_weights (show 17 ≤ 17 + r.val by omega))
+  have hword (i : ℕ) (k : ℕ) : a.mem (termBase src n i + 4 * k) = x.mem (termBase src n i + 4 * k) := by
+    apply frame
+    rw [← term_offset]
+    intro t ht
+    omega
+  have hprepared (i : Fin q) (k : Fin n) :
+      let addr := termBase src n i.val + 4 * k.val
+      a.mem (a.mem addr) = cache k ∧ a.mem (addr + 1) = (terms i k).divisor ∧
+        a.mem (addr + 2) = (terms i k).factor ∧ a.mem (addr + 3) = (terms i k).weight := by
+    obtain ⟨hval, hdiv, hfac, _⟩ := hstatic i k
+    have hk : n * i.val + k.val < n * q := flatten_lt i.isLt k.isLt
+    have hptr : x.mem (termBase src n i.val + 4 * k.val) < src := by
+      rw [← term_offset]
+      exact (hcache _ hk).1
+    have hcacheFrame : a.mem (x.mem (termBase src n i.val + 4 * k.val)) =
+        x.mem (x.mem (termBase src n i.val + 4 * k.val)) :=
+      frame _ (fun t ht => by omega)
+    have h₁ : a.mem (termBase src n i.val + 4 * k.val + 1) =
+        x.mem (termBase src n i.val + 4 * k.val + 1) :=
+      frame _ (by rw [← term_offset]; intro t ht; omega)
+    have h₂ : a.mem (termBase src n i.val + 4 * k.val + 2) =
+        x.mem (termBase src n i.val + 4 * k.val + 2) :=
+      frame _ (by rw [← term_offset]; intro t ht; omega)
+    have hw := (haw _ hk).trans (hAt i k)
+    change a.mem (src + 4 * (n * i.val + k.val) + 3) = _ at hw
+    rw [term_offset] at hw
+    have h₀ : a.mem (a.mem (termBase src n i.val + 4 * k.val)) =
+        x.mem (x.mem (termBase src n i.val + 4 * k.val)) :=
+      (congrArg a.mem (hword i.val k.val)).trans hcacheFrame
+    exact ⟨h₀.trans hval, h₁.trans hdiv, h₂.trans hfac, hw⟩
+  have hbase (i : ℕ) (hi : i < q) (k : ℕ) (hk : k < n) :
+      x.mem (termBase src n i + 4 * k) < src ∧ x.mem (termBase src n i + 4 * k) ≠ store := by
+    rw [← term_offset]
+    exact hcache _ (flatten_lt hi hk)
+  have hmin (r : Fin 16) :
+      ((a.comap selectBank).comap ColumnSelectionRAM.selectBank).regs r = mr.regs r :=
+    hpres (ColumnSelectionRAM.selectBank r)
+  have hregs : ColumnScoreMinRAM.Registers ((a.comap selectBank).comap ColumnSelectionRAM.selectBank)
+      n q :=
+    ⟨(hmin _).trans hsreg.trials, (hmin _).trans hsreg.terms,
+      (hmin _).trans hsreg.increment, (hmin _).trans hsreg.recordWidth, (hmin _).trans hsreg.trialWidth⟩
+  let score (i : Fin q) := ∑ k : Fin n, (terms i k).value (cache k)
+  have hreplacement (i : Fin q) (k : Fin n) :
+      ColumnScoresRAM.replacement a.mem (termBase src n i.val + 4 * k.val) =
+        cache k / (terms i k).divisor * (terms i k).factor := by
+    obtain ⟨h₀, h₁, h₂, _⟩ := hprepared i k
+    simp only [ColumnScoresRAM.replacement, ColumnScoresRAM.quotient, h₀, h₁, h₂]
+  have hscore (i : Fin q) : ColumnScoreMinRAM.first a.mem src n i.val = score i := by
+    rw [ColumnScoreMinRAM.first, ColumnScoresRAM.prefixScore, ← Fin.sum_univ_eq_sum_range]
+    apply Finset.sum_congr rfl
+    intro k _
+    rw [ColumnScoresRAM.contribution]
+    change ColumnScoresRAM.replacement a.mem (termBase src n i.val + 4 * k.val) *
+      a.mem (termBase src n i.val + 4 * k.val + 3) = _
+    rw [hreplacement i k, (hprepared i k).2.2.2]
+    rfl
+  have htrial (i : ℕ) (hi : i < q) :
+      ColumnScoreMinRAM.FitsTrial wordWidth a.mem (termBase src n i) n := by
+    let I : Fin q := ⟨i, hi⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    · intro j hj
+      rw [(hprepared I ⟨j, hj⟩).2.1]
+      exact hdiv I ⟨j, hj⟩
+    · intro j hj
+      rw [hword]
+      exact hspace'.of_le (by have := (hbase i hi j hj).1; omega)
+    · intro j hj
+      rw [(hprepared I ⟨j, hj⟩).1]
+      exact hcacheVal ⟨j, hj⟩
+    · intro j hj
+      rw [hreplacement I ⟨j, hj⟩]
+      exact hnew I ⟨j, hj⟩
+    · change Fits wordWidth (ColumnScoreMinRAM.first a.mem src n I.val)
+      rw [hscore I]
+      exact (hceiling I).trans hceilingFit
+  obtain ⟨b, hb, ⟨hi', hchoice, hupdated, hbFrame⟩, hbRegs⟩ := ExecWithin.rename_post select_injective
+    (ColumnSelectionRAM.exec (a.comap selectBank) hregs hq ((hmin _).trans hi)
+      ((hpres _).trans hsrc) ((hmin _).trans hcost) hspace hqFit htrial
+      (fun i hi => (hscore ⟨i, hi⟩).trans_lt (hceiling ⟨i, hi⟩))
+      (fun i hi a₁ ha₁ a₂ ha₂ heq => by
+        change a.mem (termBase src n i + 4 * a₁) = a.mem (termBase src n i + 4 * a₂) at heq
+        rw [hword i a₁, hword i a₂] at heq
+        exact hdistinct i hi a₁ ha₁ a₂ ha₂ heq)
+      (fun i hi k hk => by
+        apply Or.inl
+        change a.mem (termBase src n i + 4 * k) < termBase src n i
+        rw [hword i k]
+        exact ((hbase i hi k hk).1).trans_le (Nat.le_add_right ..)))
+  let i : Fin q := ⟨b.regs choiceRank, hi'⟩
+  have hbStore : b.regs choiceAddr = store :=
+    (hbRegs _ (not_select rfl)).trans ((haRegs _ (not_weights (by decide))).trans hstore)
+  let y := b.write store i.val
+  have hsave : ExecWithin wordWidth save b y 1 := by
+    simpa only [save, y, i, hbStore] using (ExecWithin.store (B := .standard) (w := wordWidth)
+      (x := b) (a := choiceAddr) (s := choiceRank))
+  have htime : ExecWithin wordWidth code x y
+      (20 * (n * q) + ((17 * n + 11) * q + 14 * n) + 11) := by
+    unfold code
+    have hb' : ExecWithin wordWidth (ColumnSelectionRAM.code.rename selectBank) a b
+        ((17 * n + 11) * q + 14 * n + 8) := by
+      exact hb
+    exact (he.seq (hb'.seq hsave)).mono (by omega)
+  refine ⟨y, htime, i, Function.update_self .., ?_, ?_, ?_⟩
+  · intro j
+    have h := hchoice j.val j.isLt
+    change ColumnScoreMinRAM.first a.mem src n i.val ≤ ColumnScoreMinRAM.first a.mem src n j.val ∧
+      (ColumnScoreMinRAM.first a.mem src n i.val = ColumnScoreMinRAM.first a.mem src n j.val → i.val ≤ j.val) at h
+    rwa [hscore i, hscore j] at h
+  · intro k
+    have h := hupdated k.val k.isLt
+    change b.mem (a.mem (termBase src n i.val + 4 * k.val)) =
+      ColumnScoresRAM.replacement a.mem (termBase src n i.val + 4 * k.val) at h
+    rw [hword i.val k.val, hreplacement i k] at h
+    change Function.update b.mem store i.val (x.mem (termBase src n i.val + 4 * k.val)) = _
+    rw [Function.update_of_ne (hbase i.val i.isLt k.val k.isLt).2]
+    exact h
+  · intro addr hne hcache' hweights
+    change Function.update b.mem store i.val addr = _
+    rw [Function.update_of_ne hne]
+    have hkeep := hbFrame addr (by
+      intro k hk
+      change addr ≠ a.mem (termBase src n i.val + 4 * k)
+      rw [hword i.val k]
+      exact hcache' k hk)
+    exact hkeep.trans (frame addr hweights)
+
 end Rubik.Cube.Slotnet61.IntegerScores.DepthSelection
