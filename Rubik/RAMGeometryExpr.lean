@@ -162,6 +162,16 @@ def Expr.Arithmetic : Expr vars → Prop
   | .bin op a b =>
     (op = .add ∨ op = .sub ∨ op = .mul ∨ op = .div ∨ op = .mod) ∧ a.Arithmetic ∧ b.Arithmetic
 
+def Expr.arithmeticDecidable : (e : Expr vars) → Decidable e.Arithmetic
+  | .var _ | .constant _ => isTrue trivial
+  | .bin op a b =>
+    letI := a.arithmeticDecidable
+    letI := b.arithmeticDecidable
+    show Decidable ((op = .add ∨ op = .sub ∨ op = .mul ∨ op = .div ∨ op = .mod) ∧
+      a.Arithmetic ∧ b.Arithmetic) from inferInstance
+
+instance (e : Expr vars) : Decidable e.Arithmetic := e.arithmeticDecidable
+
 def Expr.literalMax : Expr vars → ℕ
   | .var _ => 0
   | .constant v => v
