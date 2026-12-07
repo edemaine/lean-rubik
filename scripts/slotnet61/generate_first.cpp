@@ -187,6 +187,7 @@ void write_grouped(const std::filesystem::path &dir, const std::vector<U> &witne
         packet.resize(bytes * (24 + 3 * 8));
     for (auto &packet : palettePackets)
         packet.resize(bytes * (3 + 7));
+    int slotsUsed = 0;
     for (int lane = 0; lane < population; ++lane) {
         std::array<U, 8> routes;
         int count = 0;
@@ -200,6 +201,7 @@ void write_grouped(const std::filesystem::path &dir, const std::vector<U> &witne
             }
             set_bitplanes(palettePackets[j], slot | ((word >> 24) << 3), 0, lane);
         }
+        slotsUsed = std::max(slotsUsed, count);
         // Each unused slot reuses a valid route so the same check applies to the whole packet.
         for (int s = count; s < int(routes.size()); ++s)
             routes[s] = routes[0];
@@ -213,10 +215,13 @@ void write_grouped(const std::filesystem::path &dir, const std::vector<U> &witne
                         set_bitplanes(splitPackets[s], 1, 24 + bit * 8 + wire, lane);
         }
     }
-    for (int s = 0; s < int(splitPackets.size()); ++s)
+    for (int s = 0; s < slotsUsed; ++s)
         write_packet(dir, "24-slot-", s, splitPackets[s]);
     for (int j = 0; j < paletteSize; ++j)
         write_packet(dir, "24-palette-", j, palettePackets[j]);
+    std::ofstream manifest(dir / "24-slots.txt");
+    manifest << slotsUsed << '\n';
+    assert(manifest);
 }
 
 int main(int argc, char **argv) {

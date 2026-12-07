@@ -72,9 +72,10 @@ end {namespace}
 """)
 
 
-def emit_bank(source):
-    names = [f"Slot{i:02}" for i in range(8)]
+def emit_bank(source, slot_count):
+    names = [f"Slot{i:02}" for i in range(slot_count)]
     imports = "\n".join(f"public import {MODULE}.{name}" for name in names)
+    names.extend([names[0]] * (8 - slot_count))
     splits = ", ".join(f"{name}.split" for name in names)
     labels = ", ".join(f"{name}.labels" for name in names)
     checks = "\n".join(
@@ -110,9 +111,13 @@ end {NAMESPACE}
 
 
 def emit_grouped(inputs, source, stages):
-    slots = [emit_slot(inputs, source, s) for s in range(8)]
-    bank = emit_bank(source)
-    routes = [planes(inputs / f"24-slot-{s:02}.bin", 48)[:24] for s in range(8)]
+    slot_count = int((inputs / "24-slots.txt").read_text(encoding="utf-8"))
+    if not 1 <= slot_count <= 8:
+        raise ValueError(f"Invalid number of splitter slots: {slot_count}")
+    slots = [emit_slot(inputs, source, s) for s in range(slot_count)]
+    bank = emit_bank(source, slot_count)
+    routes = [planes(inputs / f"24-slot-{s:02}.bin", 48)[:24] for s in range(slot_count)]
+    routes.extend([routes[0]] * (8 - slot_count))
     packets = []
     counts = []
     for j in range(70):
