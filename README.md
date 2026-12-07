@@ -16,9 +16,9 @@ For $n \times n \times n$ cubes and $n \times n \times 1$ flat cubes, a leading 
 | [Lean lookahead solver](scripts/slotnet61/Certified.lean) | n×n×n | 13.63744 | ≈1.05865 | — |
 | [Original paper](https://arxiv.org/abs/2611.11018v1) | n×n×1 | 1.5 | <2.322 | — |
 | [Revised paper](https://arxiv.org/abs/2611.11018v2) | n×n×1 | 0.75 | <1.161 | — |
-| Lean solver ([even](Rubik/FlatTernaryAsymptotics.lean), [odd](Rubik/FlatTernaryOdd.lean)) | n×n×1 | 413/626 ≈ 0.659744 | <1.021 | — |
+| Lean word-RAM solver ([even](Rubik/FlatTernaryRAMTheorem.lean#L247), [odd](Rubik/FlatTernaryRAMTheorem.lean#L267)) | n×n×1 | 413/626 ≈ 0.659744 | <1.021 | O(n²) |
 
-The Lean word-RAM solver starts from encoded colors and fixed lookup tables. Its time bound includes computing the geometry descriptors.
+The Lean word-RAM solvers start from encoded colors and fixed lookup tables. Their time bounds include computing the geometry descriptors. The n×n×1 solver also builds the score tables within its time bound.
 
 ## Other bounds
 
