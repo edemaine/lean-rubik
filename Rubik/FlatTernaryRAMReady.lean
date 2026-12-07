@@ -248,4 +248,64 @@ theorem row_ready {m u t bound : ℕ} (i : Fin m) (initial mem : ℕ → ℕ)
       rw [hread _ (hh.trans_le hps), h _ hh, hyes, hcap, hlen]
       exact htables k t ht b hb
 
+
+theorem prep_ready {m u : ℕ} (q : Board (Fin m) (Fin m)) (x : Data 74)
+    (hu : 0 < u) (hw : wide u ≤ m) (hlog : wide u ≤ 2 * m.log2)
+    (hf : FixedTables x.mem) (hr : EvenColors q x.mem) (h : Headers m u x.mem)
+    (ht : TailCells m u x.mem)
+    (hstart : x.regs PrepRAM.cursor = base m 8)
+    (hstop : x.regs PrepRAM.stop = base m 8 + Sparse.oddStripCount m (wide u) * 7)
+    (hunit : x.regs PrepRAM.unit = 1) :
+    PrepRAM.Input (prep m u) (wordWidth m) q x := by
+  have hm : 0 < m := (EmitRAM.wide_pos hu).trans_le hw
+  have h₁ := (Sparse.oddStripCount_bounds m (wide u)).2
+  have h₂ := Nat.div_le_self m (wide u)
+  have hdesc : Sparse.oddStripCount m (wide u) * 7 ≤ pitch m := poly_span m _ (by nlinarith)
+  have hm1 : m ≤ pitch m := by simpa only [Nat.one_mul] using line_span m 1 (by decide)
+  have hscratch : Fits (wordWidth m) (base m 26) := addr_fits hm
+    ((base_mono m (show 26 ≤ 40 by decide)).trans (Nat.le_add_right ..))
+  refine ⟨span_le (s := 8) (t := 24) (by decide) hdesc, span_le (s := 24) (t := 25) (by decide) hm1,
+    span_le (s := 25) (t := 26) (by decide) (line_span m 3 (by decide)), hscratch,
+    ?_, h.strips, ?_, hstart, hstop, hunit, fun _ _ => rfl, fun _ _ => rfl, fun _ _ _ => rfl,
+    fun _ _ => rfl, fun _ _ => rfl, ?_, ?_, ?_⟩
+  · intro t
+    have hh := StageRAM.firstRow_height_le m (wide u) t.val
+    have hspace : m * 14 ≤ pitch m := by simpa only [Nat.mul_comm] using line_span m 14 (by decide)
+    have hpre := span_le (m := m) (s := 9) (t := 24) (by decide) hspace
+    change base m 9 + StageRAM.firstRow m (wide u) t.val * 14 +
+      (PrepRAM.StripRows m u t).length * 14 ≤ base m 24
+    have hlen : (PrepRAM.StripRows m u t).length = StageRAM.height m (wide u) t.val := PrepRAM.rows_length ..
+    omega
+  · intro t i
+    let k := (PrepRAM.StripRows m u t).get i
+    have hk := PrepRAM.rowOf_get i
+    have hh : base m 9 + StageRAM.firstRow m (wide u) t.val * 14 + i.val * 14 = base m 9 + k.val * 14 := by
+      rw [show k.val = _ from hk, Nat.add_mul, Nat.add_assoc]
+    change Block.HoldsList (base m 9 + StageRAM.firstRow m (wide u) t.val * 14 + i.val * 14)
+      ((RowPassRAM.fields (RowGeometryRAM.layout (rows m) m u k.val)).map Prod.snd) x.mem
+    rw [hh]
+    exact h.rows k
+  · intro t i j
+    let k := (PrepRAM.StripRows m u t).get i
+    exact ⟨(Nat.add_lt_add_left j.isLt _).trans_le (row_field_addresses k).1, hr k j⟩
+  · intro t i a k b hb
+    let j := (PrepRAM.StripRows m u t).get i
+    let p := Conjugated.parity (j.val / wide u)
+    let r := Conjugated.parity (j.val / dense u)
+    let address := (RowGeometryRAM.layout (rows m) m u j.val).row.flagTable a k + b
+    change address < base m 24 ∧ x.mem address = RowFlagsRAM.flag p r a k b
+    unfold address
+    rw [flag_eq (u := u)]
+    have hf' := flag_end (m := m) p r
+    have ha := a.isLt
+    have hk := k.isLt
+    exact ⟨by change flagAddr p r a k b < base m 24; unfold flagAddr; omega, hf.flags p r a k b hb⟩
+  · intro t i mem hframe hc
+    let k := (PrepRAM.StripRows m u t).get i
+    have hlen : (PrepRAM.StripRows m u t).length = StageRAM.height m (wide u) t.val := PrepRAM.rows_length ..
+    have hh := StageRAM.height_le m (wide u) t.val
+    have hib := i.isLt
+    exact row_ready k x.mem mem hw hlog (by omega) (RowGeometryRAM.remaining_eq hu t i)
+      (by omega) q hf hr h ht hframe hc
+
 end Rubik.Flat.Ternary.RAMLayout
