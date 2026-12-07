@@ -18,6 +18,7 @@ inductive Expr (vars : ℕ) where
   | constant (value : ℕ)
   | var (slot : Fin vars)
   | bin (op : BinOp) (a b : Expr vars)
+  deriving DecidableEq
 
 variable {vars : ℕ}
 
