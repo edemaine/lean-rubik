@@ -25,6 +25,24 @@ def StaticRecord {m : ℕ} (mem : ℕ → ℕ) (addr sel : ℕ)
     mem (mem sel) = choiceCode rank (e.columnForTrial j p a) ∧
     mem (sel + 1) = (rank c).val
 
+private theorem argmin_rank {A : Type*} [DecidableEq A] {n : ℕ}
+    (f : Fin n ↪ A) (measure : A → ℕ) (i : Fin n)
+    (hm : ∀ j, measure (f i) ≤ measure (f j) ∧ (measure (f i) = measure (f j) → i.val ≤ j.val)) :
+    (List.ofFn f).argmin measure = some (f i) := by
+  let xs := List.ofFn f
+  have hlen : xs.length = n := List.length_ofFn
+  have hi : i.val < xs.length := by simpa only [hlen] using i.isLt
+  have hn : xs.Nodup := List.nodup_ofFn.mpr f.injective
+  have hget (j : ℕ) (hj : j < xs.length) : xs[j] = f ⟨j, by simpa only [hlen] using hj⟩ :=
+    List.getElem_ofFn hj
+  have harg : xs.argmin measure = some xs[i.val] := by
+    apply IntegerScores.ColumnScoresRAM.argmin_of_first xs measure hn i.val hi
+    intro j hj
+    rw [hget i.val hi, hget j hj]
+    exact hm ⟨j, by simpa only [hlen] using hj⟩
+  exact harg.trans (congrArg some (hget i.val hi))
+
+
 theorem execDepth {m u W w src sel store : ℕ} (hu : 0 < u) (D : Finset (Fin m))
     (hw : wordWidth m u ≤ w) (policy : RoutingPolicy) (scramble : List (Move m))
     (j : Fin m) (p : Fin m → Option EvenWires) (hp : p j = none)
@@ -105,22 +123,13 @@ theorem execDepth {m u W w src sel store : ℕ} (hu : 0 < u) (D : Finset (Fin m)
       (fun i k => (hrep i k).symm ▸ product_fits hw _ policy scramble _ _ (hv k).2.1)
       (fun i => (hscore i).symm ▸ score_lt_ceiling hu D policy scramble j _) (ceiling_fits hw)
   refine ⟨y, hy, i, hyStore, ?_, fun k => (hupdated k).trans (hrep i k), hf⟩
-  let alphabet := alphabetList rank
-  let I : Fin alphabet.length := i.cast (alphabetList_length rank).symm
-  have hget (J : Fin alphabet.length) : alphabet[J] = rank.symm (J.cast (alphabetList_length rank)) :=
-    alphabetList_get rank J
-  have harg : alphabet.argmin measure = some alphabet[I] := by
-    apply IntegerScores.ColumnScoresRAM.argmin_of_first alphabet measure (alphabetList_nodup rank) I.val I.isLt
-    intro k hk
-    let J : Fin alphabet.length := ⟨k, hk⟩
-    have hh := hmin (J.cast (alphabetList_length rank))
-    rw [hscore i, hscore (J.cast (alphabetList_length rank))] at hh
-    change measure alphabet[I] ≤ measure alphabet[J] ∧
-      (measure alphabet[I] = measure alphabet[J] → I.val ≤ J.val)
-    rw [hget I, hget J, Fin.cast_cast, Fin.cast_eq_self]
-    exact hh
+  have harg : (alphabetList rank).argmin measure = some (rank.symm i) :=
+    argmin_rank rank.symm.toEmbedding measure i (fun j => by
+      have hj := hmin j
+      rwa [hscore i, hscore j] at hj)
   rw [← choose_eq policy u scramble (events u W D) (fun e he => (events_valid D he).2.1)]
-  change rank.symm i = (alphabet.argmin measure).getD 1
-  rw [harg, Option.getD_some, hget I, Fin.cast_cast, Fin.cast_eq_self]
+  change rank.symm i = ((alphabetList rank).argmin measure).getD 1
+  rw [harg, Option.getD_some]
+
 
 end Rubik.Cube.Slotnet61.Lookahead.Scores
