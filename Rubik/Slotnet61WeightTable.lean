@@ -53,11 +53,11 @@ def step : Code .standard 7 := .seq chooseFactor (ram[ cursor ← cursor + one ]
 
 def code : Code .standard 7 := .loop (.lt cursor limit) step
 
-def partialSeed (c j : ℕ) : ℕ := inverse ^ min j c * den ^ (j - c)
+def partialSeedFor (large small c j : ℕ) : ℕ := large ^ min j c * small ^ (j - c)
 
-private theorem partialSeed_succ (c j : ℕ) :
-    partialSeed c (j + 1) = partialSeed c j * (if j < c then inverse else den) := by
-  unfold partialSeed
+private theorem partialSeedFor_succ (large small c j : ℕ) :
+    partialSeedFor large small c (j + 1) = partialSeedFor large small c j * (if j < c then large else small) := by
+  unfold partialSeedFor
   split
   · have h₁ : min (j + 1) c = j + 1 := min_eq_left (by omega)
     have h₂ : min j c = j := min_eq_left (by omega)
@@ -69,12 +69,67 @@ private theorem partialSeed_succ (c j : ℕ) :
     have h₃ : j + 1 - c = (j - c) + 1 := by omega
     rw [h₁, h₂, h₃, pow_succ, Nat.mul_assoc]
 
-structure Registers (x : Data 7) (B c : ℕ) : Prop where
+def partialSeed (c j : ℕ) : ℕ := partialSeedFor inverse den c j
+
+structure RegistersFor (x : Data 7) (B c largeValue smallValue : ℕ) : Prop where
   total : x.regs limit = B
   splitAt : x.regs cutoff = c
-  large : x.regs inverseReg = inverse
-  small : x.regs denReg = den
+  large : x.regs inverseReg = largeValue
+  small : x.regs denReg = smallValue
   constOne : x.regs one = 1
+
+/-- Run the seed loop with the two integer factors supplied in registers. -/
+theorem execFor {w B c large small : ℕ} (x : Data 7)
+    (hr : RegistersFor x B c large small)
+    (hc : x.regs cursor = 0) (hs : x.regs scale = 1)
+    (hcut : c ≤ B) (hmem : Fits w B)
+    (hfit : ∀ j ≤ B, Fits w (partialSeedFor large small c j)) :
+    ∃ y, ExecWithin w code x y (6 * B + 2) ∧
+      y.mem = x.mem ∧ y.regs scale = large ^ c * small ^ (B - c) := by
+  let P (j : ℕ) (y : Data 7) :=
+    RegistersFor y B c large small ∧ y.regs scale = partialSeedFor large small c j ∧ y.mem = x.mem
+  have hstep (y : Data 7) (hy : P (y.regs cursor) y) (hj : y.regs cursor < B) :
+      ∃ z, ExecWithin w step y z 4 ∧ P (y.regs cursor + 1) z ∧
+        z.regs cursor = y.regs cursor + 1 := by
+    obtain ⟨⟨hn, hcut', hinv, hden, h1⟩, hscale, hmy⟩ := hy
+    let j := y.regs cursor
+    change y.regs scale = partialSeedFor large small c j at hscale
+    let a := y.set scale (partialSeedFor large small c (j + 1))
+    have he : ExecWithin w chooseFactor y a 3 := by
+      have hf := hfit (j + 1) (by omega)
+      by_cases h : j < c
+      · have hmul : partialSeedFor large small c j * large = partialSeedFor large small c (j + 1) := by
+          rw [partialSeedFor_succ, ite_eq_left h]
+        have hbody : ExecWithin w (ram[ scale ← scale * inverseReg ]) y a 1 := by
+          ram_eval [a, hscale, hinv, hmul, hf]
+        exact (ExecWithin.branch_pos (cond := .lt cursor cutoff)
+          (by simpa only [Cond.Holds, hcut'] using h) hbody).mono (by decide)
+      · have hmul : partialSeedFor large small c j * small = partialSeedFor large small c (j + 1) := by
+          rw [partialSeedFor_succ, ite_eq_right h]
+        have hbody : ExecWithin w (ram[ scale ← scale * denReg ]) y a 1 := by
+          ram_eval [a, hscale, hden, hmul, hf]
+        exact (ExecWithin.branch_neg (cond := .lt cursor cutoff)
+          (by simpa only [Cond.Holds, hcut'] using h) hbody).mono (by decide)
+    let z := a.set cursor (j + 1)
+    have hz : ExecWithin w (ram[ cursor ← cursor + one ]) a z 1 := by
+      have hj' : a.regs cursor = j := by simp +decide [a, j]
+      have h1' : a.regs one = 1 := by simpa +decide [a] using h1
+      have hf := hmem.of_le (show j + 1 ≤ B by omega)
+      ram_eval [z, hj', h1', hf]
+    refine ⟨z, he.seq hz, ⟨⟨?_, ?_, ?_, ?_, ?_⟩, ?_, hmy⟩, by simp [z, j]⟩
+    · simpa +decide [z, a] using hn
+    · simpa +decide [z, a] using hcut'
+    · simpa +decide [z, a] using hinv
+    · simpa +decide [z, a] using hden
+    · simpa +decide [z, a] using h1
+    · simp +decide [z, a, j]
+  have hstart : P (x.regs cursor) x := ⟨hr, by simp [hc, hs, partialSeedFor], rfl⟩
+  obtain ⟨y, he, hy, _⟩ := ExecWithin.loop_count P (fun _ h => h.1.total) hstep (by omega) hstart
+  refine ⟨y, ?_, hy.2.2, hy.2.1.trans ?_⟩
+  · simpa [code, hc, Nat.mul_comm] using he
+  · exact congrArg (fun k => large ^ k * small ^ (B - c)) (min_eq_right hcut)
+
+abbrev Registers (x : Data 7) (B c : ℕ) : Prop := RegistersFor x B c inverse den
 
 /-- Compute the common seed for one stage using one multiplication per exponent unit. -/
 theorem exec {m u w : ℕ} (i : Fin 61) (x : Data 7)
@@ -100,48 +155,7 @@ theorem exec {m u w : ℕ} (i : Fin 61) (x : Data 7)
       _ = 2 ^ (56 * j) := by
         rw [← pow_add, ← pow_mul, show min j c + (j - c) = j by omega]
       _ < _ := Nat.pow_lt_pow_right (by decide) ((Nat.mul_le_mul_left _ hj).trans_lt hsize)
-  let P (j : ℕ) (y : Data 7) :=
-    Registers y B c ∧ y.regs scale = partialSeed c j ∧ y.mem = x.mem
-  have hstep (y : Data 7) (hy : P (y.regs cursor) y) (hj : y.regs cursor < B) :
-      ∃ z, ExecWithin w step y z 4 ∧ P (y.regs cursor + 1) z ∧
-        z.regs cursor = y.regs cursor + 1 := by
-    obtain ⟨⟨hn, hcut', hinv, hden, h1⟩, hscale, hmy⟩ := hy
-    let j := y.regs cursor
-    change y.regs scale = partialSeed c j at hscale
-    let a := y.set scale (partialSeed c (j + 1))
-    have he : ExecWithin w chooseFactor y a 3 := by
-      have hf := hfit (j + 1) (by omega)
-      by_cases h : j < c
-      · have hmul : partialSeed c j * inverse = partialSeed c (j + 1) := by
-          rw [partialSeed_succ, ite_eq_left h]
-        have hbody : ExecWithin w (ram[ scale ← scale * inverseReg ]) y a 1 := by
-          ram_eval [a, hscale, hinv, hmul, hf]
-        exact (ExecWithin.branch_pos (cond := .lt cursor cutoff)
-          (by simpa only [Cond.Holds, hcut'] using h) hbody).mono (by decide)
-      · have hmul : partialSeed c j * den = partialSeed c (j + 1) := by
-          rw [partialSeed_succ, ite_eq_right h]
-        have hbody : ExecWithin w (ram[ scale ← scale * denReg ]) y a 1 := by
-          ram_eval [a, hscale, hden, hmul, hf]
-        exact (ExecWithin.branch_neg (cond := .lt cursor cutoff)
-          (by simpa only [Cond.Holds, hcut'] using h) hbody).mono (by decide)
-    let z := a.set cursor (j + 1)
-    have hz : ExecWithin w (ram[ cursor ← cursor + one ]) a z 1 := by
-      have hj' : a.regs cursor = j := by simp +decide [a, j]
-      have h1' : a.regs one = 1 := by simpa +decide [a] using h1
-      have hf := hmem.of_le (show j + 1 ≤ B by omega)
-      ram_eval [z, hj', h1', hf]
-    refine ⟨z, he.seq hz, ⟨⟨?_, ?_, ?_, ?_, ?_⟩, ?_, hmy⟩, by simp [z, j]⟩
-    · simpa +decide [z, a] using hn
-    · simpa +decide [z, a] using hcut'
-    · simpa +decide [z, a] using hinv
-    · simpa +decide [z, a] using hden
-    · simpa +decide [z, a] using h1
-    · simp +decide [z, a, j]
-  have hstart : P (x.regs cursor) x := ⟨hr, by simp [hc, hs, partialSeed], rfl⟩
-  obtain ⟨y, he, hy, _⟩ := ExecWithin.loop_count P (fun _ h => h.1.total) hstep (by omega) hstart
-  refine ⟨y, ?_, hy.2.2, hy.2.1.trans ?_⟩
-  · simpa [code, B, hc, Nat.mul_comm] using he
-  · exact congrArg (fun k => inverse ^ k * den ^ (B - c)) (min_eq_right hcut)
+  exact execFor x hr hc hs hcut hmem hfit
 
 end WeightSeedRAM
 
