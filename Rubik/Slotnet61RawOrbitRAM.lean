@@ -86,4 +86,36 @@ theorem exec {W base table : ℕ} (x : Data 19) (q : Fin 24 → Color)
       ((hreg _ (by decide)).trans hl.table) hspace (by rwa [hm]))
   exact ⟨y, ha.seq (hb.seq hy), hym.trans hm, hyv⟩
 
+theorem exec_values {W base table : ℕ} (x : Data 19) (q : Fin 24 → Color)
+    (values : OrbitLookup.Key → ℕ) (rowFirst : Bool) (column row : Fin letters)
+    (hr : PackRegisters x base) (hl : LookupRegisters x rowFirst column row table)
+    (hcolors : ∀ i : Fin 24, x.mem (base + i.val) = (q i).val)
+    (htable : ∀ k : OrbitLookup.Key, x.mem (table + k.index) = values k)
+    (haddr : Fits W (base + 23)) (hsize : Fits W (6 ^ 24))
+    (hspace : Fits W (table + OrbitLookup.tableLength)) :
+    ∃ y, ExecWithin W code x y 179 ∧ y.mem = x.mem ∧
+      y.regs mask = values (OrbitLookup.query rowFirst column row q) := by
+  obtain ⟨a, ha, ⟨ham, hak, _⟩, haRegs⟩ := ExecWithin.rename_post pack_injective
+    (OrbitInputRAM.exec_pack (x.comap packBank) q hr.cursor hr.count hr.input hr.one hr.six hr.key
+      hcolors hsize haddr)
+  let b := a.set orbitReg (orbitKey q)
+  have hb : ExecWithin W copyKey a b 1 := by
+    change a.regs packedKey = orbitKey q at hak
+    simpa only [copyKey, b, hak] using
+      (ExecWithin.copy (B := .standard) (w := W) (x := a) (d := orbitReg) (s := packedKey))
+  have hreg (i : Fin 9) (hi : i ≠ OrbitLookup.orbitReg) :
+      (b.comap lookupBank).regs i = (x.comap lookupBank).regs i := by
+    have hne : lookupBank i ≠ orbitReg := fun h => hi (lookup_injective h)
+    simp only [b, Data.comap_regs, Data.set_regs, Function.update_of_ne hne]
+    exact haRegs _ (fun j => pack_ne_lookup j i)
+  have hm : (b.comap lookupBank).mem = x.mem := ham
+  let k := OrbitLookup.query rowFirst column row q
+  obtain ⟨y, hy, ⟨hym, hyv, _⟩, _⟩ := ExecWithin.rename_post lookup_injective
+    (OrbitLookup.exec_value_frame (v := values k) (b.comap lookupBank) k
+      ((hreg _ (by decide)).trans hl.order) ((hreg _ (by decide)).trans hl.columnRank)
+      ((hreg _ (by decide)).trans hl.rowRank) (by simp [b, k, Data.comap, orbitReg, OrbitLookup.query])
+      ((hreg _ (by decide)).trans hl.letters) ((hreg _ (by decide)).trans hl.orbitSize)
+      ((hreg _ (by decide)).trans hl.table) hspace (by rw [hm]; exact htable k))
+  exact ⟨y, ha.seq (hb.seq hy), hym.trans hm, hyv⟩
+
 end Rubik.Cube.Slotnet61.RawOrbitRAM

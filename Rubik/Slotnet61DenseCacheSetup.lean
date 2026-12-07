@@ -281,12 +281,12 @@ theorem exec {w m d W b table out factor : ℕ} (x : Data 20) (hr : Registers x 
 
 /-- The dense sweep computes exactly the values used by the geometrical
 cache addresses for this stage. -/
-theorem cacheValue {m d W u : ℕ} (hd : d ≤ m) (hu : 0 < u) (hW : 0 < W)
+theorem cacheValueFor {m d W : ℕ} (stages : List (Fin 61)) (width : Fin 61 → ℕ) (hw : ∀ i, 0 < width i) (hd : d ≤ m) (hW : 0 < W)
     (rank : EvenWires ≃ Fin letters) (e : Entry m)
-    (he : e ∈ entries (gridSelection u W (activeDepths m d))) (c : EvenWires) :
+    (he : e ∈ entries (gridSelectionFor stages width W (activeDepths m d))) (c : EvenWires) :
     let offset := ((firstRow e).val * m + e.column.val) * letters + (rank c).val
     offset < length m ∧
-      heightAt m d W (substripWidth e.stage u) offset = e.rows.card := by
+      heightAt m d W (width e.stage) offset = e.rows.card := by
   intro offset
   let r := (firstRow e).val
   let p := e.column.val * letters + (rank c).val
@@ -308,6 +308,14 @@ theorem cacheValue {m d W u : ℕ} (hd : d ≤ m) (hu : 0 < u) (hW : 0 < W)
       _ ≤ _ := Nat.mul_le_mul_right _ hr
   · unfold heightAt
     rw [ho, Nat.add_comm, Nat.add_mul_div_right _ _ (Nat.mul_pos hm hl), Nat.div_eq_of_lt hp, Nat.zero_add]
-    exact GeometryEnumeration.cacheHeight_eq hd hu hW e he
+    exact GeometryEnumeration.cacheHeight_eqFor stages width hw hd hW e he
+
+theorem cacheValue {m d W u : ℕ} (hd : d ≤ m) (hu : 0 < u) (hW : 0 < W)
+    (rank : EvenWires ≃ Fin letters) (e : Entry m)
+    (he : e ∈ entries (gridSelection u W (activeDepths m d))) (c : EvenWires) :
+    let offset := ((firstRow e).val * m + e.column.val) * letters + (rank c).val
+    offset < length m ∧
+      heightAt m d W (substripWidth e.stage u) offset = e.rows.card :=
+  cacheValueFor sparseStages (fun i => substripWidth i u) (fun i => substripWidth_pos i hu) hd hW rank e he c
 
 end Rubik.Cube.Slotnet61.DenseCacheSetup
