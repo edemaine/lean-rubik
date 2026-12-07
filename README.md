@@ -18,7 +18,13 @@ For $n \times n \times n$ cubes and $n \times n \times 1$ flat cubes, a leading 
 | [Revised paper](https://arxiv.org/abs/2611.11018v2) | n×n×1 | 0.75 | <1.161 | — |
 | Lean solver ([even](Rubik/FlatTernaryRAMTheorem.lean#L247), [odd](Rubik/FlatTernaryRAMTheorem.lean#L267)) | n×n×1 | 413/626 ≈ 0.659744 | <1.021 | O(n²) |
 
-The Lean word-RAM solvers start from encoded colors and fixed lookup tables. The lookahead routing tables are computed offline by scoring each candidate color split together with the steps needed to finish sorting the groups it produces. The n×n×n programs also take a fixed number of scalar registers derived from the dimensions. The time bounds include geometry descriptor generation, including odd-cube padding. The lookahead and n×n×1 solvers also build their score tables within those bounds.
+The Lean word-RAM solvers start from encoded colors and fixed lookup tables. The n×n×n programs also take a fixed number of scalar registers derived from the dimensions. The time bounds include geometry descriptor generation, including odd-cube padding. The lookahead and n×n×1 solvers also build their score tables within those bounds.
+
+## Ideas beyond the revised paper
+
+- **Wider strips for biased stages.** In the n×n×n solver, a stage whose default choice is common can group more rows together because most columns need only a few exceptions. The solver chooses row preparations to keep the number of costly columns small. [Strip widths](Rubik/Slotnet61Widths.lean) · [Row selection](Rubik/Slotnet61RowSelection.lean)
+- **Lookahead when splitting colors.** Two routes can put the same eight stickers into a group in different orders. One order may let the finishing steps use their preferred moves more often. The solver scores each candidate split together with its finishing moves, making these preferred choices more common and allowing wider strips. The resulting routes are stored in fixed lookup tables. [Route generation](scripts/slotnet61/generate.py#L148)
+- **Three choices in the first pass for n×n×1.** A column turn can be applied directly or conjugated by either of two row turns. A weighted covering argument lets this pass use wider strips before two binary passes finish the board. [Three-choice pass](Rubik/FlatTernaryActions.lean) · [Covering argument](Rubik/FlatTernaryCover.lean)
 
 ## Other bounds
 
