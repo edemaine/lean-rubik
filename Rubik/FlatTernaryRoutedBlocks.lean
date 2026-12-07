@@ -107,4 +107,32 @@ theorem exec_correct {W m u t : ℕ} (l : Layout) (q : Board (Fin m) (Fin m))
   simp only [hout, first, tail]
   exact RouteLabelsRAM.label_bits _ _ _ _
 
+/-- Every physical row is visited by exactly one real slot in the
+padded strip schedule. -/
+theorem row_covered {m u : ℕ} (hu : 0 < u) (i : Fin m) :
+    ∃ (t : Fin (Sparse.oddStripCount m (wide u))) (b : Fin (blocks u))
+      (z : Fin blockSize) (hz : z.val < height m u t.val b), actualRow b z hz = i := by
+  let t : Fin (Sparse.oddStripCount m (wide u)) := ⟨i.val / wide u,
+    (Nat.div_le_div_right i.isLt.le).trans_lt (Sparse.oddStripCount_bounds ..).1⟩
+  let p := rowIndex hu i
+  have hi : i ∈ RectangleStage.stripRows m (wide u) t.val := by
+    simp [RectangleStage.stripRows, t]
+  have hh := rowAt_rowIndex hu i hi
+  have hblock := rowAt_block (t := t.val) p.1 p.2 (m := m)
+  rw [show finProdFinEquiv (p.1, p.2) = finProdFinEquiv (rowIndex hu i) from rfl, hh] at hblock
+  split at hblock
+  · rename_i h
+    exact ⟨t, p.1, p.2, h, (Option.some.inj hblock).symm⟩
+  · contradiction
+
+theorem actualRow_injective {m u t s : ℕ} (hu : 0 < u) (b c : Fin (blocks u))
+    (z v : Fin blockSize) (hz : z.val < height m u t b) (hv : v.val < height m u s c)
+    (he : actualRow b z hz = actualRow c v hv) :
+    t = s ∧ b = c ∧ z = v := by
+  have h₁ := actualRow_block hu b z hz
+  have h₂ := actualRow_block hu c v hv
+  rw [he] at h₁
+  exact ⟨h₁.1.symm.trans h₂.1, (Prod.mk.inj (h₁.2.symm.trans h₂.2)).1,
+    (Prod.mk.inj (h₁.2.symm.trans h₂.2)).2⟩
+
 end Rubik.Flat.Ternary.GatherRouteRAM
