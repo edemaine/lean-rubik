@@ -7,9 +7,9 @@ from pathlib import Path
 import subprocess
 import sys
 
-from emit import emit
-from emit_counts import emit_assembly, emit_count, rare_stages
+from emit_counts import emit_assembly, rare_stages
 from emit_grouped import emit_grouped
+from emit_grouped_second import emit_grouped_second
 
 
 def verify(jobs):
@@ -19,23 +19,20 @@ def verify(jobs):
     env = dict(os.environ, LEAN_NUM_THREADS="1")
     subprocess.run(
         ["lake", "build", "+Rubik.Slotnet61LookaheadGroupedCheck:olean",
+         "+Rubik.Slotnet61LookaheadGroupedTailCheck:olean",
          "+Rubik.Slotnet61LookaheadEvenSolver:olean", "+Rubik.Slotnet61LookaheadOddSolver:olean"],
         env=env, check=True,
     )
     subprocess.run(
-        [sys.executable, str(Path(__file__).with_name("generate.py")), str(work), "--grouped-first"],
+        [sys.executable, str(Path(__file__).with_name("generate.py")), str(work),
+         "--grouped-first", "--grouped-second"],
         check=True,
     )
     stages = rare_stages()
-    slots, bank, first_packets, first_values = emit_grouped(work, source, stages)
-    second_packets = emit(work, source, selected_phase=16)
-    values = {24: first_values, 16: []}
-    counts = []
-    for index in range(70):
-        path, row = emit_count(work, source, 16, index, 900900, 30, 31, stages)
-        counts.append(Path(path))
-        values[16].append(row)
-    emit_assembly(source, stages, values, grouped_first=True)
+    first_slots, first_bank, first_packets, first_values = emit_grouped(work, source, stages)
+    second_slots, second_bank, second_packets, second_values = emit_grouped_second(work, source, stages)
+    emit_assembly(source, stages, {24: first_values, 16: second_values},
+                  grouped_first=True, grouped_second=True)
 
     def check(module, memory=8000):
         dst = output / module.with_suffix(".olean")
@@ -52,21 +49,17 @@ def verify(jobs):
             raise RuntimeError(f"Lean rejected {module}. See {log}")
         print("Checked", module.as_posix(), flush=True)
 
-    def check_packet_and_count(pair):
-        packet, count = pair
-        check(packet)
-        check(count)
-
     def check_splitter(slot):
         check(slot, memory=10500)
 
     with ThreadPoolExecutor(max_workers=jobs) as workers:
-        list(workers.map(check_splitter, slots))
-        check(bank)
-        list(workers.map(check, first_packets))
-        list(workers.map(check_packet_and_count, zip(second_packets, counts, strict=True)))
+        list(workers.map(check_splitter, first_slots))
+        list(workers.map(check, second_slots))
+        check(first_bank)
+        check(second_bank)
+        list(workers.map(check, [*first_packets, *second_packets]))
     check(Path("Rubik/Slotnet61GroupedCertificate24/All.lean"))
-    check(Path("Rubik/Slotnet61Certificate16/All.lean"))
+    check(Path("Rubik/Slotnet61GroupedCertificate16/All.lean"))
     check(Path("Rubik/Slotnet61LookaheadCertified.lean"))
 
     audit = source / "Audit.lean"

@@ -1,7 +1,7 @@
 module
 
 public import Rubik.Slotnet61GroupedCertificate24.All
-public import Rubik.Slotnet61Certificate16.All
+public import Rubik.Slotnet61GroupedCertificate16.All
 public import Rubik.Slotnet61LookaheadEvenSolver
 public import Rubik.Slotnet61LookaheadOddSolver
 

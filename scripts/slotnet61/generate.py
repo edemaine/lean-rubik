@@ -13,6 +13,7 @@ import re
 import subprocess
 
 import numpy as np
+from group_second import write_block, write_grouped_second
 
 INF = 1 << 28
 PALETTE = np.array([i for i in range(256) if i.bit_count() == 4], dtype=np.uint16)
@@ -173,13 +174,6 @@ def selections(width, coarse, ends, cost, limit):
         yield np.concatenate(result)
 
 
-def write_block(path, choices, stages):
-    with path.open('wb') as f:
-        for stage in range(stages):
-            payload = np.packbits(((choices >> stage) & 1).astype(np.uint8), bitorder="little").tobytes()
-            f.write(payload)
-
-
 def emit_first(output, nets, grouped=False):
     source = Path(__file__).with_name("generate_first.cpp")
     executable = (output / "generate_first.exe").resolve()
@@ -206,6 +200,7 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--phase", type=int, choices=(24, 16))
     parser.add_argument("--grouped-first", action="store_true")
+    parser.add_argument("--grouped-second", action="store_true")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     nets = network_options()
@@ -214,9 +209,15 @@ def main():
         print("Generated the 24-wire packets", flush=True)
     if args.phase != 24:
         ends = [nets["finishSecond"], nets["finishThird"]]
-        for j, choices in enumerate(selections(16, nets["refinedSplit16"], ends, SECOND_WEIGHTS, 32)):
-            write_block(args.output / f"16-{j:02}.bin", choices, 30)
-            print(16, j + 1, "of 70", flush=True)
+        splitter = nets["refinedSplit16"]
+        packets = selections(16, splitter, ends, SECOND_WEIGHTS, 32)
+        if args.grouped_second:
+            write_grouped_second(args.output, packets, splitter)
+            print("Generated the grouped 16-wire packets", flush=True)
+        else:
+            for j, choices in enumerate(packets):
+                write_block(args.output / f"16-{j:02}.bin", choices, 30)
+                print(16, j + 1, "of 70", flush=True)
 
 
 if __name__ == "__main__":

@@ -71,7 +71,7 @@ noncomputable def tailFiber (x : CoarseTail) :
 structure JointTable where
   first : (k : JointKey) → FirstRoute k.1
   second : Fin paletteSize → List Nat
-  second_ok : ∀ j, secondPacketCheck j.val (second j) = true
+  second_ok : ∀ j, SecondPacketValid j (second j)
 
 noncomputable def tailReference (x : CoarseTail) : RightColoring :=
   tailDomain (x, (⟨0, by decide⟩, ⟨0, by decide⟩))
@@ -205,9 +205,8 @@ def JointTable.secondWord (p : JointTable) (k : SecondKey) : List Bool :=
   laneWord (p.second k.1) k.2.val
 
 theorem JointTable.secondWord_length (p : JointTable) (k : SecondKey) :
-    (p.secondWord k).length = 30 := by
-  have h := (Bool.and_eq_true_iff.mp (p.second_ok k.1)).1
-  exact (List.length_map _).trans (beq_iff_eq.mp h)
+    (p.secondWord k).length = 30 :=
+  (List.length_map _).trans (p.second_ok k.1).length_eq
 
 noncomputable def JointTable.policyWord (p : JointTable) (q : BalancedColoring) : List Bool :=
   let (k, a) := p.pairedDomain q
@@ -235,7 +234,7 @@ theorem JointTable.policyWord_sorts (p : JointTable) (q : BalancedColoring) :
     rw [← (groups 8 16 Color).symm_apply_apply ((p.first k).afterFirst (tailDomain (k.2, a))),
       (p.first k).first_finished, evalOptions_right, evalOptions_colorStages]
     let z := reorderSecond.symm (p.nextMask k, p.palettes k a)
-    have hz := secondPacket_sorts z (p.second_ok z.1)
+    have hz := (p.second_ok z.1).sorts z.2
     change eval colorSwap (chosenSwaps secondPacketStages (p.secondWord z)) (secondDomain z).val =
       tailTarget at hz
     have he : secondDomain z = (p.first k).remaining (tailDomain (k.2, a)) :=

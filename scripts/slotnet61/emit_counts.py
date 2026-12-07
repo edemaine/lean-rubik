@@ -15,7 +15,7 @@ def rare_stages():
     }
 
 
-def count_proofs(size, length, offset, stages, plane):
+def count_proofs(size, length, offset, stages, plane, strict=False):
     block = []
     proofs = []
     mask = (1 << size) - 1
@@ -27,9 +27,10 @@ def count_proofs(size, length, offset, stages, plane):
         raw = plane(i) & mask
         count = raw.bit_count() if complement == "false" else size - raw.bit_count()
         block.append(count)
+        prepare = "  rw [← strictBranchCount_eq]\n" if strict else ""
         proofs.append(f"""theorem branch{i} :
     packetBranchCount {size} (acts[{i}]?.getD 0) {complement} = {count} := by
-  decide +kernel
+{prepare}  decide +kernel
 """)
     return "\n".join(proofs), block
 
@@ -95,16 +96,15 @@ noncomputable def {name}Choices (j : Fin paletteSize) : List Nat :=
     for index in range(70):
         lines.append(f"  | {index} => {namespace(phase, index)}.acts")
     lines.append("  | _ => []")
-    predicate = ("FirstPacketValid j (firstChoices j)" if phase == 24 else
-                 "secondPacketCheck j.val (secondChoices j) = true")
+    valid = f"{name.title()}PacketValid"
     lines.append(f"""
 theorem {name}Valid (j : Fin paletteSize) :
-    {predicate} := by
+    {valid} j ({name}Choices j) := by
   fin_cases j""")
     for index in range(70):
         proof = f"{namespace(phase, index)}.valid"
-        if phase == 24 and not grouped:
-            proof = f"FirstPacketValid.ofCheck {proof}"
+        if not grouped:
+            proof = f"{valid}.ofCheck {proof}"
         lines.append(f"  · exact {proof}")
     for i, (numerator, complement) in stages.items():
         if (i < 31) != (offset == 0):
@@ -145,13 +145,15 @@ theorem {name}Counts (i : Fin 61) (hi : {condition}) (hs : (parameters i).limit 
     path.write_text("\n".join(lines), encoding="utf-8", newline="\n")
 
 
-def emit_assembly(output, stages, counts, grouped_first=False):
+def emit_assembly(output, stages, counts, grouped_first=False, grouped_second=False):
     emit_phase(output, stages, counts[24], 24, "first", 0, grouped_first)
-    emit_phase(output, stages, counts[16], 16, "second", 31)
+    emit_phase(output, stages, counts[16], 16, "second", 31, grouped_second)
     path = output / "Rubik" / "Slotnet61LookaheadCertified.lean"
     text = Path(__file__).with_name("Certified.lean").read_text(encoding="utf-8")
     if not grouped_first:
         text = text.replace("Rubik.Slotnet61GroupedCertificate24.All", "Rubik.Slotnet61Certificate24.All")
+    if not grouped_second:
+        text = text.replace("Rubik.Slotnet61GroupedCertificate16.All", "Rubik.Slotnet61Certificate16.All")
     path.write_text(text, encoding="utf-8", newline="\n")
 
 

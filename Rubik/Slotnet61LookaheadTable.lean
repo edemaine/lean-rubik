@@ -33,11 +33,22 @@ theorem FirstPacketValid.ofCheck {j : Fin paletteSize} {acts : List Nat}
     (h : firstPacketCheck j.val acts = true) : FirstPacketValid j acts :=
   ⟨beq_iff_eq.mp (Bool.and_eq_true_iff.mp h).1, fun x r => firstPacket_coded (j, x) r h⟩
 
+/-- Correctness of the 16-wire word for both palettes and every cut. -/
+structure SecondPacketValid (j : Fin paletteSize) (acts : List Nat) : Prop where
+  length_eq : acts.length = 30
+  sorts : ∀ x : Fin secondPacketSize,
+    eval colorSwap (chosenSwaps secondPacketStages (laneWord acts x.val))
+      (secondDomain (j, x)).val = tailTarget
+
+theorem SecondPacketValid.ofCheck {j : Fin paletteSize} {acts : List Nat}
+    (h : secondPacketCheck j.val acts = true) : SecondPacketValid j acts :=
+  ⟨beq_iff_eq.mp (Bool.and_eq_true_iff.mp h).1, fun x => secondPacket_sorts (j, x) h⟩
+
 structure PacketTable where
   first : Fin paletteSize → List Nat
   second : Fin paletteSize → List Nat
   first_ok : ∀ j, FirstPacketValid j (first j)
-  second_ok : ∀ j, secondPacketCheck j.val (second j) = true
+  second_ok : ∀ j, SecondPacketValid j (second j)
 
 def PacketTable.firstWord (p : PacketTable) (key : FirstKey) : List Bool :=
   laneWord (p.first key.1) key.2.val
@@ -50,9 +61,8 @@ theorem PacketTable.firstWord_length (p : PacketTable) (key : FirstKey) :
   (List.length_map _).trans (p.first_ok key.1).length_eq
 
 theorem PacketTable.secondWord_length (p : PacketTable) (key : SecondKey) :
-    (p.secondWord key).length = 30 := by
-  have h := (Bool.and_eq_true_iff.mp (p.second_ok key.1)).1
-  exact (List.length_map _).trans (beq_iff_eq.mp h)
+    (p.secondWord key).length = 30 :=
+  (List.length_map _).trans (p.second_ok key.1).length_eq
 
 def PacketTable.firstRoute (p : PacketTable) (key : FirstKey) : FirstRoute key :=
   ⟨p.firstWord key, p.firstWord_length key, (p.first_ok key.1).codes key.2⟩
@@ -171,7 +181,7 @@ theorem PacketTable.policyWord_sorts (p : PacketTable) (q : BalancedColoring) :
     rw [← (groups 8 16 Color).symm_apply_apply ((p.firstRoute key).afterFirst r),
       (p.firstRoute key).first_finished, evalOptions_right, evalOptions_colorStages]
     let z := secondDomain.symm ((p.firstRoute key).remaining r)
-    have hz := secondPacket_sorts z (p.second_ok z.1)
+    have hz := (p.second_ok z.1).sorts z.2
     change eval colorSwap (chosenSwaps secondPacketStages (p.secondWord z)) (secondDomain z).val =
       tailTarget at hz
     have he : secondDomain z = (p.firstRoute key).remaining r := Equiv.apply_symm_apply _ _

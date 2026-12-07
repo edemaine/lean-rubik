@@ -248,7 +248,7 @@ noncomputable def momentJointTable (second : Fin paletteSize → List Nat)
     (checked : ∀ j, secondPacketCheck j.val (second j) = true) : JointTable where
   first k := (exists_min_routeCost second k).choose
   second := second
-  second_ok := checked
+  second_ok j := SecondPacketValid.ofCheck (checked j)
 
 theorem momentJointTable_cost_le (second : Fin paletteSize → List Nat)
     (checked : ∀ j, secondPacketCheck j.val (second j) = true)

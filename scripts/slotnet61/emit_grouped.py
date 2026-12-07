@@ -6,25 +6,25 @@ from emit_counts import count_proofs
 
 
 SIZE = 735471
-STRIDE = (SIZE + 7) // 8
 MASK = (1 << SIZE) - 1
 DIRECTORY = Path("Rubik/Slotnet61GroupedCertificate24")
 MODULE = "Rubik.Slotnet61GroupedCertificate24"
 NAMESPACE = "Rubik.Cube.Slotnet61.Lookahead.Certificate24"
 
 
-def planes(path, count):
+def planes(path, count, size=SIZE):
+    stride = (size + 7) // 8
     data = path.read_bytes()
-    if len(data) != count * STRIDE:
+    if len(data) != count * stride:
         raise ValueError(f"Wrong number of planes in {path}")
     return [
-        int.from_bytes(data[i:i + STRIDE], "little")
-        for i in range(0, len(data), STRIDE)
+        int.from_bytes(data[i:i + stride], "little")
+        for i in range(0, len(data), stride)
     ]
 
 
-def write(source, name, code):
-    module = DIRECTORY / (name + ".lean")
+def write(source, name, code, directory=DIRECTORY):
+    module = directory / (name + ".lean")
     path = source / module
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(code, encoding="utf-8", newline="\n")

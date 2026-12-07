@@ -23,7 +23,7 @@ structure JointCover (RouteIndex : Type) where
   second_ok : ∀ j, secondPacketCheck j.val (second j) = true
 
 def JointCover.table {R : Type} (c : JointCover R) : JointTable :=
-  ⟨fun k => c.route k (c.pick k), c.second, c.second_ok⟩
+  ⟨fun k => c.route k (c.pick k), c.second, fun j => SecondPacketValid.ofCheck (c.second_ok j)⟩
 
 noncomputable def JointCover.nextMask {R : Type} (c : JointCover R) (r : R) (k : JointKey) :
     CoarseTail :=
