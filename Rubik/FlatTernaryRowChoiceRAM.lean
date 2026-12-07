@@ -259,4 +259,35 @@ theorem exec {W bound u t : ℕ} (l : Layout) (x : Data 35)
     rw [hyc, haScore r, haScore b] at hrel
     exact hrel
 
+
+/-- The first minimum of the stored trial scores is the conditional-choice
+function used in the deterministic move proof. -/
+theorem best_eq {m : ℕ} (l : Layout) (u t : ℕ) (mem : ℕ → ℕ)
+    (q : Board (Fin m) (Fin m)) (i : Fin m) (a : Fin 12) (c : Fin m × Fin 3 → ℕ)
+    (hcols : l.columns = m)
+    (hraw : ∀ j : Fin m, mem (l.source + j.val) = RowFlagsRAM.encodeOrbit (q i j))
+    (hcounts : ∀ j : Fin m, ∀ k, mem (l.counters k + j.val) = c (j, k))
+    (hflags : ∀ b k word, word < 16 → mem (l.flagTable b k + word) =
+      RowFlagsRAM.flag (Conjugated.parity (i.val / wide u)) (Conjugated.parity (i.val / dense u))
+        b k word)
+    (ha : ∀ b : Fin 12, scoreAt l u t mem 36 a ≤ scoreAt l u t mem 36 b ∧
+      (scoreAt l u t mem 36 a = scoreAt l u t mem 36 b → a.val ≤ b.val)) :
+    best (RowSelection.yes ·.2) (cap ·.2 u) t c (RowSelection.test q u i) = a := by
+  let f b := potential (RowSelection.yes ·.2) (cap ·.2 u) t
+    (advance (RowSelection.test q u i) c b)
+  have hf (b : Fin 12) : scoreAt l u t mem 36 b = f b :=
+    scoreAt_full l u t mem q i b c hcols hraw hcounts (hflags b)
+  have ha' (b : Fin 12) : f a ≤ f b ∧ (f a = f b → a.val ≤ b.val) := by
+    simpa only [hf] using ha b
+  have hi (b : Fin 12) : (List.finRange 12).idxOf b = b.val := by simp
+  have hargmin : (List.finRange 12).argmin f = some a := by
+    apply List.argmin_eq_some_iff.mpr
+    refine ⟨List.mem_finRange a, fun b _ => (ha' b).1, ?_⟩
+    intro b _ hb
+    rw [hi a, hi b]
+    exact (ha' b).2 ((ha' b).1.antisymm hb)
+  change ((List.finRange 12).argmin f).getD 0 = a
+  rw [hargmin]
+  rfl
+
 end Rubik.Flat.Ternary.RowChoiceRAM

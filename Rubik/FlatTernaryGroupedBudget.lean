@@ -1,7 +1,7 @@
 module
 
 public import Rubik.FlatTernaryGroupedRAM
-public import Rubik.FlatTernaryDeterministic
+public import Rubik.FlatTernaryGeometryTime
 import Mathlib.Tactic
 
 /-! The sorted word-RAM emitter preserves the strip move budget. Every two
@@ -71,5 +71,36 @@ theorem wide_output_length_le {m h u : ℕ} (q : Board (Fin m) (Fin m)) (t : ℕ
       exact (by exact_mod_cast hrun :
         ((runs m keys).length : ℝ) ≤ (2 : ℝ) ^ dense u + (Deterministic.exceptionalCols q u t).card).trans
         (add_le_add_right (Deterministic.exceptionalCols_le q t hq hu) _)
+
+
+private theorem time_le (l : Layout) {m w : ℕ} (hm : 0 < m) (hw : 0 < w) (hc : l.cols = m)
+    (hh : l.rows ≤ 2 * w) (hk : l.keyBits ≤ 4 * w) : time l ≤ 370 * (m * w) := by
+  unfold time StripRecordsRAM.prepareTime Cslib.Algorithms.WordRAM.RadixSort.timeBound
+  rw [hc]
+  calc
+    _ ≤ (10 * (2 * w) + 12) * m + 2 + (4 * w * (22 * m + 15) + 5) +
+        (100 + 39 * (2 * w)) * m + 3 := by gcongr
+    _ = 186 * (m * w) + 112 * m + 60 * w + 10 := by ring
+    _ ≤ _ := by
+      have hm' : m ≤ m * w := Nat.le_mul_of_pos_right _ hw
+      have hw' : w ≤ m * w := Nat.le_mul_of_pos_left _ hm
+      have hp : 1 ≤ m * w := by omega
+      omega
+
+/-- Charge the native grouping and emission code for all strips, allowing
+a short final strip and the empty strips in the parity schedule. -/
+theorem stage_time_le {m w : ℕ} (hm : 0 < m) (hw : 0 < w) (hw' : w ≤ m)
+    (layout : ℕ → Layout) (hc : ∀ t, (layout t).cols = m)
+    (hh : ∀ t, (layout t).rows ≤ 2 * w) (hk : ∀ t, (layout t).keyBits ≤ 4 * w) :
+    (∑ t ∈ range (Sparse.oddStripCount m w), time (layout t)) ≤ 1110 * m ^ 2 := by
+  calc
+    _ ≤ ∑ _ ∈ range (Sparse.oddStripCount m w), 370 * (m * w) :=
+      sum_le_sum (fun t _ => time_le (layout t) hm hw (hc t) (hh t) (hk t))
+    _ = 370 * (m * (Sparse.oddStripCount m w * w)) := by
+      simp only [sum_const, card_range, nsmul_eq_mul]
+      ac_rfl
+    _ ≤ 370 * (m * (3 * m)) :=
+      Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ (strip_count_mul_width_le hw'))
+    _ = _ := by ring
 
 end Rubik.Flat.Ternary.GroupedRAM
