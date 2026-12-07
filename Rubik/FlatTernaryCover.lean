@@ -44,49 +44,61 @@ def enough {I : Type*} [Fintype I] (u : ℕ) (request : I → Finset (Fin 11)) :
 instance {I : Type*} [Fintype I] (u : ℕ) (request : I → Finset (Fin 11)) :
     Decidable (enough u request) := inferInstanceAs (Decidable (_ ≤ _))
 
-set_option exponentiation.threshold 1000 in
-theorem enough_of_counts {I : Type*} [Fintype I] {u : ℕ} (request : I → Finset (Fin 11))
-    (h : ∀ i, (request i).card ∈ ({5, 6, 8, 11} : Finset ℕ))
+theorem weight_sum_le {I : Type*} [Fintype I] {u : ℕ} (request : I → Finset (Fin 11))
     (h₅ : count request 5 ≤ 262 * u) (h₆ : count request 6 ≤ 523 * u)
-    (h₈ : count request 8 ≤ 523 * u) : enough u request := by
+    (h₈ : count request 8 ≤ 523 * u) :
+    (∑ i, weight (request i)) ≤ 997 * u * 1000 := by
   classical
-  let v : ℕ := ∏ i, (request i).card
   have he (i : I) : weight (request i) =
       (if (request i).card = 5 then 1138 else 0) +
       (if (request i).card = 6 then 875 else 0) +
       (if (request i).card = 8 then 460 else 0) := by
     by_cases h5 : (request i).card = 5 <;> by_cases h6 : (request i).card = 6 <;>
       by_cases h8 : (request i).card = 8 <;> simp_all [weight]
-  have hs : (∑ i, weight (request i)) ≤ 997 * u * 1000 := by
-    simp_rw [he]
-    simp only [sum_add_distrib, sum_ite, sum_const, nsmul_eq_mul, mul_zero, add_zero]
-    change count request 5 * 1138 + count request 6 * 875 + count request 8 * 460 ≤ _
-    omega
-  have hp : (11 ^ Fintype.card I : ℕ) ^ 1000 ≤ (2 ^ (997 * u) * v) ^ 1000 := by
+  simp_rw [he]
+  simp only [sum_add_distrib, sum_ite, sum_const, nsmul_eq_mul, mul_zero, add_zero]
+  change count request 5 * 1138 + count request 6 * 875 + count request 8 * 460 ≤ _
+  omega
+
+
+set_option exponentiation.threshold 1000 in
+/-- The sum of rounded logarithmic costs bounds the reciprocal match fraction. -/
+theorem match_bound {I : Type*} [Fintype I] (request : I → Finset (Fin 11)) (bits : ℕ)
+    (h : ∀ i, (request i).card ∈ ({5, 6, 8, 11} : Finset ℕ))
+    (hs : (∑ i, weight (request i)) ≤ bits * 1000) :
+    11 ^ Fintype.card I ≤ 2 ^ bits * ∏ i, (request i).card := by
+  classical
+  let v : ℕ := ∏ i, (request i).card
+  have hp : (11 ^ Fintype.card I : ℕ) ^ 1000 ≤ (2 ^ bits * v) ^ 1000 := by
     calc
       _ = ∏ _ : I, 11 ^ 1000 := by rw [prod_const, card_univ, ← pow_mul, ← pow_mul, Nat.mul_comm]
       _ ≤ ∏ i, (request i).card ^ 1000 * 2 ^ weight (request i) :=
         prod_le_prod fun i _ => weight_bound (request i) (h i)
       _ = v ^ 1000 * 2 ^ (∑ i, weight (request i)) := by
         rw [prod_mul_distrib, prod_pow_eq_pow_sum, ← prod_pow]
-      _ ≤ v ^ 1000 * 2 ^ (997 * u * 1000) :=
+      _ ≤ v ^ 1000 * 2 ^ (bits * 1000) :=
         Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide) hs)
       _ = _ := by rw [mul_pow, ← pow_mul, mul_comm]
-  unfold enough
   exact (pow_le_pow_iff_left₀ (Nat.zero_le _) (Nat.zero_le _) (by decide : 1000 ≠ 0)).mp hp
 
+theorem enough_of_counts {I : Type*} [Fintype I] {u : ℕ} (request : I → Finset (Fin 11))
+    (h : ∀ i, (request i).card ∈ ({5, 6, 8, 11} : Finset ℕ))
+    (h₅ : count request 5 ≤ 262 * u) (h₆ : count request 6 ≤ 523 * u)
+    (h₈ : count request 8 ≤ 523 * u) : enough u request :=
+  match_bound request (997 * u) h (weight_sum_le request h₅ h₆ h₈)
+
 set_option maxHeartbeats 800000 in
-theorem exists_palette (I : Type*) [Fintype I] (u : ℕ) :
-    ∃ masks : Finset (I → Fin 11), masks.card ≤ 2 ^ (997 * u) * (11 * Fintype.card I + 1) ∧
-      ∀ request, enough u request → ∃ a ∈ masks, ∀ i, a i ∈ request i := by
+theorem exists_palette_for_bits (I : Type*) [Fintype I] (bits : ℕ) :
+    ∃ masks : Finset (I → Fin 11), masks.card ≤ 2 ^ bits * (11 * Fintype.card I + 1) ∧
+      ∀ request : I → Finset (Fin 11), (11 ^ Fintype.card I ≤ 2 ^ bits * ∏ i, (request i).card) → ∃ a ∈ masks, ∀ i, a i ∈ request i := by
   classical
-  let requests := (univ : Finset (I → Finset (Fin 11))).filter (enough u)
+  let requests := (univ : Finset (I → Finset (Fin 11))).filter fun request => 11 ^ Fintype.card I ≤ 2 ^ bits * ∏ i, (request i).card
   have hc : requests.card ≤ 2 ^ (11 * Fintype.card I) := by
     calc
       _ ≤ (univ : Finset (I → Finset (Fin 11))).card := card_filter_le _ _
       _ = _ := by simp [Fintype.card_finset, pow_mul]
   have hm (request : I → Finset (Fin 11)) (hr : request ∈ requests) :
-      (univ : Finset (I → Fin 11)).card ≤ 2 ^ (997 * u) *
+      (univ : Finset (I → Fin 11)).card ≤ 2 ^ bits *
         (univ.filter fun a : I → Fin 11 => ∀ i, a i ∈ request i).card := by
     have he : (univ.filter fun a : I → Fin 11 => ∀ i, a i ∈ request i) = Fintype.piFinset request := by
       ext a
@@ -96,8 +108,13 @@ theorem exists_palette (I : Type*) [Fintype I] (u : ℕ) :
   obtain ⟨masks, _, hsize, hcover⟩ :=
     BinaryMaskCover.exists_finite_cover (univ : Finset (I → Fin 11)) univ_nonempty
       requests (fun (a : I → Fin 11) r => ∀ i, a i ∈ r i)
-      (M := 2 ^ (997 * u)) (by positivity) hc hm
+      (M := 2 ^ bits) (by positivity) hc hm
   exact ⟨masks, hsize, fun request hr => hcover request (mem_filter.mpr ⟨mem_univ _, hr⟩)⟩
+
+theorem exists_palette (I : Type*) [Fintype I] (u : ℕ) :
+    ∃ masks : Finset (I → Fin 11), masks.card ≤ 2 ^ (997 * u) * (11 * Fintype.card I + 1) ∧
+      ∀ request, enough u request → ∃ a ∈ masks, ∀ i, a i ∈ request i :=
+  exists_palette_for_bits I (997 * u)
 
 noncomputable def palette {m : ℕ} (rows : Finset (Fin m)) (u : ℕ) : Finset (rows → Fin 11) :=
   (exists_palette rows u).choose
