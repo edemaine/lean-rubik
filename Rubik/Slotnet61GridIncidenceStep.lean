@@ -3,6 +3,7 @@ module
 public import Rubik.Slotnet61GridIncidenceRead
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import all Rubik.ColumnTrialRecordRAM
 import Mathlib.Tactic
 
 /-! Skip padding, empty blocks, and dense stages while scanning grid jobs. -/
@@ -237,6 +238,129 @@ theorem emit_exec {w p : ℕ} (l : GridStep.Layout) (j : Fin l.side) (job : Grid
         · simpa only [Data.set_regs_of_ne (by decide : dest ≠ tmp)] using hf)
     refine ⟨y, ?_, hr⟩
     change ExecWithin w emit x y (53 + 15 * columns d W j job)
+    exact hy.mono (by omega)
+
+def classifyFor (mask : ℕ) : Code .standard 24 := ram[
+  tmp ← #mask;
+  tmp ← tmp >>> stage;
+  tmp ← tmp &&& one ]
+
+def emitFor (mask : ℕ) : Code .standard 24 := .seq (classifyFor mask)
+  (.branch (.eq height zero) skip (.branch (.eq tmp zero) skip emitBlock))
+
+def wordsFor {m : ℕ} (stages : List (Fin 61)) (d W : ℕ) (j : Fin m) (job : GridJobs.Job m) : List ℕ :=
+  ((selectorBlockFor stages job).toList).flatMap (IncidenceVisit.words d W j)
+
+def columnsFor {m : ℕ} (stages : List (Fin 61)) (d W : ℕ) (j : Fin m) (job : GridJobs.Job m) : ℕ :=
+  (((selectorBlockFor stages job).toList).flatMap (Block.columnsAt d W j)).length
+
+private theorem classify_execFor {w s mask : ℕ} (x : Data 24)
+    (hs : x.regs stage = s) (ho : x.regs one = 1) (hmask : Fits w mask) :
+    ExecWithin w (classifyFor mask) x (x.set tmp (if mask.testBit s = true then 1 else 0)) 18 := by
+  let v := mask >>> s
+  have hv : Fits w v := hmask.of_le (Nat.shiftRight_le ..)
+  have hbit : v &&& 1 = if mask.testBit s = true then 1 else 0 := by
+    rw [Nat.and_one_is_mod, ColumnTrialRecordRAM.bit_digit]
+    cases h : mask.testBit s <;> simp [h]
+  have he : ExecWithin w (classifyFor mask) x (((x.set tmp mask).set tmp v).set tmp (v &&& 1)) 3 := by
+    unfold classifyFor
+    ram_eval [hs, ho, hmask, v, hv]
+  simpa only [hbit, Data.set_set] using he.mono (by decide : 3 ≤ 18)
+
+private theorem dispatchFor {select : ℕ}{w T s h : ℕ} (x : Data 24) (ws : List ℕ)
+    (hs : x.regs stage = s) (hh : x.regs height = h)
+    (hz : x.regs zero = 0) (ho : x.regs one = 1) (hmask : Fits w select)
+    (hn : (h = 0 ∨ select.testBit s = false) → ws = [])
+    (hy : 0 < h → select.testBit s = true →
+      ∃ y, ExecWithin w emitBlock (x.set tmp 1) y T ∧ Result (x.set tmp 1) y ws) :
+    ∃ y, ExecWithin w (emitFor select) x y (T + 23) ∧ Result x y ws := by
+  let a := x.set tmp (if select.testBit s = true then 1 else 0)
+  have ha := classify_execFor x hs ho hmask
+  have h₀ : (Cond.eq height zero).Holds a ↔ h = 0 := by
+    simp only [Cond.holds_eq, a, Data.set_regs_of_ne (by decide : height ≠ tmp),
+      Data.set_regs_of_ne (by decide : zero ≠ tmp), hh, hz]
+  by_cases he : h = 0
+  · rw [hn (.inl he)]
+    exact ⟨a, (ha.seq (ExecWithin.branch_pos (h₀.mpr he) (skip_exec a))).mono (by omega),
+      result_before_classify (skipped a)⟩
+  have h₁ : (Cond.eq tmp zero).Holds a ↔ select.testBit s = false := by
+    simp only [Cond.holds_eq, a, Data.set_regs_self, Data.set_regs_of_ne (by decide : zero ≠ tmp), hz]
+    by_cases h : select.testBit s = true <;> simp [h]
+  by_cases h' : select.testBit s = true
+  · obtain ⟨y, hy', hP⟩ := hy (by omega) h'
+    rw [← show a = x.set tmp 1 by simp only [a, ite_eq_left h']] at hy' hP
+    exact ⟨y, (ha.seq (ExecWithin.branch_neg (mt h₀.mp he)
+      (ExecWithin.branch_neg (fun h => Bool.noConfusion (h'.symm.trans (h₁.mp h))) hy'))).mono (by omega),
+      result_before_classify hP⟩
+  · rw [hn (.inr (Bool.eq_false_iff.mpr h'))]
+    exact ⟨a, (ha.seq (ExecWithin.branch_neg (mt h₀.mp he)
+      (ExecWithin.branch_pos (h₁.mpr (Bool.eq_false_iff.mpr h')) (skip_exec a)))).mono (by omega),
+      result_before_classify (skipped a)⟩
+
+/-- Expand a loaded grid header using its own row and strip fields. -/
+theorem emit_execFor {w p select : ℕ} (cfg : GridStep.Parameters) (stages : List (Fin 61))
+    (hselect : ∀ i : Fin 61, i ∈ stages ↔ select.testBit i.val = true) (l : GridStep.Layout) (j : Fin l.side) (job : GridJobs.Job l.side)
+    (x : Data 24) (hd : l.active ≤ l.side) (hW : 0 < l.superWidth)
+    (hk : job.strip ≤ l.side / l.superWidth) (hfit : Fits w (l.side + l.superWidth))
+    (hdata : Block.HoldsList p ((GridHeaders.fieldsFor cfg l job).map Prod.snd) x.mem)
+    (ha : x.regs active = l.active) (hj : x.regs depth = j.val) (hw : x.regs width = l.superWidth)
+    (ho : x.regs one = 1) (hz : x.regs zero = 0) (hmask : Fits w select)
+    (hh : x.regs height = x.mem (p + heightOffset))
+    (hs : x.regs stage = x.mem (p + stageOffset))
+    (hconst : Fits w 34)
+    (hfirst : x.regs first = x.mem (p + firstOffset))
+    (hstrip : x.regs strip = x.mem (p + stripOffset))
+    (hf : Fits w (x.regs dest + (wordsFor stages l.active l.superWidth j job).length)) :
+    ∃ y, ExecWithin w (emitFor select) x y (53 + 15 * columnsFor stages l.active l.superWidth j job) ∧
+      Result x y (wordsFor stages l.active l.superWidth j job) := by
+  rcases job with ⟨k, i, task⟩
+  cases task with
+  | pad =>
+    have hv := hh.trans (pad_heightFor cfg hdata)
+    exact dispatchFor (T := 30) x [] rfl hv hz ho hmask
+      (fun _ => rfl) (fun h _ => (Nat.not_lt_zero _ h).elim)
+  | block b frame =>
+    obtain ⟨hv, hsv, hfv, hkv⟩ := block_wordsFor cfg hdata
+    let blk : Block l.side := ⟨k, i, b⟩
+    let job : GridJobs.Job l.side := ⟨k, i, .block b frame⟩
+    let d := l.active
+    let W := l.superWidth
+    have hsel (hp : i ∈ stages ∧ 0 < b.height) : selectorBlockFor stages job = some blk :=
+      ite_eq_left hp
+    have he (hp : i ∈ stages ∧ 0 < b.height) :
+        wordsFor stages d W j job = IncidenceVisit.words d W j blk ∧
+          columnsFor stages d W j job = (blk.columnsAt d W j).length := by
+      simp only [wordsFor, columnsFor, hsel hp, Option.toList_some, List.flatMap_singleton, and_self]
+    obtain ⟨y, hy, hr⟩ := dispatchFor (T := 30 + 15 * columnsFor stages d W j job) x
+      (wordsFor stages d W j job) (hs.trans hsv) (hh.trans hv) hz ho hmask (by
+        intro h
+        have hn : ¬ (i ∈ stages ∧ 0 < b.height) := by
+          rintro ⟨hi, hp⟩
+          rcases h with he | he
+          · omega
+          · exact Bool.noConfusion ((hselect i).mp hi |>.symm.trans he)
+        have hn' : selectorBlockFor stages job = none := ite_eq_right hn
+        simp only [wordsFor, hn', Option.toList_none, List.flatMap_nil]) (by
+        intro h h'
+        have hp := he ⟨(hselect i).mpr h', h⟩
+        rw [hp.1] at hf ⊢
+        rw [hp.2]
+        apply emitBlock_exec (x.set tmp 1) j blk
+        · exact ⟨(Data.set_regs_of_ne (by decide : one ≠ tmp) 1).trans ho,
+            (Data.set_regs_of_ne (by decide : stage ≠ tmp) 1).trans (hs.trans hsv),
+            (Data.set_regs_of_ne (by decide : first ≠ tmp) 1).trans (hfirst.trans hfv),
+            (Data.set_regs_of_ne (by decide : height ≠ tmp) 1).trans (hh.trans hv),
+            (Data.set_regs_of_ne (by decide : depth ≠ tmp) 1).trans hj,
+            (Data.set_regs_of_ne (by decide : active ≠ tmp) 1).trans ha,
+            (Data.set_regs_of_ne (by decide : strip ≠ tmp) 1).trans (hstrip.trans hkv),
+            (Data.set_regs_of_ne (by decide : width ≠ tmp) 1).trans hw⟩
+        · exact hd
+        · exact hW
+        · exact hfit
+        · exact hk
+        · simpa only [Data.set_regs_of_ne (by decide : dest ≠ tmp)] using hf)
+    refine ⟨y, ?_, hr⟩
+    change ExecWithin w (emitFor select) x y (53 + 15 * columnsFor stages d W j job)
     exact hy.mono (by omega)
 
 end Rubik.Cube.Slotnet61.GridIncidenceScan

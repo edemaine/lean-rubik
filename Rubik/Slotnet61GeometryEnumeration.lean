@@ -339,4 +339,143 @@ theorem checks_le {m d : ℕ} (hd : d ≤ m) {u W : ℕ} (hu : 0 < u) (hW : 0 < 
   unfold checks
   omega
 
+def nonemptyBlocksFor {m d : ℕ} (hd : d ≤ m) (width : Fin 61 → ℕ) (W k : ℕ) (i : Fin 61) : List (Block m) :=
+  ((stripBlocks hd W (width i) k).filter fun b => decide (0 < b.height)).map
+    fun b => ⟨k, i, b⟩
+
+def blocksFor (stages : List (Fin 61)) {m d : ℕ} (hd : d ≤ m) (width : Fin 61 → ℕ) (W : ℕ) : List (Block m) :=
+  (List.range (m / W + 1)).flatMap fun k => stages.flatMap (nonemptyBlocksFor hd width W k)
+
+theorem block_height_posFor (stages : List (Fin 61)) {m d : ℕ} {hd : d ≤ m} {width : Fin 61 → ℕ} {W : ℕ} {b : Block m}
+    (hb : b ∈ blocksFor stages hd width W) : 0 < b.interval.height := by
+  obtain ⟨k, _, hk⟩ := List.mem_flatMap.mp hb
+  obtain ⟨i, _, hi⟩ := List.mem_flatMap.mp hk
+  obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hi
+  exact of_decide_eq_true (List.mem_filter.mp hr).2
+
+/-- Selector setup can read the grid schedule it just produced. Only
+nonempty blocksFor of the eight sparse stages contribute incidences. -/
+def selectorBlockFor (stages : List (Fin 61)) {m : ℕ} (j : GridJobs.Job m) : Option (Block m) :=
+  match j.task with
+  | .pad => none
+  | .block b _ =>
+    if j.stage ∈ stages ∧ 0 < b.height then some ⟨j.strip, j.stage, b⟩ else none
+
+theorem blocks_eq_gridJobsFor (stages : List (Fin 61))
+    (hs : ((List.finRange 61).filter fun i => decide (i ∈ stages)) = stages) {m d : ℕ} (hd : d ≤ m) (width : Fin 61 → ℕ) (W : ℕ) :
+    (GridJobs.jobsFor hd width W).filterMap (selectorBlockFor stages) = blocksFor stages hd width W := by
+  simp only [GridJobs.jobsFor, blocksFor, List.filterMap_flatMap]
+  apply List.flatMap_congr
+  intro k _
+  have part (i : Fin 61) : (GridJobs.stageJobsFor hd width W k i).filterMap (selectorBlockFor stages) =
+      if i ∈ stages then nonemptyBlocksFor hd width W k i else [] := by
+    unfold GridJobs.stageJobsFor
+    simp only [List.filterMap_append, List.filterMap_map, Function.comp_def]
+    have hp (n : ℕ) : (List.replicate n (⟨k, i, .pad⟩ : GridJobs.Job m)).filterMap (selectorBlockFor stages) = [] := by
+      induction n with
+      | zero => rfl
+      | succ n ih => simp only [List.replicate_succ, List.filterMap_cons, selectorBlockFor, ih]
+    rw [hp, List.append_nil]
+    by_cases h : i ∈ stages
+    · rw [ite_eq_left h]
+      simp only [selectorBlockFor, h, true_and, nonemptyBlocksFor]
+      let xs := stripBlocks hd W (width i) k
+      change xs.zipIdx.filterMap (fun b => if 0 < b.1.height then some (⟨k, i, b.1⟩ : Block m) else none) =
+        (xs.filter (fun b => decide (0 < b.height))).map fun b => (⟨k, i, b⟩ : Block m)
+      rw [show (fun b : SubstripInterval m × ℕ =>
+        if 0 < b.1.height then some (⟨k, i, b.1⟩ : Block m) else none) =
+        (fun b : SubstripInterval m => if 0 < b.height then some (⟨k, i, b⟩ : Block m) else none) ∘ Prod.fst
+        from rfl, ← List.filterMap_map, List.zipIdx_map_fst]
+      induction xs with
+      | nil => rfl
+      | cons a as ih =>
+        by_cases h₀ : 0 < a.height <;> simp [h₀, ih]
+    · simp only [selectorBlockFor, h, false_and, ite_false]
+      exact List.filterMap_eq_nil_iff.mpr (fun _ _ => rfl)
+  simp only [part]
+
+  conv_rhs => rw [← hs]
+  generalize List.finRange 61 = is
+  induction is with
+  | nil => rfl
+  | cons i is ih =>
+    by_cases h : i ∈ stages <;> simp [h, ih]
+
+def depthEntriesFor (stages : List (Fin 61)) {m d : ℕ} (hd : d ≤ m) (width : Fin 61 → ℕ) (W : ℕ) (j : Fin m) : List (Entry m) :=
+  (blocksFor stages hd width W).flatMap (Block.atDepth d W j)
+
+theorem blocks_eqFor (stages : List (Fin 61)) {m d : ℕ} (hd : d ≤ m) (width : Fin 61 → ℕ) {W : ℕ} (hW : 0 < W) :
+    (blocksFor stages hd width W).map (Block.toSelectionBlock d W) = gridSelectionFor stages width W (activeDepths m d) := by
+  simp only [blocksFor, gridSelectionFor, partitionStrips, chunkSelectionFor, List.flatMap_map, List.map_flatMap]
+  apply List.flatMap_congr
+  intro k _
+  apply List.flatMap_congr
+  intro i _
+  rw [← stripBlocks_rows hd hW]
+  simp only [nonemptyBlocksFor, List.map_map, List.filter_map, Function.comp_def, interval_nonempty]
+  apply List.map_congr_left
+  intro b _
+  have hcol : innerDepths (depthList (activeDepths m d \ stripRowsWithin (activeDepths m d) W k)) =
+      BlockRecords.outside m d W k := by
+    apply List.map_injective_iff.mpr (Fin.succ_injective m)
+    rw [map_succ_innerDepths _ (depthList_nonzero _)]
+    exact outside_depths m d W k
+  simp only [Block.toSelectionBlock, hcol, SubstripInterval.rows, interval_set]
+
+/-- The arithmetic scan returns the incidences in the exact order consumed by
+the trial descriptors. -/
+theorem depthEntries_eqFor (stages : List (Fin 61)) {m d : ℕ} (hd : d ≤ m) (width : Fin 61 → ℕ) {W : ℕ} (hW : 0 < W) (j : Fin m) :
+    depthEntriesFor stages hd width W j = adjacent (gridSelectionFor stages width W (activeDepths m d)) j := by
+  rw [← scanDepth_eqFor stages width d W j]
+  simp only [depthEntriesFor, blocksFor, scanDepthFor, List.flatMap_assoc]
+  apply List.flatMap_congr
+  intro k _
+  apply List.flatMap_congr
+  intro i _
+  rw [← stripBlocks_rows hd hW]
+  simp only [nonemptyBlocksFor, List.flatMap_map, List.filter_map, Function.comp_def]
+  simp only [interval_nonempty]
+  apply List.flatMap_congr
+  intro b _
+  exact Block.atDepth_eq d W j ⟨k, i, b⟩
+
+private theorem stageJobs_length_leFor {m d : ℕ} (hd : d ≤ m) (width : Fin 61 → ℕ) (W k : ℕ) (i : Fin 61) :
+    (GridJobs.stageJobsFor hd width W k i).length ≤ (stripBlocks hd W (width i) k).length + 3 := by
+  simp only [GridJobs.stageJobsFor, List.length_append, List.length_map, List.length_zipIdx,
+    List.length_replicate]
+  have h := OneTurnStage.padding_lt (stripBlocks hd W (width i) k).length
+  omega
+
+/-- A strip contributes at most three padding descriptors per stage. The
+non-padding descriptors partition the active rows, allowing one empty
+descriptor at the end of each strip and stage. -/
+theorem gridJobs_length_leFor {m d : ℕ} (hd : d ≤ m) (width : Fin 61 → ℕ) {W : ℕ} (hW : 0 < W) :
+    (GridJobs.jobsFor hd width W).length ≤ 305 * (m + 1) := by
+  unfold GridJobs.jobsFor
+  simp only [List.length_flatMap]
+  calc
+    _ ≤ ((List.range (m / W + 1)).map fun k => ((List.finRange 61).map fun i =>
+        (stripBlocks hd W (width i) k).length + 3).sum).sum := by
+      apply List.sum_le_sum
+      intro k _
+      exact List.sum_le_sum fun i _ => stageJobs_length_leFor hd width W k i
+    _ = ((List.finRange 61).map fun i => ((List.range (m / W + 1)).map fun k =>
+        (stripBlocks hd W (width i) k).length + 3).sum).sum := by
+      simp only [← List.sum_toFinset _ List.nodup_range, ← List.sum_toFinset _ (List.nodup_finRange 61)]
+      rw [Finset.sum_comm]
+    _ ≤ ((List.finRange 61).map fun _ => 5 * (m + 1)).sum := by
+      apply List.sum_le_sum
+      intro i _
+      rw [List.sum_map_add]
+      have ha := stripBlocks_total hd hW (width i)
+      have hb : ((List.range (m / W + 1)).map fun _ => (3 : ℕ)).sum = 3 * (m / W + 1) := by
+        simp [Nat.mul_comm]
+      rw [hb]
+      have hc := Nat.div_le_self m W
+      omega
+    _ = _ := by
+      change ((List.finRange 61).map (Function.const _ (5 * (m + 1)))).sum = _
+      simp only [List.map_const, List.sum_replicate, List.length_finRange, nsmul_eq_mul]
+      ring
+
 end Rubik.Cube.Slotnet61.GeometryEnumeration
