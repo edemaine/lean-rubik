@@ -130,4 +130,79 @@ theorem exec {w origin m j base n : ℕ} (x : Data 18) (h : Inputs x origin m j 
     (hyr _ (by decide)).trans h₃, ?_, hyf⟩
   simpa only [fields, List.map_cons, List.map_nil, h₂, h₃, h₄] using hym
 
+structure InputsFor (x : Data 18) (cap : ℕ) (origin m j base n : ℕ) : Prop where
+  fromInc : x.regs incBase = base
+  toInc : x.regs incEnd = base + 4 * n
+  alphabet : x.regs letterCount = letters
+  row : x.regs depth = j
+  termStride : x.regs termWords = 4 * cap
+  selectorStride : x.regs selectorWords = 2 * cap
+  termStart : x.regs terms = (DepthPass.selectorStart origin m + m * (2 * cap))
+  selectorStart : x.regs selectors = DepthPass.selectorStart origin m
+  base : x.regs originReg = origin
+  c1 : x.regs one = 1
+  c3 : x.regs three = 3
+  c4 : x.regs four = 4
+
+def termBaseFor (cap origin m j : ℕ) := selectorStart origin m + m * (2 * cap) + j * (4 * cap)
+
+def selectorBaseFor (cap origin m j : ℕ) := selectorStart origin m + j * (2 * cap)
+
+private theorem count_execFor {w cap origin m j base n : ℕ} (x : Data 18) (h : InputsFor x cap origin m j base n)
+    (hn : Fits w (4 * n)) (hc : Fits w (n * letters)) :
+    ExecWithin w countCode x (x.set count (n * letters)) 3 := by
+  have he : base + 4 * n - base = 4 * n := Nat.add_sub_cancel_left ..
+  have hd : (4 * n) / 4 = n := by omega
+  have hf : Fits w n := hn.of_le (by omega)
+  unfold countCode
+  ram_eval [h.toInc, h.fromInc, h.c4, h.alphabet, he, hd, hn, hf, hc, Data.set_set]
+
+private theorem address_execFor {w cap origin m j base n : ℕ} (x : Data 18) (h : InputsFor x cap origin m j base n)
+    (ht : Fits w (termBaseFor cap origin m j)) (hs : Fits w (selectorBaseFor cap origin m j))
+    (hd : Fits w (origin + 3 * j)) :
+    let t := termBaseFor cap origin m j
+    let s := selectorBaseFor cap origin m j
+    let p := origin + 3 * j
+    ExecWithin w addressCode x (((x.set termAddr t).set selectorAddr s).set dest p) 6 := by
+  intro t s p
+  let a := x.set termAddr t
+  let b := a.set selectorAddr s
+  have ha : ExecWithin w (affine termAddr terms termWords) x a 2 :=
+    affine_exec x _ _ _ (by decide) h.row h.termStart h.termStride ht
+  have hb : ExecWithin w (affine selectorAddr selectors selectorWords) a b 2 :=
+    affine_exec a _ _ _ (by decide) (by simpa +decide [a] using h.row)
+      (by simpa +decide [a] using h.selectorStart) (by simpa +decide [a] using h.selectorStride) hs
+  have hc : ExecWithin w (affine dest originReg three) b (b.set dest p) 2 := by
+    have hf : Fits w (origin + j * 3) := by rwa [Nat.mul_comm j]
+    have ht := affine_exec b dest originReg three (by decide) (by simpa +decide [b, a] using h.row)
+      (by simpa +decide [b, a] using h.base) (by simpa +decide [b, a] using h.c3) hf
+    simpa only [p, Nat.mul_comm j] using ht
+  exact ha.seq (hb.seq hc)
+
+/-- Emit a depth header in 16 instructions. The computed pointers and term
+count can be passed directly to the generator of the trial headers. -/
+theorem execFor {w cap origin m j base n : ℕ} (x : Data 18) (h : InputsFor x cap origin m j base n)
+    (hn : Fits w (4 * n)) (hc : Fits w (n * letters)) (ht : Fits w (termBaseFor cap origin m j))
+    (hs : Fits w (selectorBaseFor cap origin m j)) (hd : Fits w (origin + 3 * j + 3)) :
+    ∃ y, ExecWithin w code x y 16 ∧ y.regs count = n * letters ∧
+      y.regs termAddr = termBaseFor cap origin m j ∧ y.regs selectorAddr = selectorBaseFor cap origin m j ∧
+      Block.HoldsList (origin + 3 * j) [termBaseFor cap origin m j, selectorBaseFor cap origin m j, n * letters] y.mem ∧
+      ∀ a, a < origin + 3 * j ∨ origin + 3 * j + 3 ≤ a → y.mem a = x.mem a := by
+  let s := x.set count (n * letters)
+  have ha : ExecWithin w countCode x s 3 := count_execFor x h hn hc
+  have hr : InputsFor s cap origin m j base n := by
+    cases h
+    constructor <;> assumption
+  let t := (((s.set termAddr (termBaseFor cap origin m j)).set selectorAddr (selectorBaseFor cap origin m j)).set dest (origin + 3 * j))
+  have hb : ExecWithin w addressCode s t 6 := address_execFor s hr ht hs (hd.of_le (Nat.le_add_right ..))
+  have h₁ : t.regs one = 1 := by simpa +decide [t, s] using h.c1
+  have h₂ : t.regs termAddr = termBaseFor cap origin m j := by simp +decide [t]
+  have h₃ : t.regs selectorAddr = selectorBaseFor cap origin m j := by simp +decide [t]
+  have h₄ : t.regs count = n * letters := by simp +decide [t, s]
+  obtain ⟨y, hy, _, hym, hyf, hyr⟩ := RAMDescriptorWriter.store_exec dest one t fields
+    (Data.set_regs_self ..) h₁ (by decide) (by decide) hd
+  refine ⟨y, ha.seq (hb.seq hy), (hyr _ (by decide)).trans h₄, (hyr _ (by decide)).trans h₂,
+    (hyr _ (by decide)).trans h₃, ?_, hyf⟩
+  simpa only [fields, List.map_cons, List.map_nil, h₂, h₃, h₄] using hym
+
 end Rubik.Cube.Slotnet61.DepthHeaderSetup

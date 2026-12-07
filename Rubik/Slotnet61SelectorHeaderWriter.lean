@@ -371,4 +371,174 @@ theorem exec {w out : ℕ} (p : Parameters) (x : Data 43) (hr : Registers x p) (
     have hne : i ≠ dest := fun he => by subst i; change 0 < 0 at hpos; omega
     exact (hyreg i hne).trans (hcr i hi)
 
+/-- The fixed score factors and per-depth capacity of a selector. -/
+structure Config where
+  capacity : ℕ → ℕ
+  onValue : ℕ
+  offValue : ℕ
+  unsetValue : Fin 61 → ℕ
+
+def Parameters.termBaseFor (p : Parameters) (cfg : Config) : ℕ :=
+  selectorStart p.origin p.m + p.m * (2 * cfg.capacity p.m) + p.depth * (4 * cfg.capacity p.m)
+
+def Parameters.selectorBaseFor (p : Parameters) (cfg : Config) : ℕ :=
+  selectorStart p.origin p.m + p.depth * (2 * cfg.capacity p.m)
+
+def Parameters.wordsFor (p : Parameters) (cfg : Config) : List ℕ :=
+  [0, 24, p.orbitEnd, 1, 6, 0, (decide (p.depth < p.column)).toNat, p.columnRank, p.candidate,
+    letters, 6 ^ 24, p.table, p.termBaseFor cfg + 4 * p.trial, p.selectorBaseFor cfg + 2 * p.trial,
+    p.cache, p.choice, p.columnRank, (decide (p.column ≠ p.depth)).toNat, p.score,
+    p.stage.val, cfg.unsetValue p.stage, cfg.onValue, cfg.offValue, 1, 2]
+
+structure RegistersFor (cfg : Config) (x : Data 43) (p : Parameters) : Prop where
+  c0 : x.regs zero = 0
+  c1 : x.regs one = 1
+  c2 : x.regs two = 2
+  c4 : x.regs four = 4
+  c6 : x.regs six = 6
+  c24 : x.regs colors = 24
+  cLetters : x.regs alphabet = letters
+  cOrbit : x.regs orbits = 6 ^ 24
+  cOn : x.regs onWord = cfg.onValue
+  cOff : x.regs offWord = cfg.offValue
+  hSide : x.regs side = p.m
+  hRaw : x.regs raw = p.raw
+  hRoutes : x.regs routes = p.table
+  hDepth : x.regs depth = p.depth
+  hCandidate : x.regs candidate = p.candidate
+  hTerms : x.regs terms = p.terms
+  hOffset : x.regs offset = p.offset
+  hStage : x.regs stage = p.stage.val
+  hFirst : x.regs first = p.first
+  hColumn : x.regs column = p.column
+  hRank : x.regs columnRank = p.columnRank
+  hScore : x.regs score = p.score
+  hUnset : x.regs unsetWord = cfg.unsetValue p.stage
+  hCache : x.regs cacheBase = cacheStart p.origin p.m
+  hTerm : x.regs termBase = p.termBaseFor cfg
+  hSelector : x.regs selectorBase = p.selectorBaseFor cfg
+  hRankBase : x.regs rankBase = p.origin + 3 * p.m
+  hFixed : x.regs fixedBase = p.origin + 4 * p.m
+
+structure SpaceFor (cfg : Config) (w : ℕ) (p : Parameters) : Prop where
+  raw : Fits w p.orbitEnd
+  cache : Fits w p.cache
+  term : Fits w (p.termBaseFor cfg + 4 * p.trial)
+  selector : Fits w (p.selectorBaseFor cfg + 2 * p.trial)
+  choice : Fits w p.choice
+
+private theorem orbit_execFor (cfg : Config) {w : ℕ} (p : Parameters) (x : Data 43) (hr : RegistersFor cfg x p)
+    (hs : Fits w p.orbitEnd) :
+    ∃ y, ExecWithin w orbitAddress x y 6 ∧ y.regs orbitLast = p.orbitEnd ∧ y.mem = x.mem ∧
+      ∀ i : Fin 43, i ≠ orbitLast → i ≠ lastOffset → y.regs i = x.regs i := by
+  let o := p.column * p.m + p.depth
+  have h₁ : Fits w (p.column * p.m) := hs.of_le (by unfold Parameters.orbitEnd; omega)
+  have h₂ : Fits w o := hs.of_le (by unfold Parameters.orbitEnd; dsimp [o]; omega)
+  have h₃ : Fits w (o * 24) := hs.of_le (by unfold Parameters.orbitEnd; dsimp [o]; omega)
+  have h₄ : Fits w (o * 24 + p.raw) := hs.of_le (by unfold Parameters.orbitEnd; dsimp [o]; omega)
+  have h₅ : Fits w 23 := hs.of_le (by unfold Parameters.orbitEnd; omega)
+  have h₆ : o * 24 + p.raw + 23 = p.orbitEnd := by unfold Parameters.orbitEnd o; ring
+  let y := (x.set orbitLast (p.column * p.m)).set orbitLast o |>.set orbitLast (o * 24)
+    |>.set orbitLast (o * 24 + p.raw) |>.set lastOffset 23 |>.set orbitLast p.orbitEnd
+  have he : ExecWithin w orbitAddress x y 6 := by
+    unfold orbitAddress
+    ram_eval [y, o, hr.hColumn, hr.hSide, hr.hDepth, hr.c24, hr.hRaw, hr.c1,
+      h₁, h₂, h₃, h₄, h₅, h₆, hs]
+  exact ⟨y, he, by simp [y], rfl, fun i hi hj => by simp only [y, Data.set_regs_of_ne hi, Data.set_regs_of_ne hj]⟩
+
+private theorem address_execFor (cfg : Config) {w : ℕ} (p : Parameters) (x : Data 43) (hr : RegistersFor cfg x p)
+    (hs : SpaceFor cfg w p) (hm : 0 < p.m) :
+    ∃ y, ExecWithin w addresses x y 19 ∧
+      y.regs orbitLast = p.orbitEnd ∧ y.regs cacheAddr = p.cache ∧
+      y.regs termAddr = p.termBaseFor cfg + 4 * p.trial ∧ y.regs selectorAddr = p.selectorBaseFor cfg + 2 * p.trial ∧
+      y.mem = x.mem ∧ ∀ i : Fin 43, i.val < 29 → y.regs i = x.regs i := by
+  obtain ⟨a, ha, hao, ham, har⟩ := orbit_execFor cfg p x hr hs.raw
+  have hletters : 0 < letters := by rw [letters_eq]; exact Fintype.card_pos
+  have haReg (i : Fin 43) (hi : i.val < 29) : a.regs i = x.regs i := by
+    have hne (j : Fin 43) (hj : 29 ≤ j.val) : i ≠ j := fun he => by
+      have := congrArg Fin.val he
+      omega
+    exact har i (hne orbitLast (by decide)) (hne lastOffset (by decide))
+  obtain ⟨b, hb, hbc, hbm, hbr⟩ := score_exec a hm hletters ((haReg _ (by decide)).trans hr.hSide)
+    ((haReg _ (by decide)).trans hr.hStage) ((haReg _ (by decide)).trans hr.hFirst)
+    ((haReg _ (by decide)).trans hr.hColumn) ((haReg _ (by decide)).trans hr.hRank)
+    ((haReg _ (by decide)).trans hr.cLetters) ((haReg _ (by decide)).trans hr.hCache) hs.cache
+  have hbReg (i : Fin 43) (hi : i.val < 29) : b.regs i = x.regs i :=
+    (hbr i (fun he => by subst i; change 30 < 29 at hi; omega)).trans (haReg i hi)
+  obtain ⟨y, hy, hterm, hsel, hym, hyr⟩ := trial_exec b ((hbReg _ (by decide)).trans hr.hTerm)
+    ((hbReg _ (by decide)).trans hr.hSelector) ((hbReg _ (by decide)).trans hr.hTerms)
+    ((hbReg _ (by decide)).trans hr.hCandidate) ((hbReg _ (by decide)).trans hr.hOffset)
+    ((hbReg _ (by decide)).trans hr.c4) ((hbReg _ (by decide)).trans hr.c2) hs.term hs.selector
+  refine ⟨y, ha.seq (hb.seq hy), ?_, ?_, hterm, hsel, hym.trans (hbm.trans ham), ?_⟩
+  · exact (hyr _ (by decide) (by decide) (by decide)).trans ((hbr _ (by decide)).trans hao)
+  · exact (hyr _ (by decide) (by decide) (by decide)).trans hbc
+  · intro i hi
+    have hne (j : Fin 43) (hj : 29 ≤ j.val) : i ≠ j := fun he => by
+      have := congrArg Fin.val he
+      omega
+    exact (hyr i (hne trialIndex (by decide)) (hne termAddr (by decide)) (hne selectorAddr (by decide))).trans
+      (hbReg i hi)
+
+/-- Produce the exact selector record in a bounded number of instructions. -/
+theorem execFor (cfg : Config) {w out : ℕ} (p : Parameters) (x : Data 43) (hr : RegistersFor cfg x p) (hs : SpaceFor cfg w p)
+    (hm : 0 < p.m) (ho : x.regs dest = out) (hfit : Fits w (out + 25)) :
+    ∃ y, ExecWithin w code x y 77 ∧ y.regs dest = out + 25 ∧ Block.HoldsList out (p.wordsFor cfg) y.mem ∧
+      (∀ a, a < out ∨ out + 25 ≤ a → y.mem a = x.mem a) ∧
+      ∀ i : Fin 43, 0 < i.val → i.val < 29 → y.regs i = x.regs i := by
+  obtain ⟨a, ha, hao, hac, hat, has, ham, har⟩ := address_execFor cfg p x hr hs hm
+  let b := a.set beforeColumn (decide (p.depth < p.column)).toNat
+  let c := (b.set choiceAddr p.choice).set isRow (decide (p.column ≠ p.depth)).toNat
+  have hb : ExecWithin w orderCode a b 3 :=
+    order_exec p a ((har depth (by decide)).trans hr.hDepth) ((har column (by decide)).trans hr.hColumn)
+      ((har zero (by decide)).trans hr.c0) ((har one (by decide)).trans hr.c1)
+  have hbr (i : Fin 43) (hi : i.val < 29) : b.regs i = x.regs i := by
+    have hne : i ≠ beforeColumn := fun he => by subst i; change 34 < 29 at hi; omega
+    exact (Data.set_regs_of_ne hne _).trans (har i hi)
+  have hc : ExecWithin w choiceCode b c 4 := choice_exec p b
+    ((hbr depth (by decide)).trans hr.hDepth) ((hbr column (by decide)).trans hr.hColumn)
+    ((hbr candidate (by decide)).trans hr.hCandidate) ((hbr fixedBase (by decide)).trans hr.hFixed)
+    ((hbr rankBase (by decide)).trans hr.hRankBase) ((hbr zero (by decide)).trans hr.c0)
+    ((hbr one (by decide)).trans hr.c1) hs.choice
+  have hcr (i : Fin 43) (hi : i.val < 29) : c.regs i = x.regs i := by
+    have hne (j : Fin 43) (hj : 29 ≤ j.val) : i ≠ j := fun he => by
+      have := congrArg Fin.val he
+      omega
+    simp only [c, Data.set_regs_of_ne (hne choiceAddr (by decide)), Data.set_regs_of_ne (hne isRow (by decide))]
+    exact hbr i hi
+  have hzero := (hcr zero (by decide)).trans hr.c0
+  have hone := (hcr one (by decide)).trans hr.c1
+  have htwo := (hcr two (by decide)).trans hr.c2
+  have hsix := (hcr six (by decide)).trans hr.c6
+  have hcolors := (hcr colors (by decide)).trans hr.c24
+  have habc := (hcr alphabet (by decide)).trans hr.cLetters
+  have horbits := (hcr orbits (by decide)).trans hr.cOrbit
+  have hon := (hcr onWord (by decide)).trans hr.cOn
+  have hoff := (hcr offWord (by decide)).trans hr.cOff
+  have hroute := (hcr routes (by decide)).trans hr.hRoutes
+  have hcol := (hcr columnRank (by decide)).trans hr.hRank
+  have hcand := (hcr candidate (by decide)).trans hr.hCandidate
+  have hscore := (hcr score (by decide)).trans hr.hScore
+  have hstage := (hcr stage (by decide)).trans hr.hStage
+  have hunset := (hcr unsetWord (by decide)).trans hr.hUnset
+  have hOrbit : c.regs orbitLast = p.orbitEnd := by simpa +decide [c, b] using hao
+  have hCache : c.regs cacheAddr = p.cache := by simpa +decide [c, b] using hac
+  have hTerm : c.regs termAddr = p.termBaseFor cfg + 4 * p.trial := by simpa +decide [c, b] using hat
+  have hSelect : c.regs selectorAddr = p.selectorBaseFor cfg + 2 * p.trial := by simpa +decide [c, b] using has
+  have hOrder : c.regs beforeColumn = (decide (p.depth < p.column)).toNat := by simp +decide [c, b]
+  have hChoice : c.regs choiceAddr = p.choice := by simp +decide [c]
+  have hRow : c.regs isRow = (decide (p.column ≠ p.depth)).toNat := by simp [c]
+  have hvalues : fields.map c.regs = p.wordsFor cfg := by
+    simp only [fields, List.map_cons, List.map_nil, hzero, hone, htwo, hsix, hcolors, habc, horbits, hon,
+      hoff, hroute, hcol, hcand, hscore, hstage, hunset, hOrbit, hCache, hTerm, hSelect, hOrder, hChoice,
+      hRow, Parameters.wordsFor, Parameters.orbitEnd, Parameters.cache, Parameters.choice,
+      Parameters.trial]
+  obtain ⟨y, hy, hyd, hmem, hframe, hyreg⟩ := RAMDescriptorWriter.store_exec dest one c fields
+    ((hcr dest (by decide)).trans ho) ((hcr one (by decide)).trans hr.c1) (by decide) (by decide) hfit
+  refine ⟨y, ha.seq (hb.seq (hc.seq hy)), hyd, hvalues ▸ hmem, ?_, ?_⟩
+  · have hcm : c.mem = x.mem := ham
+    simpa only [hcm, show fields.length = 25 from rfl] using hframe
+  · intro i hpos hi
+    have hne : i ≠ dest := fun he => by subst i; change 0 < 0 at hpos; omega
+    exact (hyreg i hne).trans (hcr i hi)
+
 end Rubik.Cube.Slotnet61.SelectorHeaderWriter
