@@ -278,6 +278,25 @@ private theorem regular_patterns_le {m u : ℕ} (q : Board (Fin m) (Fin m)) (t :
     (fun j hj => (blockRequest_score base hu t j).trans_le
       (score_le_of_not_exceptional q t h hu j (mem_filter.mp hj).2)))
 
+theorem first_patterns_le {m u : ℕ} (q : Board (Fin m) (Fin m)) (t : ℕ)
+    (h : ∀ i j, valid (q i j) = true) (hu : 0 < u) (hu64 : 64 ≤ u) :
+    ((univ : Finset (Fin m)).image
+      (columnPattern (first (prepared q u) hu) (stripRows m (wide u) t))).card ≤
+      2 ^ dense u + (exceptionalCols q u t).card := by
+  let rows := stripRows m (wide u) t
+  let hit := first (prepared q u) hu
+  let pat := columnPattern hit rows
+  let good := (univ : Finset (Fin m)).filter fun j => j ∉ exceptionalCols q u t
+  let bad := exceptionalCols q u t
+  have hpart : univ.image pat ⊆ good.image pat ∪ bad.image pat := by
+    intro p hp
+    obtain ⟨j, _, rfl⟩ := mem_image.mp hp
+    by_cases hj : j ∈ bad
+    · exact mem_union_right _ (mem_image_of_mem _ hj)
+    · exact mem_union_left _ (mem_image_of_mem _ (mem_filter.mpr ⟨mem_univ _, hj⟩))
+  exact (card_le_card hpart).trans ((card_union_le _ _).trans
+      (Nat.add_le_add (regular_patterns_le q t h hu hu64) card_image_le))
+
 private theorem wide_pass_le {m u : ℕ} (q : Board (Fin m) (Fin m)) (t : ℕ)
     (h : ∀ i j, valid (q i j) = true) (hu : 0 < u) (hu64 : 64 ≤ u) :
     ((presentPass (first (prepared q u) hu) (stripRows m (wide u) t)).length : ℝ) ≤
@@ -285,18 +304,9 @@ private theorem wide_pass_le {m u : ℕ} (q : Board (Fin m) (Fin m)) (t : ℕ)
   let rows := stripRows m (wide u) t
   let hit := first (prepared q u) hu
   let pat := columnPattern hit rows
-  let good := (univ : Finset (Fin m)).filter fun j => j ∉ exceptionalCols q u t
   let bad := exceptionalCols q u t
   have hr : rows.card ≤ wide u := stripRows_card_le _ _ _ (by unfold wide; omega)
-  have hpart : univ.image pat ⊆ good.image pat ∪ bad.image pat := by
-    intro p hp
-    obtain ⟨j, _, rfl⟩ := mem_image.mp hp
-    by_cases hj : j ∈ bad
-    · exact mem_union_right _ (mem_image_of_mem _ hj)
-    · exact mem_union_left _ (mem_image_of_mem _ (mem_filter.mpr ⟨mem_univ _, hj⟩))
-  have hpat : (univ.image pat).card ≤ 2 ^ dense u + bad.card :=
-    (card_le_card hpart).trans ((card_union_le _ _).trans
-      (Nat.add_le_add (regular_patterns_le q t h hu hu64) card_image_le))
+  have hpat : (univ.image pat).card ≤ 2 ^ dense u + bad.card := first_patterns_le q t h hu hu64
   have hb := (pass_length hit rows).trans
     (by gcongr : m + 4 * rows.card * (univ.image pat).card ≤ m + 4 * wide u * (2 ^ dense u + bad.card))
   calc
