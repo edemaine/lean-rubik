@@ -15,14 +15,7 @@ def rare_stages():
     }
 
 
-def emit_count(inputs, source, phase, index, size, length, offset, stages):
-    directory = source / "Rubik" / f"Slotnet61Certificate{phase}"
-    module = f"Rubik.Slotnet61Certificate{phase}.Packet{index:02}"
-    namespace = f"Rubik.Cube.Slotnet61.Lookahead.Certificate{phase}.Packet{index:02}"
-    file = inputs / f"{phase}-{index:02}.bin"
-    packet = file.read_bytes()
-    stride = (size + 7) // 8
-    assert len(packet) == length * stride
+def count_proofs(size, length, offset, stages, plane):
     block = []
     proofs = []
     mask = (1 << size) - 1
@@ -31,13 +24,28 @@ def emit_count(inputs, source, phase, index, size, length, offset, stages):
             block.append(0)
             continue
         _, complement = stages[offset + i]
-        raw = int.from_bytes(packet[stride * i : stride * (i + 1)], "little") & mask
+        raw = plane(i) & mask
         count = raw.bit_count() if complement == "false" else size - raw.bit_count()
         block.append(count)
         proofs.append(f"""theorem branch{i} :
     packetBranchCount {size} (acts[{i}]?.getD 0) {complement} = {count} := by
   decide +kernel
 """)
+    return "\n".join(proofs), block
+
+
+def emit_count(inputs, source, phase, index, size, length, offset, stages):
+    directory = source / "Rubik" / f"Slotnet61Certificate{phase}"
+    module = f"Rubik.Slotnet61Certificate{phase}.Packet{index:02}"
+    namespace = f"Rubik.Cube.Slotnet61.Lookahead.Certificate{phase}.Packet{index:02}"
+    file = inputs / f"{phase}-{index:02}.bin"
+    packet = file.read_bytes()
+    stride = (size + 7) // 8
+    assert len(packet) == length * stride
+    proofs, block = count_proofs(
+        size, length, offset, stages,
+        lambda i: int.from_bytes(packet[stride * i : stride * (i + 1)], "little"),
+    )
     head = f"""module
 
 public import {module}
@@ -52,7 +60,7 @@ set_option maxRecDepth 65536
 
 """
     p = directory / f"Count{index:02}.lean"
-    p.write_text(head + "\n".join(proofs) + f"\nend {namespace}\n", encoding="utf-8", newline="\n")
+    p.write_text(head + proofs + f"\nend {namespace}\n", encoding="utf-8", newline="\n")
     return p.relative_to(source).as_posix(), block
 
 
@@ -60,9 +68,11 @@ def namespace(phase, index):
     return f"Certificate{phase}.Packet{index:02}"
 
 
-def emit_phase(output, stages, counts, phase, name, offset):
+def emit_phase(output, stages, counts, phase, name, offset, grouped=False):
+    packet_module = "Packet" if grouped else "Count"
+    certificate = f"Slotnet61{'Grouped' if grouped else ''}Certificate{phase}"
     imports = "\n".join(
-        f"public import Rubik.Slotnet61Certificate{phase}.Count{index:02}"
+        f"public import Rubik.{certificate}.{packet_module}{index:02}"
         for index in range(70)
     )
     lines = [f"""module
@@ -85,12 +95,17 @@ noncomputable def {name}Choices (j : Fin paletteSize) : List Nat :=
     for index in range(70):
         lines.append(f"  | {index} => {namespace(phase, index)}.acts")
     lines.append("  | _ => []")
+    predicate = ("FirstPacketValid j (firstChoices j)" if phase == 24 else
+                 "secondPacketCheck j.val (secondChoices j) = true")
     lines.append(f"""
 theorem {name}Valid (j : Fin paletteSize) :
-    {name}PacketCheck j.val ({name}Choices j) = true := by
+    {predicate} := by
   fin_cases j""")
     for index in range(70):
-        lines.append(f"  · exact {namespace(phase, index)}.valid")
+        proof = f"{namespace(phase, index)}.valid"
+        if phase == 24 and not grouped:
+            proof = f"FirstPacketValid.ofCheck {proof}"
+        lines.append(f"  · exact {proof}")
     for i, (numerator, complement) in stages.items():
         if (i < 31) != (offset == 0):
             continue
@@ -126,15 +141,18 @@ theorem {name}Counts (i : Fin 61) (hi : {condition}) (hs : (parameters i).limit 
         lines.append("    subst i")
         lines.append(f"    exact count{i}")
     lines.append("\nend Rubik.Cube.Slotnet61.Lookahead.Certified\n")
-    path = output / "Rubik" / f"Slotnet61Certificate{phase}" / "All.lean"
+    path = output / "Rubik" / certificate / "All.lean"
     path.write_text("\n".join(lines), encoding="utf-8", newline="\n")
 
 
-def emit_assembly(output, stages, counts):
-    emit_phase(output, stages, counts[24], 24, "first", 0)
+def emit_assembly(output, stages, counts, grouped_first=False):
+    emit_phase(output, stages, counts[24], 24, "first", 0, grouped_first)
     emit_phase(output, stages, counts[16], 16, "second", 31)
     path = output / "Rubik" / "Slotnet61LookaheadCertified.lean"
-    path.write_bytes(Path(__file__).with_name("Certified.lean").read_bytes())
+    text = Path(__file__).with_name("Certified.lean").read_text(encoding="utf-8")
+    if not grouped_first:
+        text = text.replace("Rubik.Slotnet61GroupedCertificate24.All", "Rubik.Slotnet61Certificate24.All")
+    path.write_text(text, encoding="utf-8", newline="\n")
 
 
 def main():

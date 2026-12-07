@@ -10,6 +10,7 @@
 #include <iostream>
 #include <numeric>
 #include <sstream>
+#include <string>
 #include <vector>
 
 using U = std::uint32_t;
@@ -24,6 +25,7 @@ std::vector<U> mask(programs), group(programs);
 std::vector<std::uint16_t> permutation(programs);
 std::vector<U> offset(population + 1), words(programs);
 std::vector<std::array<std::uint8_t, paletteSize>> image(40320);
+std::array<U, 40320> labels;
 std::vector<U> permutationCode(programs);
 std::array<U, 128> endMask;
 std::array<int, 256> paletteIndex;
@@ -73,6 +75,7 @@ void prepare() {
         U code = 0;
         for (int i = 0; i < 8; ++i)
             code |= U(p[i]) << (3 * i);
+        labels[index] = code;
         permutationCode[code] = index;
         for (int i = 0; i < paletteSize; ++i) {
             U bits = 0;
@@ -160,8 +163,64 @@ void choose_routes(const Cost &weights, std::vector<U> &witness) {
     }
 }
 
+constexpr std::size_t bytes = (population + 7) / 8;
+
+void set_bitplanes(std::vector<std::uint8_t> &packet, U word, int offset, int lane) {
+    for (; word; word &= word - 1)
+        packet[bytes * (offset + std::countr_zero(word)) + lane / 8] |= 1u << (lane % 8);
+}
+
+void write_packet(const std::filesystem::path &dir, const char *prefix, int index,
+                  const std::vector<std::uint8_t> &packet) {
+    std::ostringstream filename;
+    filename << prefix << std::setfill('0') << std::setw(2) << index << ".bin";
+    std::ofstream out(dir / filename.str(), std::ios::binary);
+    out.write(reinterpret_cast<const char *>(packet.data()), packet.size());
+    assert(out);
+}
+
+void write_grouped(const std::filesystem::path &dir, const std::vector<U> &witness) {
+    constexpr U splitterMask = programs - 1;
+    std::array<std::vector<std::uint8_t>, 8> splitPackets;
+    std::array<std::vector<std::uint8_t>, paletteSize> palettePackets;
+    for (auto &packet : splitPackets)
+        packet.resize(bytes * (24 + 3 * 8));
+    for (auto &packet : palettePackets)
+        packet.resize(bytes * (3 + 7));
+    for (int lane = 0; lane < population; ++lane) {
+        std::array<U, 8> routes;
+        int count = 0;
+        for (int j = 0; j < paletteSize; ++j) {
+            const U word = witness[std::size_t(lane) * paletteSize + j];
+            const U route = word & splitterMask;
+            const int slot = std::find(routes.begin(), routes.begin() + count, route) - routes.begin();
+            if (slot == count) {
+                assert(count < int(routes.size()));
+                routes[count++] = route;
+            }
+            set_bitplanes(palettePackets[j], slot | ((word >> 24) << 3), 0, lane);
+        }
+        // Each unused slot reuses a valid route so the same check applies to the whole packet.
+        for (int s = count; s < int(routes.size()); ++s)
+            routes[s] = routes[0];
+        for (int s = 0; s < int(routes.size()); ++s) {
+            const U route = routes[s];
+            set_bitplanes(splitPackets[s], route, 0, lane);
+            const U code = labels[permutation[route]];
+            for (int wire = 0; wire < 8; ++wire)
+                for (int bit = 0; bit < 3; ++bit)
+                    if ((code >> (3 * wire + bit)) & 1)
+                        set_bitplanes(splitPackets[s], 1, 24 + bit * 8 + wire, lane);
+        }
+    }
+    for (int s = 0; s < int(splitPackets.size()); ++s)
+        write_packet(dir, "24-slot-", s, splitPackets[s]);
+    for (int j = 0; j < paletteSize; ++j)
+        write_packet(dir, "24-palette-", j, palettePackets[j]);
+}
+
 int main(int argc, char **argv) {
-    assert(argc == 2);
+    assert(argc == 2 || (argc == 3 && std::string(argv[2]) == "--grouped"));
     read_net(split);
     read_net(finish);
     Cost weights;
@@ -171,20 +230,16 @@ int main(int argc, char **argv) {
     prepare();
     std::vector<U> witness(std::size_t(population) * paletteSize);
     choose_routes(weights, witness);
-    constexpr std::size_t bytes = (population + 7) / 8;
     std::filesystem::create_directories(argv[1]);
+    if (argc == 3) {
+        write_grouped(argv[1], witness);
+        return 0;
+    }
     for (int j = 0; j < paletteSize; ++j) {
-        std::ostringstream filename;
-        filename << "24-" << std::setfill('0') << std::setw(2) << j << ".bin";
-        std::ofstream out(std::filesystem::path(argv[1]) / filename.str(), std::ios::binary);
         std::vector<std::uint8_t> packet(bytes * 31);
-        for (int r = 0; r < population; ++r) {
-            U word = witness[std::size_t(r) * paletteSize + j];
-            for (; word; word &= word - 1)
-                packet[bytes * std::countr_zero(word) + r / 8] |= 1u << (r % 8);
-        }
-        out.write(reinterpret_cast<const char *>(packet.data()), packet.size());
-        assert(out);
+        for (int r = 0; r < population; ++r)
+            set_bitplanes(packet, witness[std::size_t(r) * paletteSize + j], 0, r);
+        write_packet(argv[1], "24-", j, packet);
     }
     return 0;
 }

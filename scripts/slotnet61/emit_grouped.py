@@ -1,0 +1,175 @@
+"""Emit the shared splitter and per-palette checks for the 24-wire phase."""
+
+from pathlib import Path
+
+from emit_counts import count_proofs
+
+
+SIZE = 735471
+STRIDE = (SIZE + 7) // 8
+MASK = (1 << SIZE) - 1
+DIRECTORY = Path("Rubik/Slotnet61GroupedCertificate24")
+MODULE = "Rubik.Slotnet61GroupedCertificate24"
+NAMESPACE = "Rubik.Cube.Slotnet61.Lookahead.Certificate24"
+
+
+def planes(path, count):
+    data = path.read_bytes()
+    if len(data) != count * STRIDE:
+        raise ValueError(f"Wrong number of planes in {path}")
+    return [
+        int.from_bytes(data[i:i + STRIDE], "little")
+        for i in range(0, len(data), STRIDE)
+    ]
+
+
+def write(source, name, code):
+    module = DIRECTORY / (name + ".lean")
+    path = source / module
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(code, encoding="utf-8", newline="\n")
+    return module
+
+
+def emit_slot(inputs, source, index):
+    name = f"Slot{index:02}"
+    path = inputs / f"24-slot-{index:02}.bin"
+    namespace = f"{NAMESPACE}.{name}"
+    return write(source, name, f"""module
+
+public import Rubik.Slotnet61LookaheadGroupedPlanes
+import Mathlib.Tactic
+meta import Rubik.Slotnet61LookaheadPacket
+
+@[expose] public section
+
+namespace {namespace}
+
+open Grouped
+
+set_option maxHeartbeats 0
+set_option maxRecDepth 65536
+
+noncomputable def data : List Nat := choice_packet% "{path.as_posix()}" {SIZE} 48
+
+noncomputable def split : List Nat := data.take 24
+
+noncomputable def labels (k : Fin 3) : Nat :=
+  encodePlanes (n := 8) firstPacketSize fun i => data[24 + 8 * k.val + i.val]?.getD 0
+
+theorem length_eq : split.length = 24 := rfl
+
+theorem marked : runPacked firstPacketSize split24 split markedInput = markedOutput := by
+  rw [← runPackedStrict_eq]
+  decide +kernel
+
+theorem labels_eq (k : Fin 3) :
+    headPlane firstPacketSize (runPacked firstPacketSize split24 split (taggedInput k)) = labels k := by
+  rw [← runPackedStrict_eq]
+  fin_cases k <;> decide +kernel
+
+end {namespace}
+""")
+
+
+def emit_bank(source):
+    names = [f"Slot{i:02}" for i in range(8)]
+    imports = "\n".join(f"public import {MODULE}.{name}" for name in names)
+    splits = ", ".join(f"{name}.split" for name in names)
+    labels = ", ".join(f"{name}.labels" for name in names)
+    checks = "\n".join(
+        f"  · intro s; fin_cases s\n"
+        + "\n".join(f"    · exact {name}.{field}" for name in names)
+        for field in ("length_eq", "marked", "labels_eq")
+    )
+    return write(source, "Bank", f"""module
+
+{imports}
+import Mathlib.Tactic
+
+@[expose] public section
+
+namespace {NAMESPACE}
+
+open Grouped
+
+set_option maxHeartbeats 0
+set_option maxRecDepth 65536
+
+noncomputable def bank : Bank where
+  split := ![{splits}]
+  labels := ![{labels}]
+  selector := fun _ _ => 0
+
+theorem prepared : bank.Prepared := by
+  constructor
+{checks}
+
+end {NAMESPACE}
+""")
+
+
+def emit_grouped(inputs, source, stages):
+    slots = [emit_slot(inputs, source, s) for s in range(8)]
+    bank = emit_bank(source)
+    routes = [planes(inputs / f"24-slot-{s:02}.bin", 48)[:24] for s in range(8)]
+    packets = []
+    counts = []
+    for j in range(70):
+        name = f"Packet{j:02}"
+        namespace = f"{NAMESPACE}.{name}"
+        path = inputs / f"24-palette-{j:02}.bin"
+        lo, mid, hi, *tail = planes(path, 10)
+        # Count each rare bit on the route represented by the selector planes.
+        masks = [
+            (lo if s & 1 else MASK ^ lo)
+            & (mid if s & 2 else MASK ^ mid)
+            & (hi if s & 4 else MASK ^ hi)
+            for s in range(8)
+        ]
+
+        def plane(stage):
+            if stage >= 24:
+                return tail[stage - 24]
+            return sum(mask & route[stage] for mask, route in zip(masks, routes, strict=True))
+
+        proofs, values = count_proofs(SIZE, 31, 0, stages, plane)
+        counts.append(values)
+        packets.append(write(source, name, f"""module
+
+public import {MODULE}.Bank
+public import Rubik.Slotnet61LookaheadGroupedCheck
+meta import Rubik.Slotnet61LookaheadPacket
+
+@[expose] public section
+
+namespace {namespace}
+
+open Grouped
+
+set_option maxHeartbeats 0
+set_option maxRecDepth 65536
+
+noncomputable def data : List Nat := choice_packet% "{path.as_posix()}" {SIZE} 10
+
+def palette : Fin paletteSize := ⟨{j}, by decide⟩
+
+noncomputable def selected : Bank :=
+  {{bank with selector := fun _ k => data[k.val]?.getD 0}}
+
+noncomputable def tail : List Nat := data.drop 3
+
+noncomputable def acts : List Nat := selected.acts palette tail
+
+private theorem finisher :
+    runPacked firstPacketSize (finish 0) tail (selected.finisherInput palette) = finisherTarget := by
+  rw [← runPackedStrict_eq]
+  decide +kernel
+
+theorem valid : FirstPacketValid palette acts :=
+  Bank.valid (prepared.withSelector _) palette rfl finisher
+
+{proofs}
+end {namespace}
+"""))
+    return slots, bank, packets, counts

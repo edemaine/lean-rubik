@@ -9,6 +9,7 @@ import sys
 
 from emit import emit
 from emit_counts import emit_assembly, emit_count, rare_stages
+from emit_grouped import emit_grouped
 
 
 def verify(jobs):
@@ -17,30 +18,33 @@ def verify(jobs):
     output = Path(".lake/build/lib/lean")
     env = dict(os.environ, LEAN_NUM_THREADS="1")
     subprocess.run(
-        ["lake", "build", "+Rubik.Slotnet61LookaheadTable:olean", "+Rubik.Slotnet61LookaheadReplay:olean",
+        ["lake", "build", "+Rubik.Slotnet61LookaheadGroupedCheck:olean",
          "+Rubik.Slotnet61LookaheadEvenSolver:olean", "+Rubik.Slotnet61LookaheadOddSolver:olean"],
         env=env, check=True,
     )
-    subprocess.run([sys.executable, str(Path(__file__).with_name("generate.py")), str(work)], check=True)
-    packets = emit(work, source)
+    subprocess.run(
+        [sys.executable, str(Path(__file__).with_name("generate.py")), str(work), "--grouped-first"],
+        check=True,
+    )
     stages = rare_stages()
-    values = {24: [], 16: []}
+    slots, bank, first_packets, first_values = emit_grouped(work, source, stages)
+    second_packets = emit(work, source, selected_phase=16)
+    values = {24: first_values, 16: []}
     counts = []
-    for phase, size, length, offset in [(24, 735471, 31, 0), (16, 900900, 30, 31)]:
-        for index in range(70):
-            path, row = emit_count(work, source, phase, index, size, length, offset, stages)
-            counts.append(Path(path))
-            values[phase].append(row)
-    emit_assembly(source, stages, values)
+    for index in range(70):
+        path, row = emit_count(work, source, 16, index, 900900, 30, 31, stages)
+        counts.append(Path(path))
+        values[16].append(row)
+    emit_assembly(source, stages, values, grouped_first=True)
 
-    def check(module):
+    def check(module, memory=8000):
         dst = output / module.with_suffix(".olean")
         dst.parent.mkdir(parents=True, exist_ok=True)
         log = work / "verify-log" / module.with_suffix(".log")
         log.parent.mkdir(parents=True, exist_ok=True)
         with log.open("w", encoding="utf-8") as out:
             result = subprocess.run(
-                ["lake", "env", "lean", "-DautoImplicit=false", "-M8000",
+                ["lake", "env", "lean", "-DautoImplicit=false", f"-M{memory}",
                  f"--root={source.resolve()}", "-o", str(dst.resolve()), str((source / module).resolve())],
                 env=env, stdout=out, stderr=subprocess.STDOUT,
             )
@@ -53,9 +57,15 @@ def verify(jobs):
         check(packet)
         check(count)
 
+    def check_splitter(slot):
+        check(slot, memory=10500)
+
     with ThreadPoolExecutor(max_workers=jobs) as workers:
-        list(workers.map(check_packet_and_count, zip(packets, counts, strict=True)))
-    check(Path("Rubik/Slotnet61Certificate24/All.lean"))
+        list(workers.map(check_splitter, slots))
+        check(bank)
+        list(workers.map(check, first_packets))
+        list(workers.map(check_packet_and_count, zip(second_packets, counts, strict=True)))
+    check(Path("Rubik/Slotnet61GroupedCertificate24/All.lean"))
     check(Path("Rubik/Slotnet61Certificate16/All.lean"))
     check(Path("Rubik/Slotnet61LookaheadCertified.lean"))
 

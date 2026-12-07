@@ -22,10 +22,21 @@ structure FirstRoute (key : FirstKey) where
     firstCode ∘ eval colorSwap (chosenSwaps firstPacketStages firstWord)
       (firstDomain (key, r)).val = firstPacketTarget
 
+/-- Correctness of the 24-wire word for every cut and every right coloring. -/
+structure FirstPacketValid (j : Fin paletteSize) (acts : List Nat) : Prop where
+  length_eq : acts.length = 31
+  codes : ∀ (x : Fin firstPacketSize) (r : RightColoring),
+    firstCode ∘ eval colorSwap (chosenSwaps firstPacketStages (laneWord acts x.val))
+      (firstDomain ((j, x), r)).val = firstPacketTarget
+
+theorem FirstPacketValid.ofCheck {j : Fin paletteSize} {acts : List Nat}
+    (h : firstPacketCheck j.val acts = true) : FirstPacketValid j acts :=
+  ⟨beq_iff_eq.mp (Bool.and_eq_true_iff.mp h).1, fun x r => firstPacket_coded (j, x) r h⟩
+
 structure PacketTable where
   first : Fin paletteSize → List Nat
   second : Fin paletteSize → List Nat
-  first_ok : ∀ j, firstPacketCheck j.val (first j) = true
+  first_ok : ∀ j, FirstPacketValid j (first j)
   second_ok : ∀ j, secondPacketCheck j.val (second j) = true
 
 def PacketTable.firstWord (p : PacketTable) (key : FirstKey) : List Bool :=
@@ -35,9 +46,8 @@ def PacketTable.secondWord (p : PacketTable) (key : SecondKey) : List Bool :=
   laneWord (p.second key.1) key.2.val
 
 theorem PacketTable.firstWord_length (p : PacketTable) (key : FirstKey) :
-    (p.firstWord key).length = 31 := by
-  have h := (Bool.and_eq_true_iff.mp (p.first_ok key.1)).1
-  exact (List.length_map _).trans (beq_iff_eq.mp h)
+    (p.firstWord key).length = 31 :=
+  (List.length_map _).trans (p.first_ok key.1).length_eq
 
 theorem PacketTable.secondWord_length (p : PacketTable) (key : SecondKey) :
     (p.secondWord key).length = 30 := by
@@ -45,7 +55,7 @@ theorem PacketTable.secondWord_length (p : PacketTable) (key : SecondKey) :
   exact (List.length_map _).trans (beq_iff_eq.mp h)
 
 def PacketTable.firstRoute (p : PacketTable) (key : FirstKey) : FirstRoute key :=
-  ⟨p.firstWord key, p.firstWord_length key, fun r => firstPacket_coded key r (p.first_ok key.1)⟩
+  ⟨p.firstWord key, p.firstWord_length key, (p.first_ok key.1).codes key.2⟩
 
 noncomputable def FirstRoute.afterFirst {key : FirstKey} (p : FirstRoute key) (r : RightColoring) :
     Fin 24 → Color :=

@@ -180,7 +180,7 @@ def write_block(path, choices, stages):
             f.write(payload)
 
 
-def emit_first(output, nets):
+def emit_first(output, nets, grouped=False):
     source = Path(__file__).with_name("generate_first.cpp")
     executable = (output / "generate_first.exe").resolve()
     subprocess.run([os.environ.get("CXX", "g++"), "-O3", "-std=c++20",
@@ -194,7 +194,10 @@ def emit_first(output, nets):
                     sources[a], sources[b] = sources[b], sources[a]
                 inputs.extend(sources)
     inputs.extend(FIRST_WEIGHTS)
-    subprocess.run([str(executable), str(output.resolve())],
+    command = [str(executable), str(output.resolve())]
+    if grouped:
+        command.append("--grouped")
+    subprocess.run(command,
                    input=" ".join(map(str, inputs)), text=True, check=True)
 
 
@@ -202,11 +205,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--phase", type=int, choices=(24, 16))
+    parser.add_argument("--grouped-first", action="store_true")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     nets = network_options()
     if args.phase != 16:
-        emit_first(args.output, nets)
+        emit_first(args.output, nets, args.grouped_first)
         print("Generated the 24-wire packets", flush=True)
     if args.phase != 24:
         ends = [nets["finishSecond"], nets["finishThird"]]
