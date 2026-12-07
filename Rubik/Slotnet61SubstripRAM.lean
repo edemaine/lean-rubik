@@ -50,6 +50,25 @@ def room (m h : ℕ) (t : OneTurnStage) : ℕ :=
 def cost (m h keyBits : ℕ) : ℕ :=
   timeBound m keyBits + (1375 * h + 2473) * m + 5252 * (h + 1) + 12
 
+theorem native_cost_le_for (t : OneTurnStage) (l : StripTurnsRAM.Layout) (keys : List ℕ)
+    (keyBits : ℕ) (hcols : keys.length ≤ l.cols)
+    (hB : t.baseline.length ≤ 202) (hK : (runTemplate t).length ≤ 105) :
+    StripRecordsRAM.prepareTime l.height l.cols + timeBound l.cols keyBits + 15 * l.cols + 4 +
+        blockTime l t keys ≤
+      cost l.cols l.height keyBits := by
+  have hbase : 2 * t.baseline.length * (13 * l.height + 12) ≤ 5252 * (l.height + 1) := by
+    calc
+      _ ≤ (2 * 202) * (13 * l.height + 12) := Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 2 hB)
+      _ ≤ _ := by omega
+  have hrun := (StripTurnsRAM.budget_le_of_length l (runTemplate t) keys hK).trans
+    (Nat.add_le_add_right (Nat.mul_le_mul_left _ hcols) 2)
+  change StripTurnsRAM.budget l (runTemplate t) (runs l.cols keys) ≤ _ at hrun
+  calc
+    _ ≤ StripRecordsRAM.prepareTime l.height l.cols + timeBound l.cols keyBits + 15 * l.cols + 4 +
+          (5252 * (l.height + 1) + ((2446 + 1365 * l.height) * l.cols + 2) + 4) :=
+      Nat.add_le_add_left (Nat.add_le_add_right (Nat.add_le_add hbase hrun) 4) _
+    _ = _ := by unfold cost StripRecordsRAM.prepareTime; ring
+
 theorem native_cost_le (i : Fin 61) (frame : ℕ) (l : StripTurnsRAM.Layout) (keys : List ℕ)
     (keyBits : ℕ) (hcols : keys.length ≤ l.cols) :
     StripRecordsRAM.prepareTime l.height l.cols + timeBound l.cols keyBits + 15 * l.cols + 4 +
@@ -61,18 +80,11 @@ theorem native_cost_le (i : Fin 61) (frame : ℕ) (l : StripTurnsRAM.Layout) (ke
     have h₁ := SlotnetColumnFrame.framedStage_baseline_length (stageAt i) frame
     change t.baseline.length ≤ _ at h₁
     omega
-  have hbase : 2 * t.baseline.length * (13 * l.height + 12) ≤ 5252 * (l.height + 1) := by
-    calc
-      _ ≤ (2 * 202) * (13 * l.height + 12) := Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 2 hB)
-      _ ≤ _ := by omega
-  have hrun := (RunEmission.stage_budget_le i frame l keys).trans
-    (Nat.add_le_add_right (Nat.mul_le_mul_left _ hcols) 2)
-  change StripTurnsRAM.budget l (runTemplate t) (runs l.cols keys) ≤ _ at hrun
-  calc
-    _ ≤ StripRecordsRAM.prepareTime l.height l.cols + timeBound l.cols keyBits + 15 * l.cols + 4 +
-          (5252 * (l.height + 1) + ((2446 + 1365 * l.height) * l.cols + 2) + 4) :=
-      Nat.add_le_add_left (Nat.add_le_add_right (Nat.add_le_add hbase hrun) 4) _
-    _ = _ := by unfold cost StripRecordsRAM.prepareTime; ring
+  apply native_cost_le_for t l keys keyBits hcols hB
+  have hk := (stageWord_limits i).2
+  simp only [runTemplate, List.length_append, List.length_singleton, undo_length, t,
+    SlotnetColumnFrame.framedStage]
+  omega
 
 theorem exec {w m h first target d W k start tmp src stage keyBits mask sentinel : ℕ}
     (x : Data 95) (rows : Fin h ↪ Fin m) (t : OneTurnStage)

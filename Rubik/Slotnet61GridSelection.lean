@@ -57,36 +57,38 @@ private theorem innerDepths_card {m : ℕ} (ds : List (Fin (m + 1))) (h : 0 ∉ 
     (by rwa [map_succ_innerDepths ds h])
   rw [List.toFinset_card_of_nodup hn, innerDepths_length ds h]
 
-def chunkSelection {m : ℕ} (i : Fin 61) (u : ℕ) (rows cols : List (Fin (m + 1))) :
+def chunkSelectionFor {m : ℕ} (i : Fin 61) (width : ℕ) (rows cols : List (Fin (m + 1))) :
     List (SelectionBlock m) :=
-  ((RowChunks.chunks (substripWidth i u) rows).filter fun b => !b.isEmpty).map fun b =>
+  ((RowChunks.chunks width rows).filter fun b => !b.isEmpty).map fun b =>
     ⟨i, (innerDepths b).toFinset, innerDepths cols⟩
 
-def gridSelection {m : ℕ} (u W : ℕ) (D : Finset (Fin m)) : List (SelectionBlock m) :=
+def gridSelectionFor {m : ℕ} (stages : List (Fin 61)) (width : Fin 61 → ℕ) (W : ℕ) (D : Finset (Fin m)) : List (SelectionBlock m) :=
   (partitionStrips D W).flatMap fun (rows, cols) =>
-    sparseStages.flatMap fun i => chunkSelection i u rows cols
+    stages.flatMap fun i => chunkSelectionFor i (width i) rows cols
 
-private theorem chunk_mem {m u : ℕ} {i : Fin 61} {rows cols : List (Fin (m + 1))}
-    {b : SelectionBlock m} (h : b ∈ chunkSelection i u rows cols) :
-    ∃ rs ∈ RowChunks.chunks (substripWidth i u) rows,
+theorem chunk_mem_for {m width : ℕ} {i : Fin 61} {rows cols : List (Fin (m + 1))}
+    {b : SelectionBlock m} (h : b ∈ chunkSelectionFor i width rows cols) :
+    ∃ rs ∈ RowChunks.chunks width rows,
       rs ≠ [] ∧ b = ⟨i, (innerDepths rs).toFinset, innerDepths cols⟩ := by
   obtain ⟨rs, hmem, rfl⟩ := List.mem_map.mp h
   have hh := List.mem_filter.mp hmem
   exact ⟨rs, hh.1, by simpa using hh.2, rfl⟩
 
-theorem gridSelection_valid {m u W : ℕ} (D : Finset (Fin m)) {b : SelectionBlock m}
-    (h : b ∈ gridSelection u W D) : b.Valid u ∧ b.columns.length ≤ m := by
+theorem gridSelection_valid_for {m W : ℕ} {stages : List (Fin 61)} {width : Fin 61 → ℕ}
+    (D : Finset (Fin m)) {b : SelectionBlock m} (h : b ∈ gridSelectionFor stages width W D) :
+    (0 < b.rows.card ∧ b.rows.card ≤ width b.stage ∧ ∀ c ∈ b.columns, c ∉ b.rows) ∧
+      b.columns.length ≤ m := by
   obtain ⟨s, hs, hb⟩ := List.mem_flatMap.mp h
   obtain ⟨k, _, rfl⟩ := List.mem_map.mp hs
   let S := stripRowsWithin D W k
   obtain ⟨i, _, hb'⟩ := List.mem_flatMap.mp hb
-  obtain ⟨rs, hr, hn, rfl⟩ := chunk_mem hb'
+  obtain ⟨rs, hr, hn, rfl⟩ := chunk_mem_for hb'
   obtain ⟨hsub, hlen⟩ := RowChunks.mem_chunks _ _ _ hr
   have h0 : 0 ∉ rs := fun hh => depthList_nonzero S (hsub.subset hh)
   have hN := hsub.nodup (depthList_nodup S)
   have hc0 := depthList_nonzero (D \ S)
   have hcount := innerDepths_card rs h0 hN
-  refine ⟨⟨card_pos.mp (by rw [hcount]; exact List.length_pos_iff.mpr hn),
+  refine ⟨⟨(by rw [hcount]; exact List.length_pos_iff.mpr hn),
       hcount.trans_le hlen, ?_⟩, ?_⟩
   · intro c hc he
     have hcol := (mem_depthList _ _).mp ((mem_innerDepths hc0).mp hc)
@@ -104,12 +106,12 @@ private theorem sum_length_filter_nonempty {X : Type*} (ls : List (List X)) :
       · simp [ih]
       · simp [ih]; omega
 
-theorem chunkSelection_rows {m : ℕ} (i : Fin 61) {u : ℕ} (hu : 0 < u)
+theorem chunkSelection_rows_for {m : ℕ} (i : Fin 61) {width : ℕ} (hw : 0 < width)
     (rows cols : List (Fin (m + 1))) (h0 : 0 ∉ rows) (hn : rows.Nodup) :
-    ((chunkSelection i u rows cols).map fun b => b.rows.card).sum = rows.length := by
-  unfold chunkSelection
+    ((chunkSelectionFor i width rows cols).map fun b => b.rows.card).sum = rows.length := by
+  unfold chunkSelectionFor
   rw [List.map_map]
-  have hflat := RowChunks.chunks_flatten (substripWidth i u) (substripWidth_pos i hu) rows
+  have hflat := RowChunks.chunks_flatten width hw rows
   rw [← congrArg List.length hflat, ← sum_length_filter_nonempty]
   apply congrArg List.sum
   apply List.map_congr_left
@@ -117,9 +119,11 @@ theorem chunkSelection_rows {m : ℕ} (i : Fin 61) {u : ℕ} (hu : 0 < u)
   obtain ⟨hsub, _⟩ := RowChunks.mem_chunks _ _ _ ((List.mem_filter.mp hb).1)
   exact innerDepths_card b (fun h => h0 (hsub.subset h)) (hsub.nodup hn)
 
-theorem gridSelection_rows {m u W : ℕ} (hu : 0 < u) (D : Finset (Fin m)) :
-    ((gridSelection u W D).map fun b => b.rows.card).sum = 11 * D.card := by
-  simp only [gridSelection, List.flatMap_def, List.map_flatten, List.sum_flatten, List.map_map,
+
+theorem gridSelection_rows_for {m W : ℕ} (stages : List (Fin 61)) (width : Fin 61 → ℕ)
+    (hw : ∀ i ∈ stages, 0 < width i) (D : Finset (Fin m)) :
+    ((gridSelectionFor stages width W D).map fun b => b.rows.card).sum = stages.length * D.card := by
+  simp only [gridSelectionFor, List.flatMap_def, List.map_flatten, List.sum_flatten, List.map_map,
     Function.comp_def]
   rw [← partition_row_count (W := W) D, ← List.sum_map_mul_left]
   apply congrArg List.sum
@@ -127,10 +131,34 @@ theorem gridSelection_rows {m u W : ℕ} (hu : 0 < u) (D : Finset (Fin m)) :
   intro pair hp
   obtain ⟨k, _, rfl⟩ := List.mem_map.mp hp
   let S := stripRowsWithin D W k
-  have h (i : Fin 61) := chunkSelection_rows i hu (depthList S) (depthList (D \ S))
-    (depthList_nonzero S) (depthList_nodup S)
-  simp [h, sparseStages, sparseStageList, S]
-  omega
+  have he := List.map_congr_left (l := stages) (g := fun _ => (depthList S).length)
+    (fun i hi => chunkSelection_rows_for i (hw i hi) (depthList S) (depthList (D \ S))
+      (depthList_nonzero S) (depthList_nodup S))
+  rw [he]
+  simp [S]
+
+def chunkSelection {m : ℕ} (i : Fin 61) (u : ℕ) (rows cols : List (Fin (m + 1))) :
+    List (SelectionBlock m) :=
+  ((RowChunks.chunks (substripWidth i u) rows).filter fun b => !b.isEmpty).map fun b =>
+    ⟨i, (innerDepths b).toFinset, innerDepths cols⟩
+
+def gridSelection {m : ℕ} (u W : ℕ) (D : Finset (Fin m)) : List (SelectionBlock m) :=
+  (partitionStrips D W).flatMap fun (rows, cols) =>
+    sparseStages.flatMap fun i => chunkSelection i u rows cols
+
+theorem gridSelection_valid {m u W : ℕ} (D : Finset (Fin m)) {b : SelectionBlock m}
+    (h : b ∈ gridSelection u W D) : b.Valid u ∧ b.columns.length ≤ m := by
+  have h' := gridSelection_valid_for D (stages := sparseStages) (width := fun i => substripWidth i u) h
+  exact ⟨⟨card_pos.mp h'.1.1, h'.1.2⟩, h'.2⟩
+
+theorem chunkSelection_rows {m : ℕ} (i : Fin 61) {u : ℕ} (hu : 0 < u)
+    (rows cols : List (Fin (m + 1))) (h0 : 0 ∉ rows) (hn : rows.Nodup) :
+    ((chunkSelection i u rows cols).map fun b => b.rows.card).sum = rows.length :=
+  chunkSelection_rows_for i (substripWidth_pos i hu) rows cols h0 hn
+
+theorem gridSelection_rows {m u W : ℕ} (hu : 0 < u) (D : Finset (Fin m)) :
+    ((gridSelection u W D).map fun b => b.rows.card).sum = 11 * D.card :=
+  gridSelection_rows_for sparseStages (fun i => substripWidth i u) (fun i _ => substripWidth_pos i hu) D
 
 /-- The actual cube incidence lists give at most twenty-two visits per ordered pair
 of interior depths, before the constant work per permutation candidate. -/
@@ -160,56 +188,47 @@ private theorem setting_card {m : ℕ} (rows : List (Fin (m + 1))) (h : 0 ∉ ro
     | succ a =>
         exact ⟨a, mem_filter.mpr ⟨List.mem_toFinset.mpr ((mem_innerDepths h).mpr hm'), hb⟩, rfl⟩
 
-private theorem block_overweight {m : ℕ} (i : Fin 61) (hi : i ∈ sparseStages) (u : ℕ)
-    (scramble : List (Move m)) (p : Fin m → EvenWires) (rows cols : List (Fin (m + 1)))
+/-- The weighted indicator of an oversized setting for one column. -/
+def columnMass {m : ℕ} (rows : Finset (Fin m)) (cut : ℕ)
+    (choice : Fin (m + 1) → Fin (m + 1) → Bool) (c : Fin m) : ℚ :=
+  if cut < (rows.filter fun r => choice c.succ r.succ).card then rows.card else 0
+
+private theorem block_columnMass {m : ℕ} (cut : ℕ)
+    (choice : Fin (m + 1) → Fin (m + 1) → Bool) (rows cols : List (Fin (m + 1)))
     (hr : rows.Nodup) (hr0 : 0 ∉ rows) (hc0 : 0 ∉ cols) :
-    ((innerDepths cols).map (SelectionBlock.overweight u scramble
-      ⟨i, (innerDepths rows).toFinset, innerDepths cols⟩ p)).sum =
-      (rows.length * (OneTurnStage.heavyColumns rows cols (substripLimit i u)
-        (choicesFor (scramble ++ sampleRows p) (stageAt i))).length : ℕ) := by
-  let R := (innerDepths rows).toFinset
-  let K := substripLimit i u
-  let choice := choicesFor (scramble ++ sampleRows p) (stageAt i)
-  have he (c : Fin m) :
-      SelectionBlock.overweight u scramble ⟨i, R, innerDepths cols⟩ p c =
-        if K < (OneTurnStage.columnSetting rows choice c.succ).card then (rows.length : ℚ) else 0 := by
-    unfold SelectionBlock.overweight
-    have he' (r : Fin m) : choice c.succ r.succ =
-        rareBit i (reachableColoring c.succ r.succ (scramble ++ sampleRows p)) :=
-      routeBit_rare _ i hi
-    simp only [← he', setting_card rows hr0, R, K, innerDepths_card rows hr0 hr]
-  have hfun : SelectionBlock.overweight u scramble ⟨i, R, innerDepths cols⟩ p =
-      fun c => if K < (OneTurnStage.columnSetting rows choice c.succ).card then (rows.length : ℚ) else 0 :=
-    funext he
-  rw [hfun]
+    ((innerDepths cols).map (columnMass (innerDepths rows).toFinset cut choice)).sum =
+      (rows.length * (OneTurnStage.heavyColumns rows cols cut choice).length : ℕ) := by
   have hsum (cs : List (Fin m)) :
-      (cs.map fun c => if K < (OneTurnStage.columnSetting rows choice c.succ).card
+      (cs.map fun c => if cut < (OneTurnStage.columnSetting rows choice c.succ).card
         then (rows.length : ℚ) else 0).sum =
-      (rows.length * (OneTurnStage.heavyColumns rows (cs.map Fin.succ) K choice).length : ℕ) := by
+      (rows.length * (OneTurnStage.heavyColumns rows (cs.map Fin.succ) cut choice).length : ℕ) := by
     induction cs with
     | nil => simp [OneTurnStage.heavyColumns]
     | cons c cs ih =>
-        by_cases h : K < (OneTurnStage.columnSetting rows choice c.succ).card
+        by_cases h : cut < (OneTurnStage.columnSetting rows choice c.succ).card
         · simp [h, OneTurnStage.heavyColumns] at ih ⊢
           rw [ih]
           ring
         · simp [h, OneTurnStage.heavyColumns] at ih ⊢
           exact ih
-  rw [hsum, map_succ_innerDepths cols hc0]
+  have he (c : Fin m) : columnMass (innerDepths rows).toFinset cut choice c =
+      if cut < (OneTurnStage.columnSetting rows choice c.succ).card then (rows.length : ℚ) else 0 := by
+    simp only [columnMass, setting_card rows hr0, innerDepths_card rows hr0 hr]
+  rw [show columnMass (innerDepths rows).toFinset cut choice = _ from funext he,
+    hsum, map_succ_innerDepths cols hc0]
 
-/-- The selected block costs are the overweight terms of the strip compiler. -/
-theorem chunkSelection_overweight {m : ℕ} (i : Fin 61) (hi : i ∈ sparseStages) (u : ℕ)
-    (scramble : List (Move m)) (p : Fin m → EvenWires) (rows cols : List (Fin (m + 1)))
+/-- Sum the column masses of a stage directly from its row chunks. -/
+theorem chunkSelection_columnMass {m : ℕ} (i : Fin 61) (width cut : ℕ)
+    (choice : Fin (m + 1) → Fin (m + 1) → Bool) (rows cols : List (Fin (m + 1)))
     (hr : rows.Nodup) (hr0 : 0 ∉ rows) (hc0 : 0 ∉ cols) :
-    ((chunkSelection i u rows cols).map fun b =>
-      (b.columns.map (SelectionBlock.overweight u scramble b p)).sum).sum =
-      (overweightCost i u cols (choicesFor (scramble ++ sampleRows p) (stageAt i))
-        (RowChunks.chunks (substripWidth i u) rows) : ℚ) := by
-  let f (rs : List (Fin (m + 1))) : ℚ := (innerDepths cols).map
-    (SelectionBlock.overweight u scramble ⟨i, (innerDepths rs).toFinset, innerDepths cols⟩ p) |>.sum
+    ((chunkSelectionFor i width rows cols).map fun b =>
+      (b.columns.map (columnMass b.rows cut choice)).sum).sum =
+      (((RowChunks.chunks width rows).map fun rs =>
+        rs.length * (OneTurnStage.heavyColumns rs cols cut choice).length).sum : ℚ) := by
+  let f (rs : List (Fin (m + 1))) : ℚ :=
+    ((innerDepths cols).map (columnMass (innerDepths rs).toFinset cut choice)).sum
   let g (rs : List (Fin (m + 1))) : ℕ :=
-    rs.length * (OneTurnStage.heavyColumns rs cols (substripLimit i u)
-      (choicesFor (scramble ++ sampleRows p) (stageAt i))).length
+    rs.length * (OneTurnStage.heavyColumns rs cols cut choice).length
   have hh (bs : List (List (Fin (m + 1)))) (hs : ∀ b ∈ bs, b.Sublist rows) :
       ((bs.filter fun b => !b.isEmpty).map f).sum = ((bs.map g).sum : ℚ) := by
     induction bs with
@@ -223,11 +242,31 @@ theorem chunkSelection_overweight {m : ℕ} (i : Fin 61) (hi : i ∈ sparseStage
             simp only [List.filter_cons, List.isEmpty_cons, Bool.not_false, ite_true, List.map_cons,
               List.sum_cons, Nat.cast_add, htail]
             have he : f (d :: ds) = (g (d :: ds) : ℚ) :=
-              block_overweight i hi u scramble p _ cols (hsub.nodup hr)
+              block_columnMass cut choice _ cols (hsub.nodup hr)
                 (fun h => hr0 (hsub.subset h)) hc0
             rw [he]
-  simpa only [chunkSelection, List.map_map, Function.comp_def, overweightCost, f, g] using
+  simpa only [chunkSelectionFor, List.map_map, Function.comp_def, f, g] using
     hh _ (fun b hb => (RowChunks.mem_chunks _ _ _ hb).1)
+
+/-- The selected block costs are the overweight terms of the strip compiler. -/
+theorem chunkSelection_overweight {m : ℕ} (i : Fin 61) (hi : i ∈ sparseStages) (u : ℕ)
+    (scramble : List (Move m)) (p : Fin m → EvenWires) (rows cols : List (Fin (m + 1)))
+    (hr : rows.Nodup) (hr0 : 0 ∉ rows) (hc0 : 0 ∉ cols) :
+    ((chunkSelection i u rows cols).map fun b =>
+      (b.columns.map (SelectionBlock.overweight u scramble b p)).sum).sum =
+      (overweightCost i u cols (choicesFor (scramble ++ sampleRows p) (stageAt i))
+        (RowChunks.chunks (substripWidth i u) rows) : ℚ) := by
+  let choice := choicesFor (scramble ++ sampleRows p) (stageAt i)
+  have he (b : SelectionBlock m) (hb : b ∈ chunkSelection i u rows cols) :
+      SelectionBlock.overweight u scramble b p = columnMass b.rows (substripLimit i u) choice := by
+    obtain ⟨rs, _, _, rfl⟩ := chunk_mem_for (i := i) (width := substripWidth i u) hb
+    funext c
+    have he' (r : Fin m) : choice c.succ r.succ =
+        rareBit i (reachableColoring c.succ r.succ (scramble ++ sampleRows p)) :=
+      routeBit_rare _ i hi
+    simp only [SelectionBlock.overweight, columnMass, he']
+  rw [List.map_congr_left (fun b hb => congrArg (fun f => (b.columns.map f).sum) (he b hb))]
+  exact chunkSelection_columnMass i _ _ choice rows cols hr hr0 hc0
 
 private theorem overweight_dense_eq_zero {m u : ℕ} (i : Fin 61) (hi : i ∉ sparseStages)
     (rows cols : List (Fin (m + 1))) (choice : Fin (m + 1) → Fin (m + 1) → Bool) :
