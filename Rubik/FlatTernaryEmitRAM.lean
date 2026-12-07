@@ -344,25 +344,27 @@ structure Input {m u : ℕ} (l : Layout) (W : ℕ) (q : Board (Fin m) (Fin m)) (
   disjoint : l.scratch + 2 * m ≤ l.output
   start : x.regs dest = l.output
 
-theorem exec {m u W : ℕ} (l : Layout) (q : Board (Fin m) (Fin m))
+theorem exec_from {m u W first : ℕ} (l : Layout) (q : Board (Fin m) (Fin m))
     (x : Data 228) (hu : 0 < u) (h : Input l W q hu x) (hm : 0 < m)
-    (hw : wide u ≤ m) (hb : m.log2 + 1 ≤ 2 * dense u) :
+    (hw : wide u ≤ m) (hb : m.log2 + 1 ≤ 2 * dense u)
+    (hfirst : l.scratch + 2 * m ≤ first) (hstart : first ≤ l.output) :
     let word := moveWord q hm hu
     ∃ y, ExecWithin W code x y (7151 * m ^ 2 + 10) ∧
       y.regs dest = l.output + word.length ∧
-      Block.HoldsList l.output (word.map encodeMove) y.mem := by
+      Block.HoldsList l.output (word.map encodeMove) y.mem ∧
+      ∀ a, MemoryFrame l.scratch first l.output a → y.mem a = x.mem a := by
   have hle : dense u ≤ wide u := by unfold dense wide; omega
   have hscan := emit_scan x (off := 0) (by decide) l.scans MovePlan.preparation _ h.prep
-    (show l.scratch ≤ l.output by have := h.disjoint; omega)
-  have hfirst := emit_stage x (off := 16) (by decide) 0 false _
-    hm (wide_pos hu) hw (by omega) h.first h.disjoint
+    (show l.scratch ≤ first by omega)
+  have hwide := emit_stage x (off := 16) (by decide) 0 false _
+    hm (wide_pos hu) hw (by omega) h.first hfirst
   have hlow := emit_stage x (off := 81) (by decide) 1 false _
-    hm (dense_pos hu) (hle.trans hw) hb h.low h.disjoint
+    hm (dense_pos hu) (hle.trans hw) hb h.low hfirst
   have hmid := emit_scan x (off := 146) (by decide) l.scans [.middle] _ h.mid
-    (show l.scratch ≤ l.output by have := h.disjoint; omega)
+    (show l.scratch ≤ first by omega)
   have hhigh := emit_stage x (off := 162) (by decide) 2 true _
-    hm (dense_pos hu) (hle.trans hw) hb h.high h.disjoint
-  have hwhole := hscan.seq (hfirst.seq (hlow.seq (hmid.seq hhigh)))
+    hm (dense_pos hu) (hle.trans hw) hb h.high hfirst
+  have hwhole := hscan.seq (hwide.seq (hlow.seq (hmid.seq hhigh)))
   have hm' : m ≤ m ^ 2 := by rw [pow_two]; exact Nat.le_mul_of_pos_right _ hm
   have hfit := h.space.of_le (show l.output + (MovePlan.preparation.length * m +
       (36 * m ^ 2 + (36 * m ^ 2 + ([MovePlan.Scan.middle].length * m + 36 * m ^ 2)))) ≤
@@ -370,13 +372,13 @@ theorem exec {m u W : ℕ} (l : Layout) (q : Board (Fin m) (Fin m))
         rw [MovePlan.preparation_length]
         simp only [List.length_singleton, Nat.one_mul]
         omega)
-  obtain ⟨y, hy, _, hyOut, hyWord, _⟩ := hwhole.2 x l.output
-    (fun _ _ _ => rfl) (fun _ _ => rfl) h.start le_rfl hfit
+  obtain ⟨y, hy, _, hyOut, hyWord, hyMem⟩ := hwhole.2 x l.output
+    (fun _ _ _ => rfl) (fun _ _ => rfl) h.start hstart hfit
   have hWord : Block.HoldsList l.output ((moveWord q hm hu).map encodeMove) y.mem := by
     simpa only [moveWord, List.map_append, List.append_assoc] using hyWord
   have hOut : y.regs dest = l.output + (moveWord q hm hu).length := by
     simpa only [moveWord, List.length_append, List.length_map, Nat.add_assoc] using hyOut
-  refine ⟨y, hy.mono ?_, hOut, hWord⟩
+  refine ⟨y, hy.mono ?_, hOut, hWord, hyMem⟩
   rw [MovePlan.preparation_length]
   simp only [List.length_singleton, Nat.mul_one]
   calc
@@ -384,5 +386,15 @@ theorem exec {m u W : ℕ} (l : Layout) (q : Board (Fin m) (Fin m))
     _ ≤ _ := by
       have h₁ : 1 ≤ m ^ 2 := hm.trans_le hm'
       omega
+
+theorem exec {m u W : ℕ} (l : Layout) (q : Board (Fin m) (Fin m))
+    (x : Data 228) (hu : 0 < u) (h : Input l W q hu x) (hm : 0 < m)
+    (hw : wide u ≤ m) (hb : m.log2 + 1 ≤ 2 * dense u) :
+    let word := moveWord q hm hu
+    ∃ y, ExecWithin W code x y (7151 * m ^ 2 + 10) ∧
+      y.regs dest = l.output + word.length ∧
+      Block.HoldsList l.output (word.map encodeMove) y.mem := by
+  obtain ⟨y, hy, hd, hw, _⟩ := exec_from l q x hu h hm hw hb h.disjoint le_rfl
+  exact ⟨y, hy, hd, hw⟩
 
 end Rubik.Flat.Ternary.EmitRAM
