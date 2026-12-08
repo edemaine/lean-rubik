@@ -6,6 +6,7 @@ from emit_counts import count_proofs
 from emit_finishers import MODULE as FINISHERS, emit_finisher_check, read_counts
 from emit_grouped import planes, write
 from group_second import CUT_SIZE, PACKET_SIZE
+from packet_archive import packet_path, packet_term
 
 
 DIRECTORY = Path("Rubik/Slotnet61GroupedCertificate16")
@@ -15,13 +16,13 @@ NAMESPACE = "Rubik.Cube.Slotnet61.Lookahead.Certificate16"
 
 def emit_slot(inputs, source, index):
     name = f"Slot{index:02}"
-    path = inputs / f"16-slot-{index:02}.bin"
+    path = packet_path(inputs, f"16-slot-{index:02}.bin")
     namespace = f"{NAMESPACE}.{name}"
     return write(source, name, f"""module
 
 public import Rubik.Slotnet61LookaheadGroupedTailPlanes
 import Mathlib.Tactic
-meta import Rubik.Slotnet61LookaheadPacket
+meta import Rubik.Slotnet61LookaheadArchive
 
 @[expose] public section
 
@@ -32,7 +33,7 @@ open GroupedTail
 set_option maxHeartbeats 0
 set_option maxRecDepth 65536
 
-noncomputable def data : List Nat := choice_packet% "{path.as_posix()}" {CUT_SIZE} 64
+noncomputable def data : List Nat := {packet_term(path, CUT_SIZE, 64)}
 
 noncomputable def split : List Nat := data.take 16
 
@@ -92,13 +93,13 @@ end {NAMESPACE}
 def emit_palette(inputs, source, j, proofs, left_check, right_check):
     name = f"Packet{j:02}"
     namespace = f"{NAMESPACE}.{name}"
-    path = inputs / f"16-palette-{j:02}.bin"
+    path = packet_path(inputs, f"16-palette-{j:02}.bin")
     return write(source, name, f"""module
 
 public import {MODULE}.Bank
 public import Rubik.Slotnet61LookaheadGroupedTailCheck
 public import {FINISHERS}
-meta import Rubik.Slotnet61LookaheadPacket
+meta import Rubik.Slotnet61LookaheadArchive
 
 @[expose] public section
 
@@ -109,7 +110,7 @@ open GroupedTail
 set_option maxHeartbeats 0
 set_option maxRecDepth 65536
 
-noncomputable def data : List Nat := choice_packet% "{path.as_posix()}" {PACKET_SIZE} 4
+noncomputable def data : List Nat := {packet_term(path, PACKET_SIZE, 4)}
 def palette : Fin paletteSize := ⟨{j}, by decide⟩
 
 noncomputable def selected : Bank :=
@@ -138,7 +139,7 @@ def emit_grouped_second(inputs, source, stages):
     mask = (1 << PACKET_SIZE) - 1
     copies = mask // ((1 << CUT_SIZE) - 1)
     routes = [
-        [word * copies for word in planes(inputs / f"16-slot-{s:02}.bin", 64, CUT_SIZE)[:16]]
+        [word * copies for word in planes(packet_path(inputs, f"16-slot-{s:02}.bin"), 64, CUT_SIZE)[:16]]
         for s in range(count)
     ]
     routes.extend([routes[0]] * (9 - count))
@@ -146,7 +147,8 @@ def emit_grouped_second(inputs, source, stages):
     counts = []
     finisher_counts = read_counts(inputs, 16, PACKET_SIZE, 14)
     for j in range(70):
-        lo, mid, hi, extra = planes(inputs / f"16-palette-{j:02}.bin", 4, PACKET_SIZE)
+        path = packet_path(inputs, f"16-palette-{j:02}.bin")
+        lo, mid, hi, extra = planes(path, 4, PACKET_SIZE)
         masks = [
             (lo if s & 1 else mask ^ lo) & (mid if s & 2 else mask ^ mid)
             & (hi if s & 4 else mask ^ hi) & (mask ^ extra)
