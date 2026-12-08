@@ -11,19 +11,17 @@ from emit_counts import emit_assembly, rare_stages
 from emit_finishers import emit_finishers
 from emit_grouped import emit_grouped
 from emit_grouped_second import emit_grouped_second
-from packet_archive import archive_grouped
 
 
 def verify(jobs):
     work = Path(".lake/slotnet61-certificate")
     source = work / "src"
     output = Path(".lake/build/lib/lean")
-    env = dict(os.environ, LEAN_NUM_THREADS="1", RUBIK_PACKET_PYTHON=sys.executable)
+    env = dict(os.environ, LEAN_NUM_THREADS="1")
     subprocess.run(
         ["lake", "build", "+Rubik.Slotnet61LookaheadGroupedCheck:olean",
          "+Rubik.Slotnet61LookaheadGroupedTailCheck:olean",
          "+Rubik.Slotnet61LookaheadFinisherCircuit:olean",
-         "+Rubik.Slotnet61LookaheadArchive:olean",
          "+Rubik.Slotnet61LookaheadEvenSolver:olean", "+Rubik.Slotnet61LookaheadOddSolver:olean"],
         env=env, check=True,
     )
@@ -32,7 +30,6 @@ def verify(jobs):
          "--grouped-first", "--grouped-second"],
         check=True,
     )
-    archive_grouped(work)
     stages = rare_stages()
     finishers = emit_finishers(source)
     first_slots, first_bank, first_packets, first_values = emit_grouped(work, source, stages)
