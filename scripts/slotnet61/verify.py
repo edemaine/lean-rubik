@@ -22,6 +22,7 @@ def verify(jobs):
         ["lake", "build", "+Rubik.Slotnet61LookaheadGroupedCheck:olean",
          "+Rubik.Slotnet61LookaheadGroupedTailCheck:olean",
          "+Rubik.Slotnet61LookaheadFinisherCircuit:olean",
+         "+Rubik.Slotnet61LookaheadCensus:olean",
          "+Rubik.Slotnet61LookaheadSharedPacket:olean",
          "+Rubik.Slotnet61LookaheadEvenSolver:olean", "+Rubik.Slotnet61LookaheadOddSolver:olean"],
         env=env, check=True,

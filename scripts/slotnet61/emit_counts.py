@@ -76,9 +76,16 @@ def emit_phase(output, stages, counts, phase, name, offset, grouped=False):
         f"public import Rubik.{certificate}.{packet_module}{index:02}"
         for index in range(70)
     )
+    valid = f"{name.title()}PacketValid"
+    width = f"{name}PacketSize"
+    requests = f"{name}Requests"
+    rows = f"{name}Census"
+    row_length = f"{rows}Length"
+    indices = [i for i in stages if (i < 31) == (name == "first")]
+    fields = ", ".join(f"({i - offset}, {stages[i][1]})" for i in indices)
     lines = [f"""module
 
-public import Rubik.Slotnet61LookaheadTable
+public import Rubik.Slotnet61LookaheadCensus
 {imports}
 import Mathlib.Tactic
 
@@ -91,41 +98,45 @@ open Finset
 set_option maxRecDepth 65536
 set_option maxHeartbeats 0
 
-noncomputable def {name}Choices (j : Fin paletteSize) : List Nat :=
-  match j.val with"""]
-    for index in range(70):
-        lines.append(f"  | {index} => {namespace(phase, index)}.acts")
-    lines.append("  | _ => []")
-    valid = f"{name.title()}PacketValid"
-    lines.append(f"""
-theorem {name}Valid (j : Fin paletteSize) :
-    {valid} j ({name}Choices j) := by
-  fin_cases j""")
-    for index in range(70):
-        proof = f"{namespace(phase, index)}.valid"
+def {requests} : List (Nat × Bool) := [{fields}]
+
+noncomputable def {rows} : List (Census.Row {valid} {width} {requests}) := ["""]
+    for j, row in enumerate(counts):
+        packet = namespace(phase, j)
+        route = f"{packet}.acts"
+        proof = f"{packet}.valid"
         if not grouped:
             proof = f"{valid}.ofCheck {proof}"
-        lines.append(f"  · exact {proof}")
-    for i, (numerator, complement) in stages.items():
-        if (i < 31) != (offset == 0):
-            continue
-        local = i - offset
-        vals = ", ".join(str(row[local]) for row in counts)
-        expr = f"packetTotal {name}PacketSize {name}Choices {local} {complement}"
+        values = ", ".join(str(row[i - offset]) for i in indices)
+        lines.append(f"  ⟨⟨{j}, by decide⟩, {route}, [{values}], {proof},")
+        for i in indices:
+            lines.append(f"    Census.measure_cons (acts := {route}) {packet}.branch{i - offset} (")
+        comma = "," if j < len(counts) - 1 else ""
+        lines.append("    rfl" + ")" * len(indices) + "⟩" + comma)
+    lines.append(f"""]
+
+theorem {row_length} : {rows}.length = paletteSize := rfl
+
+theorem {rows}Order : {rows}.map (fun row => row.palette.val) = List.range paletteSize := by
+  decide +kernel
+
+noncomputable def {name}Choices (j : Fin paletteSize) : List Nat :=
+  (Census.lookup {rows} {row_length} j).acts
+
+theorem {name}Valid (j : Fin paletteSize) :
+    {valid} j ({name}Choices j) :=
+  Census.lookup_valid {rows} {row_length} {rows}Order j""")
+    for position, i in enumerate(indices):
+        numerator, complement = stages[i]
+        expr = f"packetTotal {width} {name}Choices {i - offset} {complement}"
         lines.append(f"""
 theorem count{i} : {expr} ≤ {numerator} := by
   calc
-    _ = ∑ j : Fin paletteSize, ([{vals}] : List Nat)[j.val]?.getD 0 := by
-      unfold packetTotal
-      apply Finset.sum_congr rfl
-      intro j _
-      fin_cases j""")
-        for index in range(70):
-            lines.append(f"      · exact {namespace(phase, index)}.branch{local}")
-        lines.append("    _ ≤ _ := by decide +kernel")
+    _ = ∑ j : Fin paletteSize, ((Census.lookup {rows} {row_length} j).counts[{position}]?).getD 0 :=
+      Census.total_eq {rows} {row_length} {position} rfl
+    _ ≤ _ := by decide +kernel""")
     condition = "i.val < 31" if name == "first" else "31 ≤ i.val"
     stage = "i.val" if name == "first" else "(i.val - 31)"
-    indices = [i for i in stages if (i < 31) == (name == "first")]
     stages_list = ", ".join(map(str, indices))
     lines.append(f"""
 theorem {name}Counts (i : Fin 61) (hi : {condition}) (hs : (parameters i).limit < (parameters i).width) :
