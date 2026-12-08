@@ -69,10 +69,14 @@ class Evaluator:
         assert len(reachable) == self.population, (width, weight, len(reachable))
         self.initial = reachable
 
-def finisher_table(net, weights):
+def finisher_table(net, weights, numeric_order=False):
     table = np.full(256,INF,dtype=np.int32)
     route = np.zeros(256,dtype=np.uint8)
-    for bits in product((0,1),repeat=len(net)):
+    if numeric_order:
+        words = (tuple((word >> i) & 1 for i in range(len(net))) for word in range(1 << len(net)))
+    else:
+        words = product((0, 1), repeat=len(net))
+    for bits in words:
         x=15
         for step,b in reversed(list(zip(net,bits))):
             x=permute(x,step[b][::-1])
