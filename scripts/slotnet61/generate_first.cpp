@@ -183,10 +183,11 @@ void write_grouped(const std::filesystem::path &dir, const std::vector<U> &witne
     constexpr U splitterMask = programs - 1;
     std::array<std::vector<std::uint8_t>, 8> splitPackets;
     std::array<std::vector<std::uint8_t>, paletteSize> palettePackets;
+    std::array<std::array<int, 7>, paletteSize> finisherCounts{};
     for (auto &packet : splitPackets)
         packet.resize(bytes * (24 + 3 * 8));
     for (auto &packet : palettePackets)
-        packet.resize(bytes * (3 + 7));
+        packet.resize(bytes * 3);
     int slotsUsed = 0;
     for (int lane = 0; lane < population; ++lane) {
         std::array<U, 8> routes;
@@ -199,7 +200,9 @@ void write_grouped(const std::filesystem::path &dir, const std::vector<U> &witne
                 assert(count < int(routes.size()));
                 routes[count++] = route;
             }
-            set_bitplanes(palettePackets[j], slot | ((word >> 24) << 3), 0, lane);
+            set_bitplanes(palettePackets[j], slot, 0, lane);
+            for (U tail = word >> 24; tail; tail &= tail - 1)
+                ++finisherCounts[j][std::countr_zero(tail)];
         }
         slotsUsed = std::max(slotsUsed, count);
         // Each unused slot reuses a valid route so the same check applies to the whole packet.
@@ -219,6 +222,12 @@ void write_grouped(const std::filesystem::path &dir, const std::vector<U> &witne
         write_packet(dir, "24-slot-", s, splitPackets[s]);
     for (int j = 0; j < paletteSize; ++j)
         write_packet(dir, "24-palette-", j, palettePackets[j]);
+    std::ofstream counts(dir / "24-finisher-counts.txt");
+    for (const auto &row : finisherCounts) {
+        for (int k = 0; k < int(row.size()); ++k)
+            counts << row[k] << (k + 1 == int(row.size()) ? '\n' : ' ');
+    }
+    assert(counts);
     std::ofstream manifest(dir / "24-slots.txt");
     manifest << slotsUsed << '\n';
     assert(manifest);

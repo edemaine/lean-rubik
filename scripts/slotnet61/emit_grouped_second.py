@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from emit_counts import count_proofs
+from emit_finishers import MODULE as FINISHERS, emit_finisher_check, read_counts
 from emit_grouped import planes, write
 from group_second import CUT_SIZE, PACKET_SIZE
 
@@ -88,7 +89,7 @@ end {NAMESPACE}
 """, DIRECTORY)
 
 
-def emit_palette(inputs, source, j, proofs):
+def emit_palette(inputs, source, j, proofs, left_check, right_check):
     name = f"Packet{j:02}"
     namespace = f"{NAMESPACE}.{name}"
     path = inputs / f"16-palette-{j:02}.bin"
@@ -96,6 +97,7 @@ def emit_palette(inputs, source, j, proofs):
 
 public import {MODULE}.Bank
 public import Rubik.Slotnet61LookaheadGroupedTailCheck
+public import {FINISHERS}
 meta import Rubik.Slotnet61LookaheadPacket
 
 @[expose] public section
@@ -107,28 +109,20 @@ open GroupedTail
 set_option maxHeartbeats 0
 set_option maxRecDepth 65536
 
-noncomputable def data : List Nat := choice_packet% "{path.as_posix()}" {PACKET_SIZE} 18
+noncomputable def data : List Nat := choice_packet% "{path.as_posix()}" {PACKET_SIZE} 4
 def palette : Fin paletteSize := ⟨{j}, by decide⟩
 
 noncomputable def selected : Bank :=
   {{bank with selector := fun k => data[k.val]?.getD 0}}
 
-noncomputable def left : List Nat := (data.drop 4).take 7
-noncomputable def right : List Nat := data.drop 11
+{left_check}
+{right_check}
+
 noncomputable def acts : List Nat := selected.acts left right
 
-private theorem leftFinishes :
-    runPacked secondPacketSize (sideFinish false) left (selected.finisherInput false palette) = sideTarget := by
-  rw [← runPackedStrict_eq]
-  decide +kernel
-
-private theorem rightFinishes :
-    runPacked secondPacketSize (sideFinish true) right (selected.finisherInput true palette) = sideTarget := by
-  rw [← runPackedStrict_eq]
-  decide +kernel
-
 theorem valid : SecondPacketValid palette acts :=
-  Bank.valid (prepared.withSelector _) palette rfl rfl leftFinishes rightFinishes
+  Bank.valid (prepared.withSelector _) palette leftLength rightLength
+    (Finisher.check_sound leftChecked).1 (Finisher.check_sound rightChecked).1
 
 {proofs}
 end {namespace}
@@ -150,8 +144,9 @@ def emit_grouped_second(inputs, source, stages):
     routes.extend([routes[0]] * (9 - count))
     packets = []
     counts = []
+    finisher_counts = read_counts(inputs, 16, PACKET_SIZE, 14)
     for j in range(70):
-        lo, mid, hi, extra, *tail = planes(inputs / f"16-palette-{j:02}.bin", 18, PACKET_SIZE)
+        lo, mid, hi, extra = planes(inputs / f"16-palette-{j:02}.bin", 4, PACKET_SIZE)
         masks = [
             (lo if s & 1 else mask ^ lo) & (mid if s & 2 else mask ^ mid)
             & (hi if s & 4 else mask ^ hi) & (mask ^ extra)
@@ -159,11 +154,36 @@ def emit_grouped_second(inputs, source, stages):
         ] + [extra]
 
         def plane(k):
-            if k >= 16:
-                return tail[k - 16]
             return sum(mask & route[k] for mask, route in zip(masks, routes, strict=True))
 
-        proofs, values = count_proofs(PACKET_SIZE, 30, 31, stages, plane, strict=True)
-        counts.append(values)
-        packets.append(emit_palette(inputs, source, j, proofs))
+        def normalize(stage):
+            first = (
+                "  rw [acts, Bank.acts, List.append_assoc, List.getElem?_append_right\n"
+                f"    (selected.prefix_length.trans_le (by decide : 16 ≤ {stage})), "
+                "selected.prefix_length]\n"
+            )
+            if stage < 23:
+                return first + (
+                    "  rw [List.getElem?_append_left\n"
+                    f"    ((by decide : {stage} - 16 < 7).trans_eq leftLength.symm)]"
+                )
+            return first + (
+                "  rw [List.getElem?_append_right\n"
+                f"    (leftLength.trans_le (by decide : 7 ≤ {stage} - 16)), leftLength]"
+            )
+
+        proofs, values = count_proofs(PACKET_SIZE, 16, 31, stages, plane, strict=True)
+        left, left_branches, left_counts = emit_finisher_check(
+            "left", "finisher1", PACKET_SIZE, "sideFinish false",
+            "selected.finisherInput false palette", "sideTarget", stages, 31, 16,
+            finisher_counts[j][:7], normalize,
+        )
+        right, right_branches, right_counts = emit_finisher_check(
+            "right", "finisher2", PACKET_SIZE, "sideFinish true",
+            "selected.finisherInput true palette", "sideTarget", stages, 31, 23,
+            finisher_counts[j][7:], normalize,
+        )
+        counts.append(values + left_counts + right_counts)
+        packets.append(emit_palette(inputs, source, j, proofs + left_branches + right_branches,
+                                    left, right))
     return slots, bank, packets, counts

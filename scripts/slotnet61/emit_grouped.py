@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from emit_counts import count_proofs
+from emit_finishers import MODULE as FINISHERS, emit_finisher_check, read_counts
 
 
 SIZE = 735471
@@ -120,11 +121,12 @@ def emit_grouped(inputs, source, stages):
     routes.extend([routes[0]] * (8 - slot_count))
     packets = []
     counts = []
+    finisher_counts = read_counts(inputs, 24, SIZE, 7)
     for j in range(70):
         name = f"Packet{j:02}"
         namespace = f"{NAMESPACE}.{name}"
         path = inputs / f"24-palette-{j:02}.bin"
-        lo, mid, hi, *tail = planes(path, 10)
+        lo, mid, hi = planes(path, 3)
         # Count each rare bit on the route represented by the selector planes.
         masks = [
             (lo if s & 1 else MASK ^ lo)
@@ -134,16 +136,26 @@ def emit_grouped(inputs, source, stages):
         ]
 
         def plane(stage):
-            if stage >= 24:
-                return tail[stage - 24]
             return sum(mask & route[stage] for mask, route in zip(masks, routes, strict=True))
 
-        proofs, values = count_proofs(SIZE, 31, 0, stages, plane)
-        counts.append(values)
+        def normalize(stage):
+            return (
+                "  rw [acts, Bank.acts, List.getElem?_append_right\n"
+                f"    ((selected.prefix_length palette).trans_le (by decide : 24 ≤ {stage})), "
+                "selected.prefix_length]"
+            )
+
+        proofs, values = count_proofs(SIZE, 24, 0, stages, plane)
+        check, branches, tail_values = emit_finisher_check(
+            "tail", "finisher0", SIZE, "finish 0", "selected.finisherInput palette",
+            "finisherTarget", stages, 0, 24, finisher_counts[j], normalize,
+        )
+        counts.append(values + tail_values)
         packets.append(write(source, name, f"""module
 
 public import {MODULE}.Bank
 public import Rubik.Slotnet61LookaheadGroupedCheck
+public import {FINISHERS}
 meta import Rubik.Slotnet61LookaheadPacket
 
 @[expose] public section
@@ -155,26 +167,22 @@ open Grouped
 set_option maxHeartbeats 0
 set_option maxRecDepth 65536
 
-noncomputable def data : List Nat := choice_packet% "{path.as_posix()}" {SIZE} 10
+noncomputable def data : List Nat := choice_packet% "{path.as_posix()}" {SIZE} 3
 
 def palette : Fin paletteSize := ⟨{j}, by decide⟩
 
 noncomputable def selected : Bank :=
   {{bank with selector := fun _ k => data[k.val]?.getD 0}}
 
-noncomputable def tail : List Nat := data.drop 3
+{check}
 
 noncomputable def acts : List Nat := selected.acts palette tail
 
-private theorem finisher :
-    runPacked firstPacketSize (finish 0) tail (selected.finisherInput palette) = finisherTarget := by
-  rw [← runPackedStrict_eq]
-  decide +kernel
-
 theorem valid : FirstPacketValid palette acts :=
-  Bank.valid (prepared.withSelector _) palette rfl finisher
+  Bank.valid (prepared.withSelector _) palette tailLength (Finisher.check_sound tailChecked).1
 
 {proofs}
+{branches}
 end {namespace}
 """))
     return slots, bank, packets, counts

@@ -66,10 +66,12 @@ def write_grouped_second(output, packets, splitter):
     cut_of = np.zeros(1 << 16, dtype=np.uint16)
     cut_of[routes] = cuts
     ranks = np.arange(CUT_SIZE, dtype=np.uint16)
+    counts = []
     for j, packet in enumerate(words):
         prefix = packet & ROUTE_MASK
         if not np.all(cut_of[prefix].reshape(70, CUT_SIZE) == ranks[None, :]):
             raise ValueError("A selected splitter does not match its cut")
-        packed = slot_of[prefix].astype(np.uint32) | ((packet >> 16) << 4)
-        write_block(output / f"16-palette-{j:02}.bin", packed, 18)
+        write_block(output / f"16-palette-{j:02}.bin", slot_of[prefix], 4)
+        counts.append(" ".join(str(np.count_nonzero(packet & (1 << k))) for k in range(16, 30)))
+    (output / "16-finisher-counts.txt").write_text("\n".join(counts) + "\n", encoding="utf-8")
     (output / "16-slots.txt").write_text(f"{slots_used}\n", encoding="utf-8")

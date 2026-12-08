@@ -58,7 +58,7 @@ lake build
 
 Import `Rubik.Abstract` for the self-contained cube definitions and move-bound theorem. Lean checks the proof through [`Rubik.AbstractBridge`](Rubik/AbstractBridge.lean).
 
-For the 13.63744 bound, run `python scripts/slotnet61/verify.py` with NumPy and a C++20 compiler installed. This generates and checks the route certificates in `.lake` and builds the module `Rubik.Slotnet61LookaheadCertified` with the move and word-RAM theorems for both parities. Both phases share splitter routes and their wire labels across the palettes that select them. The generated data takes 82 MiB for the 24-wire phase and 136 MiB for the 16-wire phase.
+For the 13.63744 bound, run `python scripts/slotnet61/verify.py` with NumPy and a C++20 compiler installed. This generates and checks the route certificates in `.lake` and builds the module `Rubik.Slotnet61LookaheadCertified` with the move and word-RAM theorems for both parities. Both phases share splitter routes and their wire labels across the palettes that select them. Three Boolean circuits recover the finisher decisions from the eight incoming colors. The generated witness data takes about 70 MiB in total.
 
 ## License
 

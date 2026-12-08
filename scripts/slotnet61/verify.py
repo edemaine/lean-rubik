@@ -8,6 +8,7 @@ import subprocess
 import sys
 
 from emit_counts import emit_assembly, rare_stages
+from emit_finishers import emit_finishers
 from emit_grouped import emit_grouped
 from emit_grouped_second import emit_grouped_second
 
@@ -20,6 +21,7 @@ def verify(jobs):
     subprocess.run(
         ["lake", "build", "+Rubik.Slotnet61LookaheadGroupedCheck:olean",
          "+Rubik.Slotnet61LookaheadGroupedTailCheck:olean",
+         "+Rubik.Slotnet61LookaheadFinisherCircuit:olean",
          "+Rubik.Slotnet61LookaheadEvenSolver:olean", "+Rubik.Slotnet61LookaheadOddSolver:olean"],
         env=env, check=True,
     )
@@ -29,6 +31,7 @@ def verify(jobs):
         check=True,
     )
     stages = rare_stages()
+    finishers = emit_finishers(source)
     first_slots, first_bank, first_packets, first_values = emit_grouped(work, source, stages)
     second_slots, second_bank, second_packets, second_values = emit_grouped_second(work, source, stages)
     emit_assembly(source, stages, {24: first_values, 16: second_values},
@@ -52,6 +55,7 @@ def verify(jobs):
     def check_splitter(slot):
         check(slot, memory=10500)
 
+    check(finishers)
     with ThreadPoolExecutor(max_workers=jobs) as workers:
         list(workers.map(check_splitter, first_slots))
         list(workers.map(check, second_slots))
