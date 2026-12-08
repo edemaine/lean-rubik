@@ -4,7 +4,7 @@ from pathlib import Path
 
 from emit_counts import count_proofs
 from emit_finishers import MODULE as FINISHERS, emit_finisher_check, read_counts
-from emit_grouped import planes, write
+from emit_grouped import packet_source, planes, write
 from group_second import CUT_SIZE, PACKET_SIZE
 
 
@@ -15,13 +15,13 @@ NAMESPACE = "Rubik.Cube.Slotnet61.Lookahead.Certificate16"
 
 def emit_slot(inputs, source, index):
     name = f"Slot{index:02}"
-    path = inputs / f"16-slot-{index:02}.bin"
     namespace = f"{NAMESPACE}.{name}"
+    dependency, term = packet_source(inputs, 16, "slot", index, CUT_SIZE, 64, MODULE, NAMESPACE)
     return write(source, name, f"""module
 
-public import Rubik.Slotnet61LookaheadGroupedTailPlanes
+{dependency}public import Rubik.Slotnet61LookaheadGroupedTailPlanes
 import Mathlib.Tactic
-meta import Rubik.Slotnet61LookaheadPacket
+meta import Rubik.Slotnet61LookaheadSharedPacket
 
 @[expose] public section
 
@@ -32,7 +32,7 @@ open GroupedTail
 set_option maxHeartbeats 0
 set_option maxRecDepth 65536
 
-noncomputable def data : List Nat := choice_packet% "{path.as_posix()}" {CUT_SIZE} 64
+noncomputable def data : List Nat := {term}
 
 noncomputable def split : List Nat := data.take 16
 
@@ -92,13 +92,13 @@ end {NAMESPACE}
 def emit_palette(inputs, source, j, proofs, left_check, right_check):
     name = f"Packet{j:02}"
     namespace = f"{NAMESPACE}.{name}"
-    path = inputs / f"16-palette-{j:02}.bin"
+    dependency, term = packet_source(inputs, 16, "palette", j, PACKET_SIZE, 4, MODULE, NAMESPACE)
     return write(source, name, f"""module
 
-public import {MODULE}.Bank
+{dependency}public import {MODULE}.Bank
 public import Rubik.Slotnet61LookaheadGroupedTailCheck
 public import {FINISHERS}
-meta import Rubik.Slotnet61LookaheadPacket
+meta import Rubik.Slotnet61LookaheadSharedPacket
 
 @[expose] public section
 
@@ -109,7 +109,7 @@ open GroupedTail
 set_option maxHeartbeats 0
 set_option maxRecDepth 65536
 
-noncomputable def data : List Nat := choice_packet% "{path.as_posix()}" {PACKET_SIZE} 4
+noncomputable def data : List Nat := {term}
 def palette : Fin paletteSize := ⟨{j}, by decide⟩
 
 noncomputable def selected : Bank :=

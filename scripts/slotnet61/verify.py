@@ -22,6 +22,7 @@ def verify(jobs):
         ["lake", "build", "+Rubik.Slotnet61LookaheadGroupedCheck:olean",
          "+Rubik.Slotnet61LookaheadGroupedTailCheck:olean",
          "+Rubik.Slotnet61LookaheadFinisherCircuit:olean",
+         "+Rubik.Slotnet61LookaheadSharedPacket:olean",
          "+Rubik.Slotnet61LookaheadEvenSolver:olean", "+Rubik.Slotnet61LookaheadOddSolver:olean"],
         env=env, check=True,
     )
@@ -57,11 +58,14 @@ def verify(jobs):
 
     check(finishers)
     with ThreadPoolExecutor(max_workers=jobs) as workers:
-        list(workers.map(check_splitter, first_slots))
-        list(workers.map(check, second_slots))
+        check_splitter(first_slots[0])
+        check(second_slots[0])
+        list(workers.map(check_splitter, first_slots[1:]))
+        list(workers.map(check, second_slots[1:]))
         check(first_bank)
         check(second_bank)
-        list(workers.map(check, [*first_packets, *second_packets]))
+        list(workers.map(check, first_packets[:35] + second_packets[:35]))
+        list(workers.map(check, first_packets[35:] + second_packets[35:]))
     check(Path("Rubik/Slotnet61GroupedCertificate24/All.lean"))
     check(Path("Rubik/Slotnet61GroupedCertificate16/All.lean"))
     check(Path("Rubik/Slotnet61LookaheadCertified.lean"))

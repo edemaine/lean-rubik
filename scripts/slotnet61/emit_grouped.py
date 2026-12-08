@@ -32,15 +32,32 @@ def write(source, name, code, directory=DIRECTORY):
     return module
 
 
+def packet_source(inputs, phase, kind, index, width, count, module, namespace):
+    path = (inputs / f"{phase}-{kind}-{index:02}.bin").as_posix()
+    if kind == "slot" and index > 0:
+        reference, stem = 0, "Slot00"
+    elif kind == "palette" and index >= 35:
+        # The ordinal of the complementary four-of-eight mask is 69 - index.
+        reference = 69 - index
+        stem = f"Packet{reference:02}"
+    else:
+        return "", f'shared_choice_packet% "{path}" {width} {count}'
+    base = (inputs / f"{phase}-{kind}-{reference:02}.bin").as_posix()
+    return (
+        f"public import {module}.{stem}\n",
+        f'delta_choice_packet% "{path}" {width} {count} from "{base}" {namespace}.{stem}.data',
+    )
+
+
 def emit_slot(inputs, source, index):
     name = f"Slot{index:02}"
-    path = inputs / f"24-slot-{index:02}.bin"
     namespace = f"{NAMESPACE}.{name}"
+    dependency, term = packet_source(inputs, 24, "slot", index, SIZE, 48, MODULE, NAMESPACE)
     return write(source, name, f"""module
 
-public import Rubik.Slotnet61LookaheadGroupedPlanes
+{dependency}public import Rubik.Slotnet61LookaheadGroupedPlanes
 import Mathlib.Tactic
-meta import Rubik.Slotnet61LookaheadPacket
+meta import Rubik.Slotnet61LookaheadSharedPacket
 
 @[expose] public section
 
@@ -51,7 +68,7 @@ open Grouped
 set_option maxHeartbeats 0
 set_option maxRecDepth 65536
 
-noncomputable def data : List Nat := choice_packet% "{path.as_posix()}" {SIZE} 48
+noncomputable def data : List Nat := {term}
 
 noncomputable def split : List Nat := data.take 24
 
@@ -151,12 +168,13 @@ def emit_grouped(inputs, source, stages):
             "finisherTarget", stages, 0, 24, finisher_counts[j], normalize,
         )
         counts.append(values + tail_values)
+        dependency, term = packet_source(inputs, 24, "palette", j, SIZE, 3, MODULE, NAMESPACE)
         packets.append(write(source, name, f"""module
 
-public import {MODULE}.Bank
+{dependency}public import {MODULE}.Bank
 public import Rubik.Slotnet61LookaheadGroupedCheck
 public import {FINISHERS}
-meta import Rubik.Slotnet61LookaheadPacket
+meta import Rubik.Slotnet61LookaheadSharedPacket
 
 @[expose] public section
 
@@ -167,7 +185,7 @@ open Grouped
 set_option maxHeartbeats 0
 set_option maxRecDepth 65536
 
-noncomputable def data : List Nat := choice_packet% "{path.as_posix()}" {SIZE} 3
+noncomputable def data : List Nat := {term}
 
 def palette : Fin paletteSize := ⟨{j}, by decide⟩
 
