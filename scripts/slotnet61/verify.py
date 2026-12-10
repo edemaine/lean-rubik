@@ -24,6 +24,7 @@ def verify(jobs):
          "+Rubik.Slotnet61LookaheadFinisherCircuit:olean",
          "+Rubik.Slotnet61LookaheadCensus:olean",
          "+Rubik.Slotnet61LookaheadPaletteReflection:olean",
+         "+Rubik.Slotnet61LookaheadScatter:olean",
          "+Rubik.Slotnet61LookaheadSharedPacket:olean",
          "+Rubik.Slotnet61LookaheadEvenSolver:olean", "+Rubik.Slotnet61LookaheadOddSolver:olean"],
         env=env, check=True,
@@ -59,9 +60,9 @@ def verify(jobs):
 
     check(finishers)
     with ThreadPoolExecutor(max_workers=jobs) as workers:
-        check_splitter(first_slots[0])
+        for slot in first_slots:
+            check_splitter(slot)
         check(second_slots[0])
-        list(workers.map(check_splitter, first_slots[1:]))
         list(workers.map(check, second_slots[1:]))
         check(first_bank)
         check(second_bank)

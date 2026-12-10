@@ -2,8 +2,11 @@
 
 from pathlib import Path
 
+import numpy as np
+
 from emit_counts import block_requests, emit_prefix_check, request_declarations
 from emit_finishers import MODULE as FINISHERS, emit_finisher_check, read_counts
+from packed_support import pack, scatter, scatter_layers, unpack, write_planes
 
 
 SIZE = 735471
@@ -49,10 +52,15 @@ def packet_source(inputs, phase, kind, index, width, count, module, namespace):
     )
 
 
-def emit_slot(inputs, source, index):
+def emit_slot(inputs, source, index, projection=None):
     name = f"Slot{index:02}"
     namespace = f"{NAMESPACE}.{name}"
-    dependency, term = packet_source(inputs, 24, "slot", index, SIZE, 24, MODULE, NAMESPACE)
+    definitions = ""
+    if projection is None:
+        dependency, term = packet_source(inputs, 24, "slot", index, SIZE, 24, MODULE, NAMESPACE)
+    else:
+        dependency, definitions = projection
+        term = "List.zipWith (fun base delta => base ^^^ expand delta) Slot00.data deltas"
     return write(source, name, f"""module
 
 {dependency}public import Rubik.Slotnet61LookaheadGroupedPlanes
@@ -68,6 +76,7 @@ open Grouped
 set_option maxHeartbeats 0
 set_option maxRecDepth 65536
 
+{definitions}
 noncomputable def data : List Nat := {term}
 
 noncomputable def split : List Nat := data
@@ -80,6 +89,79 @@ theorem marked : runPacked firstPacketSize split24 split markedInput = markedOut
 
 end {namespace}
 """)
+
+
+def emit_slots(inputs, source, routes):
+    slots = []
+    projections = {}
+    base = routes[0]
+    for index, route in enumerate(routes):
+        deltas = [unpack(p ^ q, SIZE) for p, q in zip(route, base, strict=True)]
+        support = np.any(deltas, axis=0)
+        active = int(support.sum())
+        projection = None
+        if 1 < active <= SIZE // 2:
+            parent = next(reversed(projections), None)
+            containing = projections[parent][0] if parent is not None else np.ones(SIZE, dtype=bool)
+            assert not np.any(support & ~containing)
+            layers = scatter_layers(support[containing])
+            compact = [pack(d[support]) for d in deltas]
+            assert all(scatter(layers, p) == pack(d[containing])
+                       for p, d in zip(compact, deltas, strict=True))
+            projections[index] = support, layers, parent
+            root = source / f"24-slot{index:02}"
+            masks = root.with_suffix(".moves.bin")
+            payload = root.with_suffix(".deltas.bin")
+            write_planes(masks, int(containing.sum()), (m for _, m in layers))
+            write_planes(payload, active, compact)
+            distances = ", ".join(str(d) for d, _ in layers)
+            dependency = (
+                f"public import {MODULE}.Slot{parent if parent is not None else 0:02}\n"
+                "public import Rubik.Slotnet61LookaheadScatter\n"
+            )
+            expand = "scatterPacked (List.zip distances moveMasks) bits"
+            if parent is not None:
+                expand = f"Slot{parent:02}.expand ({expand})"
+            definitions = f"""def distances : List Nat := [{distances}]
+
+noncomputable def moveMasks : List Nat :=
+  shared_choice_packet% "{masks.as_posix()}" {int(containing.sum())} {len(layers)}
+
+noncomputable def expand (bits : Nat) : Nat := {expand}
+
+noncomputable def deltas : List Nat :=
+  shared_choice_packet% "{payload.as_posix()}" {active} 24
+"""
+            projection = dependency, definitions
+        slots.append(emit_slot(inputs, source, index, projection))
+    return slots, projections
+
+
+def selector_data(inputs, source, j, middle, projections):
+    if j >= 35 or 2 not in projections:
+        dependency, term = packet_source(inputs, 24, "palette", j, SIZE, 3, MODULE, NAMESPACE)
+        return dependency, f"noncomputable def data : List Nat := {term}"
+    support, layers, parent = projections[2]
+    plane = unpack(middle, SIZE)
+    assert not np.any(plane[~support])
+    compact = pack(plane[support])
+    expanded = scatter(layers, compact)
+    while parent is not None:
+        _, layers, parent = projections[parent]
+        expanded = scatter(layers, expanded)
+    assert expanded == middle
+    original = inputs / f"24-palette-{j:02}.bin"
+    inner = source / f"24-selector-{j:02}.middle.bin"
+    width = int(support.sum())
+    write_planes(inner, width, [compact])
+    return "", f"""noncomputable def outerPlanes : List Nat :=
+  shared_choice_planes% "{original.as_posix()}" {SIZE} 3 [0, 2]
+
+noncomputable def middlePlane : List Nat :=
+  shared_choice_packet% "{inner.as_posix()}" {width} 1
+
+noncomputable def data : List Nat :=
+  [outerPlanes[0]?.getD 0, Slot02.expand (middlePlane[0]?.getD 0), outerPlanes[1]?.getD 0]"""
 
 
 def emit_bank(source, slot_count, stages):
@@ -125,9 +207,9 @@ def emit_grouped(inputs, source, stages):
     slot_count = int((inputs / "24-slots.txt").read_text(encoding="utf-8"))
     if not 1 <= slot_count <= 8:
         raise ValueError(f"Invalid number of splitter slots: {slot_count}")
-    slots = [emit_slot(inputs, source, s) for s in range(slot_count)]
-    bank = emit_bank(source, slot_count, stages)
     routes = [planes(inputs / f"24-slot-{s:02}.bin", 24) for s in range(slot_count)]
+    slots, projections = emit_slots(inputs, source, routes)
+    bank = emit_bank(source, slot_count, stages)
     routes.extend([routes[0]] * (8 - slot_count))
     packets = []
     finisher_counts = read_counts(inputs, 24, SIZE, 7)
@@ -154,7 +236,7 @@ def emit_grouped(inputs, source, stages):
             "tail", "finisher0", "firstPacketSize", SIZE, "finish 0", "selected.finisherInput palette",
             "finisherTarget", block_requests(stages, 24, 7), finisher_counts[j],
         )
-        dependency, term = packet_source(inputs, 24, "palette", j, SIZE, 3, MODULE, NAMESPACE)
+        dependency, data = selector_data(inputs, source, j, mid, projections)
         packets.append(write(source, name, f"""module
 
 {dependency}public import {MODULE}.Bank
@@ -171,7 +253,7 @@ open Grouped
 set_option maxHeartbeats 0
 set_option maxRecDepth 65536
 
-noncomputable def data : List Nat := {term}
+{data}
 
 def palette : Fin paletteSize := ⟨{j}, by decide⟩
 

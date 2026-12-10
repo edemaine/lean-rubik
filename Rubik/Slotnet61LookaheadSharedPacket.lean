@@ -74,7 +74,8 @@ def readPacket (path : String) (size : Nat) : TermElabM ByteArray := do
   return data
 
 unsafe def elaborateShared (path : String) (lanes stages : Nat)
-    (reference : Option (String × Syntax)) : TermElabM Expr := withoutExporting do
+    (reference : Option (String × Syntax)) (indices : Option (List Nat) := none) :
+    TermElabM Expr := withoutExporting do
   let stride := (lanes + 7) / 8
   let size := stride * stages
   let data ← readPacket path size
@@ -83,7 +84,10 @@ unsafe def elaborateShared (path : String) (lanes stages : Nat)
     let bytes ← readPacket p size
     let e ← elabTerm term (some (mkApp (mkConst ``List [.zero]) nat))
     return (bytes, e)
-  let planes := (List.range stages).map fun j =>
+  let selected := indices.getD (List.range stages)
+  unless selected.all (· < stages) do
+    throwError "Plane index out of bounds in the choice packet {path}"
+  let planes := selected.map fun j =>
     let start := j * stride
     let plane := data.extract start (start + stride)
     let spans := packetSpans plane
@@ -100,11 +104,18 @@ unsafe def elaborateShared (path : String) (lanes stages : Nat)
   mkListLit nat planes
 
 syntax (name := sharedChoicePacket) "shared_choice_packet% " str num num : term
+syntax (name := sharedChoicePlanes) "shared_choice_planes% " str num num "[" num,* "]" : term
 syntax (name := deltaChoicePacket) "delta_choice_packet% " str num num " from " str term : term
 
 @[term_elab sharedChoicePacket] unsafe def elabSharedChoicePacket : TermElab := fun stx _ => do
   let `(shared_choice_packet% $path:str $lanes:num $stages:num) := stx | throwUnsupportedSyntax
   elaborateShared path.getString lanes.getNat stages.getNat none
+
+@[term_elab sharedChoicePlanes] unsafe def elabSharedChoicePlanes : TermElab := fun stx _ => do
+  let `(shared_choice_planes% $path:str $lanes:num $stages:num [$selected:num,*]) := stx |
+    throwUnsupportedSyntax
+  elaborateShared path.getString lanes.getNat stages.getNat none
+    (some (selected.getElems.toList.map (·.getNat)))
 
 @[term_elab deltaChoicePacket] unsafe def elabDeltaChoicePacket : TermElab := fun stx _ => do
   let `(delta_choice_packet% $path:str $lanes:num $stages:num from $ref:str $base:term) := stx |
