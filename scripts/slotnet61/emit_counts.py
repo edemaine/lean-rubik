@@ -15,7 +15,7 @@ def rare_stages():
     }
 
 
-def count_proofs(size, length, offset, stages, plane, proof_body=None):
+def count_proofs(size, length, offset, stages, plane):
     block = []
     proofs = []
     mask = (1 << size) - 1
@@ -27,12 +27,51 @@ def count_proofs(size, length, offset, stages, plane, proof_body=None):
         raw = plane(i) & mask
         count = raw.bit_count() if complement == "false" else size - raw.bit_count()
         block.append(count)
-        proof = "  decide +kernel" if proof_body is None else proof_body(i)
         proofs.append(f"""theorem branch{i} :
     packetBranchCount {size} (acts[{i}]?.getD 0) {complement} = {count} := by
-{proof}
+  decide +kernel
 """)
     return "\n".join(proofs), block
+
+
+def block_requests(stages, offset, length):
+    return [(i, stages[offset + i][1]) for i in range(length) if offset + i in stages]
+
+
+def request_declarations(stages, offset, blocks):
+    """Declare each block's local indices and their concatenation."""
+    declarations = []
+    for index, (name, length) in enumerate(blocks):
+        requests = ", ".join(f"({i}, {flip})" for i, flip in block_requests(stages, offset, length))
+        declarations.append(f"def {name}Requests : List (Nat × Bool) := [{requests}]")
+        if index + 1 < len(blocks):
+            declarations.append(f"""theorem {name}RequestsBound :
+    {name}Requests.all (fun request => request.1 < {length}) = true := by decide""")
+        offset += length
+    combined = f"{blocks[-1][0]}Requests"
+    for name, length in reversed(blocks[:-1]):
+        combined = f"{name}Requests ++ Census.shiftRequests {length} ({combined})"
+    declarations.append(f"def requests : List (Nat × Bool) :=\n  {combined}")
+    return "\n\n".join(declarations)
+
+
+def emit_prefix_check(width, size, requests, plane, prefix, representative=None):
+    if representative is None:
+        mask = (1 << size) - 1
+        counts = [(plane(i) & mask).bit_count() for i, _ in requests]
+        values = ", ".join(str(size - n if flip == "true" else n)
+                           for n, (_, flip) in zip(counts, requests, strict=True))
+        expected = f"[{values}]"
+        proof = "by\n    rw [← Census.strictMeasurements_eq]\n    decide +kernel"
+    else:
+        expected = f"{representative}.prefixCounts"
+        proof = f"{representative}.prefixMeasured"
+    return f"""def prefixCounts : List Nat := {expected}
+
+theorem prefixMeasured :
+    Finisher.measurements {width} prefixRequests ({prefix}) = prefixCounts :=
+  {proof}
+"""
 
 
 def emit_count(inputs, source, phase, index, size, length, offset, stages):
@@ -81,8 +120,10 @@ def emit_phase(output, stages, counts, phase, name, offset, grouped=False):
     requests = f"{name}Requests"
     rows = f"{name}Census"
     row_length = f"{rows}Length"
-    indices = [i for i in stages if (i < 31) == (name == "first")]
-    fields = ", ".join(f"({i - offset}, {stages[i][1]})" for i in indices)
+    indices = sorted(i for i in stages if (i < 31) == (name == "first"))
+    cert = f"Certificate{phase}"
+    fields = (f"{cert}.requests" if grouped else
+              "[" + ", ".join(f"({i - offset}, {stages[i][1]})" for i in indices) + "]")
     lines = [f"""module
 
 public import Rubik.Slotnet61LookaheadCensus
@@ -98,20 +139,21 @@ open Finset
 set_option maxRecDepth 65536
 set_option maxHeartbeats 0
 
-def {requests} : List (Nat × Bool) := [{fields}]
+def {requests} : List (Nat × Bool) := {fields}
 
 noncomputable def {rows} : List (Census.Row {valid} {width} {requests}) := ["""]
-    for j, row in enumerate(counts):
+    for j in range(70):
         packet = namespace(phase, j)
+        comma = "," if j < 69 else ""
+        if grouped:
+            lines.append(f"  {packet}.row" + comma)
+            continue
         route = f"{packet}.acts"
-        proof = f"{packet}.valid"
-        if not grouped:
-            proof = f"{valid}.ofCheck {proof}"
-        values = ", ".join(str(row[i - offset]) for i in indices)
+        proof = f"{valid}.ofCheck {packet}.valid"
+        values = ", ".join(str(counts[j][i - offset]) for i in indices)
         lines.append(f"  ⟨⟨{j}, by decide⟩, {route}, [{values}], {proof},")
         for i in indices:
             lines.append(f"    Census.measure_cons (acts := {route}) {packet}.branch{i - offset} (")
-        comma = "," if j < len(counts) - 1 else ""
         lines.append("    rfl" + ")" * len(indices) + "⟩" + comma)
     lines.append(f"""]
 
@@ -156,9 +198,9 @@ theorem {name}Counts (i : Fin 61) (hi : {condition}) (hs : (parameters i).limit 
     path.write_text("\n".join(lines), encoding="utf-8", newline="\n")
 
 
-def emit_assembly(output, stages, counts, grouped_first=False, grouped_second=False):
-    emit_phase(output, stages, counts[24], 24, "first", 0, grouped_first)
-    emit_phase(output, stages, counts[16], 16, "second", 31, grouped_second)
+def emit_assembly(output, stages, counts=None, grouped_first=False, grouped_second=False):
+    emit_phase(output, stages, None if grouped_first else counts[24], 24, "first", 0, grouped_first)
+    emit_phase(output, stages, None if grouped_second else counts[16], 16, "second", 31, grouped_second)
     path = output / "Rubik" / "Slotnet61LookaheadCertified.lean"
     text = Path(__file__).with_name("Certified.lean").read_text(encoding="utf-8")
     if not grouped_first:

@@ -88,37 +88,18 @@ def read_counts(directory, phase, width, stages):
     return rows
 
 
-def emit_finisher_check(name, circuit, width, network, packed_input, target,
-                        stages, offset, start, ones, normalize):
-    """Return one replay check, its branch lemmas, and their count values."""
-    requests = []
-    expected = []
-    values = [0] * 7
-    branches = []
-    for k, yes in enumerate(ones):
-        stage = start + k
-        if offset + stage not in stages:
-            continue
-        _, flip = stages[offset + stage]
-        n = width - yes if flip == "true" else yes
-        index = len(expected)
-        requests.append(f"({k}, {flip})")
-        expected.append(str(n))
-        values[k] = n
-        branches.append(f"""theorem branch{stage} :
-    packetBranchCount {width} (acts[{stage}]?.getD 0) {flip} = {n} := by
-{normalize(stage)}
-  change packetBranchCount {width} ({name}[{k}]?.getD 0) {flip} = {n}
-  exact Finisher.measurement_eq (acts := {name}) (Finisher.check_sound {name}Checked).2 {index} rfl rfl
-""")
-    checks = f"""noncomputable def {name} : List Nat := {circuit}.word {width} ({packed_input})
+def emit_finisher_check(name, circuit, width, size, network, packed_input, target, requests, ones):
+    """Check replay and the full vector of requested finisher counts together."""
+    expected = [str(size - ones[i] if flip == "true" else ones[i]) for i, flip in requests]
+    return f"""noncomputable def {name} : List Nat := {circuit}.word {width} ({packed_input})
+
+def {name}Counts : List Nat := [{", ".join(expected)}]
 
 private theorem {name}Length : {name}.length = 7 :=
   (Finisher.Circuit.word_length _ _ _).trans rfl
 
 private theorem {name}Checked :
     Finisher.check {circuit} {width} ({network}) ({packed_input}) {target}
-      [{", ".join(requests)}] [{", ".join(expected)}] = true := by
+      {name}Requests {name}Counts = true := by
   decide +kernel
 """
-    return checks, "\n".join(branches), values

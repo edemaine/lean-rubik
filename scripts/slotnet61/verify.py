@@ -35,10 +35,9 @@ def verify(jobs):
     )
     stages = rare_stages()
     finishers = emit_finishers(source)
-    first_slots, first_bank, first_packets, first_values = emit_grouped(work, source, stages)
-    second_slots, second_bank, second_packets, second_values = emit_grouped_second(work, source, stages)
-    emit_assembly(source, stages, {24: first_values, 16: second_values},
-                  grouped_first=True, grouped_second=True)
+    first_slots, first_bank, first_packets = emit_grouped(work, source, stages)
+    second_slots, second_bank, second_packets = emit_grouped_second(work, source, stages)
+    emit_assembly(source, stages, grouped_first=True, grouped_second=True)
 
     def check(module, memory=8000):
         dst = output / module.with_suffix(".olean")

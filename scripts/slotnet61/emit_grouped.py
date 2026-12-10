@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from emit_counts import count_proofs
+from emit_counts import block_requests, emit_prefix_check, request_declarations
 from emit_finishers import MODULE as FINISHERS, emit_finisher_check, read_counts
 
 
@@ -82,7 +82,7 @@ end {namespace}
 """)
 
 
-def emit_bank(source, slot_count):
+def emit_bank(source, slot_count, stages):
     names = [f"Slot{i:02}" for i in range(slot_count)]
     imports = "\n".join(f"public import {MODULE}.{name}" for name in names)
     names.extend([names[0]] * (8 - slot_count))
@@ -92,9 +92,11 @@ def emit_bank(source, slot_count):
         + "\n".join(f"    · exact {name}.{field}" for name in names)
         for field in ("length_eq", "marked")
     )
+    requests = request_declarations(stages, 0, [("prefix", 24), ("tail", 7)])
     return write(source, "Bank", f"""module
 
 {imports}
+public import Rubik.Slotnet61LookaheadCensus
 import Mathlib.Tactic
 
 @[expose] public section
@@ -113,6 +115,7 @@ noncomputable def bank : Bank where
 theorem prepared : bank.Prepared := by
   constructor
 {checks}
+{requests}
 
 end {NAMESPACE}
 """)
@@ -123,11 +126,10 @@ def emit_grouped(inputs, source, stages):
     if not 1 <= slot_count <= 8:
         raise ValueError(f"Invalid number of splitter slots: {slot_count}")
     slots = [emit_slot(inputs, source, s) for s in range(slot_count)]
-    bank = emit_bank(source, slot_count)
+    bank = emit_bank(source, slot_count, stages)
     routes = [planes(inputs / f"24-slot-{s:02}.bin", 24) for s in range(slot_count)]
     routes.extend([routes[0]] * (8 - slot_count))
     packets = []
-    counts = []
     finisher_counts = read_counts(inputs, 24, SIZE, 7)
     for j in range(70):
         name = f"Packet{j:02}"
@@ -145,19 +147,13 @@ def emit_grouped(inputs, source, stages):
         def plane(stage):
             return sum(mask & route[stage] for mask, route in zip(masks, routes, strict=True))
 
-        def normalize(stage):
-            return (
-                "  rw [acts, Bank.acts, List.getElem?_append_right\n"
-                f"    ((selected.prefix_length palette).trans_le (by decide : 24 ≤ {stage})), "
-                "selected.prefix_length]"
-            )
-
-        proofs, values = count_proofs(SIZE, 24, 0, stages, plane)
-        check, branches, tail_values = emit_finisher_check(
-            "tail", "finisher0", SIZE, "finish 0", "selected.finisherInput palette",
-            "finisherTarget", stages, 0, 24, finisher_counts[j], normalize,
+        prefix = emit_prefix_check(
+            "firstPacketSize", SIZE, block_requests(stages, 0, 24), plane, "selected.prefix palette",
         )
-        counts.append(values + tail_values)
+        check = emit_finisher_check(
+            "tail", "finisher0", "firstPacketSize", SIZE, "finish 0", "selected.finisherInput palette",
+            "finisherTarget", block_requests(stages, 24, 7), finisher_counts[j],
+        )
         dependency, term = packet_source(inputs, 24, "palette", j, SIZE, 3, MODULE, NAMESPACE)
         packets.append(write(source, name, f"""module
 
@@ -183,14 +179,20 @@ noncomputable def selected : Bank :=
   {{bank with selector := fun _ k => data[k.val]?.getD 0}}
 
 {check}
+{prefix}
 
 noncomputable def acts : List Nat := selected.acts palette tail
 
-theorem valid : FirstPacketValid palette acts :=
-  Bank.valid (prepared.withSelector _) palette tailLength (Finisher.check_sound tailChecked).1
+noncomputable def row : Census.Row FirstPacketValid firstPacketSize requests where
+  palette := palette
+  acts := acts
+  counts := prefixCounts ++ tailCounts
+  checked := by
+    exact Bank.valid (prepared.withSelector _) palette tailLength (Finisher.check_sound tailChecked).1
+  measured := by
+    exact Census.measurements_append_eq (selected.prefix_length palette) prefixRequestsBound
+      prefixMeasured (Finisher.check_sound tailChecked).2
 
-{proofs}
-{branches}
 end {namespace}
 """))
-    return slots, bank, packets, counts
+    return slots, bank, packets

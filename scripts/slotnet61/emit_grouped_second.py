@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from emit_counts import count_proofs
+from emit_counts import block_requests, emit_prefix_check, request_declarations
 from emit_finishers import MODULE as FINISHERS, emit_finisher_check, read_counts
 from emit_grouped import packet_source, planes, write
 from group_second import CUT_SIZE, HALF_PALETTE, PACKET_SIZE, PALETTE_SIZE, SELECTOR_SIZE
@@ -54,7 +54,7 @@ end {namespace}
 """, DIRECTORY)
 
 
-def emit_bank(source, count):
+def emit_bank(source, count, stages):
     names = [f"Slot{i:02}" for i in range(count)]
     imports = "\n".join(f"public import {MODULE}.{name}" for name in names)
     names.extend([names[0]] * (9 - count))
@@ -65,9 +65,11 @@ def emit_bank(source, count):
         + "\n".join(f"    · exact {name}.{field}" for name in names)
         for field in ("length_eq", "marked_eq", "labels_eq")
     )
+    requests = request_declarations(stages, 31, [("prefix", 16), ("left", 7), ("right", 7)])
     return write(source, "Bank", f"""module
 
 {imports}
+public import Rubik.Slotnet61LookaheadCensus
 import Mathlib.Tactic
 
 @[expose] public section
@@ -84,12 +86,13 @@ noncomputable def bank : Bank where
 theorem prepared : bank.Prepared := by
   constructor
 {checks}
+{requests}
 
 end {NAMESPACE}
 """, DIRECTORY)
 
 
-def emit_palette(inputs, source, j, proofs, left_check, right_check):
+def emit_palette(inputs, source, j, prefix, left_check, right_check):
     name = f"Packet{j:02}"
     namespace = f"{NAMESPACE}.{name}"
     if j < HALF_PALETTE:
@@ -125,14 +128,21 @@ def palette : Fin paletteSize := ⟨{j}, by decide⟩
 
 {left_check}
 {right_check}
+{prefix}
 
 noncomputable def acts : List Nat := selected.acts left right
 
-theorem valid : SecondPacketValid palette acts :=
-  Bank.valid (prepared.withSelector _) palette leftLength rightLength
-    (Finisher.check_sound leftChecked).1 (Finisher.check_sound rightChecked).1
+noncomputable def row : Census.Row SecondPacketValid secondPacketSize requests where
+  palette := palette
+  acts := acts
+  counts := prefixCounts ++ (leftCounts ++ rightCounts)
+  checked := by
+    exact Bank.valid (prepared.withSelector _) palette leftLength rightLength
+      (Finisher.check_sound leftChecked).1 (Finisher.check_sound rightChecked).1
+  measured := by
+    exact Census.measurements_three_eq selected.prefix_length leftLength prefixRequestsBound leftRequestsBound
+      prefixMeasured (Finisher.check_sound leftChecked).2 (Finisher.check_sound rightChecked).2
 
-{proofs}
 end {namespace}
 """, DIRECTORY)
 
@@ -150,7 +160,7 @@ def emit_grouped_second(inputs, source, stages):
     if not 1 <= count <= 9:
         raise ValueError(f"Invalid number of tail splitter slots: {count}")
     slots = [emit_slot(inputs, source, s) for s in range(count)]
-    bank = emit_bank(source, count)
+    bank = emit_bank(source, count, stages)
     mask = (1 << PACKET_SIZE) - 1
     copies = mask // ((1 << CUT_SIZE) - 1)
     routes = [
@@ -159,64 +169,40 @@ def emit_grouped_second(inputs, source, stages):
     ]
     routes.extend([routes[0]] * (9 - count))
     packets = []
-    counts = []
     finisher_counts = read_counts(inputs, 16, PACKET_SIZE, 14)
-    selectors = [
-        [reflect_selector(word) for word in planes(inputs / f"16-selector-{j:02}.bin", 4,
-                                                 SELECTOR_SIZE)]
-        for j in range(HALF_PALETTE)
-    ]
+    prefix_requests = block_requests(stages, 31, 16)
+    left_requests = block_requests(stages, 47, 7)
+    right_requests = block_requests(stages, 54, 7)
     for j in range(PALETTE_SIZE):
-        canonical = min(j, PALETTE_SIZE - 1 - j)
-        lo, mid, hi, extra = selectors[canonical]
-        masks = [
-            (lo if s & 1 else mask ^ lo) & (mid if s & 2 else mask ^ mid)
-            & (hi if s & 4 else mask ^ hi) & (mask ^ extra)
-            for s in range(8)
-        ] + [extra]
+        if j < HALF_PALETTE:
+            path = inputs / f"16-selector-{j:02}.bin"
+            lo, mid, hi, extra = [reflect_selector(word) for word in planes(path, 4, SELECTOR_SIZE)]
+            masks = [
+                (lo if s & 1 else mask ^ lo) & (mid if s & 2 else mask ^ mid)
+                & (hi if s & 4 else mask ^ hi) & (mask ^ extra)
+                for s in range(8)
+            ] + [extra]
 
-        def plane(k):
-            return sum(mask & route[k] for mask, route in zip(masks, routes, strict=True))
+            def plane(k):
+                return sum(mask & route[k] for mask, route in zip(masks, routes, strict=True))
 
-        def normalize(stage):
-            first = (
-                "  rw [acts, Bank.acts, List.append_assoc, List.getElem?_append_right\n"
-                f"    (selected.prefix_length.trans_le (by decide : 16 ≤ {stage})), "
-                "selected.prefix_length]\n"
+            prefix = emit_prefix_check(
+                "secondPacketSize", PACKET_SIZE, prefix_requests, plane, "selected.prefix",
             )
-            if stage < 23:
-                return first + (
-                    "  rw [List.getElem?_append_left\n"
-                    f"    ((by decide : {stage} - 16 < 7).trans_eq leftLength.symm)]"
-                )
-            return first + (
-                "  rw [List.getElem?_append_right\n"
-                f"    (leftLength.trans_le (by decide : 7 ≤ {stage} - 16)), leftLength]"
+        else:
+            representative = f"{NAMESPACE}.Packet{PALETTE_SIZE - 1 - j:02}"
+            prefix = emit_prefix_check(
+                "secondPacketSize", PACKET_SIZE, prefix_requests, None, "selected.prefix", representative,
             )
-
-        def prefix_proof(stage):
-            if j == canonical:
-                return "  rw [← strictBranchCount_eq]\n  decide +kernel"
-            representative = f"{NAMESPACE}.Packet{canonical:02}"
-            _, complement = stages[31 + stage]
-            return (
-                "  exact (Bank.actsPrefixCount_eq selected left right\n"
-                f"    {representative}.left {representative}.right (by decide : {stage} < 16) "
-                f"{complement}).trans {representative}.branch{stage}"
-            )
-
-        proofs, values = count_proofs(PACKET_SIZE, 16, 31, stages, plane, prefix_proof)
-        left, left_branches, left_counts = emit_finisher_check(
-            "left", "finisher1", PACKET_SIZE, "sideFinish false",
-            "selected.finisherInput false palette", "sideTarget", stages, 31, 16,
-            finisher_counts[j][:7], normalize,
+        left = emit_finisher_check(
+            "left", "finisher1", "secondPacketSize", PACKET_SIZE, "sideFinish false",
+            "selected.finisherInput false palette", "sideTarget", left_requests,
+            finisher_counts[j][:7],
         )
-        right, right_branches, right_counts = emit_finisher_check(
-            "right", "finisher2", PACKET_SIZE, "sideFinish true",
-            "selected.finisherInput true palette", "sideTarget", stages, 31, 23,
-            finisher_counts[j][7:], normalize,
+        right = emit_finisher_check(
+            "right", "finisher2", "secondPacketSize", PACKET_SIZE, "sideFinish true",
+            "selected.finisherInput true palette", "sideTarget", right_requests,
+            finisher_counts[j][7:],
         )
-        counts.append(values + left_counts + right_counts)
-        packets.append(emit_palette(inputs, source, j, proofs + left_branches + right_branches,
-                                    left, right))
-    return slots, bank, packets, counts
+        packets.append(emit_palette(inputs, source, j, prefix, left, right))
+    return slots, bank, packets
