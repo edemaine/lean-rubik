@@ -2,10 +2,13 @@
 
 from pathlib import Path
 
+import numpy as np
+
 from emit_counts import block_requests, emit_prefix_check, request_declarations
 from emit_finishers import MODULE as FINISHERS, emit_finisher_check, read_counts
 from emit_grouped import packet_source, planes, write
 from group_second import CUT_SIZE, HALF_PALETTE, PACKET_SIZE, PALETTE_SIZE, SELECTOR_SIZE
+from packed_support import pack, scatter, scatter_layers, unpack, write_planes
 
 
 DIRECTORY = Path("Rubik/Slotnet61GroupedCertificate16")
@@ -54,7 +57,7 @@ end {namespace}
 """, DIRECTORY)
 
 
-def emit_bank(source, count, stages):
+def emit_bank(source, count, stages, projection):
     names = [f"Slot{i:02}" for i in range(count)]
     imports = "\n".join(f"public import {MODULE}.{name}" for name in names)
     names.extend([names[0]] * (9 - count))
@@ -66,11 +69,34 @@ def emit_bank(source, count, stages):
         for field in ("length_eq", "marked_eq", "labels_eq")
     )
     requests = request_declarations(stages, 31, [("prefix", 16), ("left", 7), ("right", 7)])
+    support_imports = ""
+    support_defs = ""
+    if projection is not None:
+        support, layers = projection
+        path = source / "16-high-moves.bin"
+        write_planes(path, CUT_SIZE, (mask for _, mask in layers))
+        distances = ", ".join(str(distance) for distance, _ in layers)
+        width = int(support.sum())
+        support_imports = """public import Rubik.Slotnet61LookaheadPaletteReflection
+public import Rubik.Slotnet61LookaheadScatter
+meta import Rubik.Slotnet61LookaheadSharedPacket
+"""
+        support_defs = f"""
+def highDistances : List Nat := [{distances}]
+
+noncomputable def highMasks : List Nat :=
+  shared_choice_packet% "{path.as_posix()}" {CUT_SIZE} {len(layers)}
+
+noncomputable def expandHighSelector (bits : Nat) : Nat :=
+  reflectBlocks coarseSecondSize {HALF_PALETTE}
+    (mapPackedBlocks {width} coarseSecondSize
+      (scatterPacked (List.zip highDistances highMasks)) {HALF_PALETTE} bits)
+"""
     return write(source, "Bank", f"""module
 
 {imports}
 public import Rubik.Slotnet61LookaheadCensus
-import Mathlib.Tactic
+{support_imports}import Mathlib.Tactic
 
 @[expose] public section
 
@@ -87,16 +113,44 @@ theorem prepared : bank.Prepared := by
   constructor
 {checks}
 {requests}
+{support_defs}
 
 end {NAMESPACE}
 """, DIRECTORY)
 
 
-def emit_palette(inputs, source, j, prefix, left_check, right_check):
+def compact_high_selector(source, j, raw, projection):
+    support, layers = projection
+    blocks = unpack(raw, SELECTOR_SIZE).reshape(HALF_PALETTE, CUT_SIZE)
+    assert not blocks[:, ~support].any()
+    compact = blocks[:, support]
+    assert all(scatter(layers, pack(short)) == pack(full)
+               for short, full in zip(compact, blocks, strict=True))
+    width = int(support.sum()) * HALF_PALETTE
+    path = source / f"16-selector-{j:02}.high.bin"
+    write_planes(path, width, [pack(compact)])
+    return path.as_posix(), width
+
+
+def emit_palette(inputs, source, j, prefix, left_check, right_check, high):
     name = f"Packet{j:02}"
     namespace = f"{NAMESPACE}.{name}"
-    if j < HALF_PALETTE:
-        path = (inputs / f"16-selector-{j:02}.bin").as_posix()
+    path = (inputs / f"16-selector-{j:02}.bin").as_posix()
+    if high is not None:
+        high_path, width = high
+        dependency = ""
+        selection = f"""noncomputable def otherPlanes : List Nat :=
+  shared_choice_planes% "{path}" {SELECTOR_SIZE} 4 [0, 1, 3]
+
+noncomputable def compactHigh : List Nat := shared_choice_packet% "{high_path}" {width} 1
+
+noncomputable def selected : Bank :=
+  {{bank with selector := ![
+    reflectBlocks coarseSecondSize {HALF_PALETTE} (otherPlanes[0]?.getD 0),
+    reflectBlocks coarseSecondSize {HALF_PALETTE} (otherPlanes[1]?.getD 0),
+    expandHighSelector (compactHigh[0]?.getD 0),
+    reflectBlocks coarseSecondSize {HALF_PALETTE} (otherPlanes[2]?.getD 0)]}}"""
+    elif j < HALF_PALETTE:
         dependency = ""
         selection = f"""noncomputable def data : List Nat := shared_choice_packet% "{path}" {SELECTOR_SIZE} 4
 
@@ -160,13 +214,24 @@ def emit_grouped_second(inputs, source, stages):
     if not 1 <= count <= 9:
         raise ValueError(f"Invalid number of tail splitter slots: {count}")
     slots = [emit_slot(inputs, source, s) for s in range(count)]
-    bank = emit_bank(source, count, stages)
     mask = (1 << PACKET_SIZE) - 1
     copies = mask // ((1 << CUT_SIZE) - 1)
-    routes = [
-        [word * copies for word in planes(inputs / f"16-slot-{s:02}.bin", 64, CUT_SIZE)[:16]]
+    cut_routes = [
+        planes(inputs / f"16-slot-{s:02}.bin", 64, CUT_SIZE)[:16]
         for s in range(count)
     ]
+    projection = None
+    if count > 4:
+        # Slot four is present exactly on the cuts with a fifth route. With
+        # the separate ninth-slot flag, choosing the high bit implies this.
+        changed = 0
+        for base, variant in zip(cut_routes[0], cut_routes[4], strict=True):
+            changed |= base ^ variant
+        if 1 < changed.bit_count() <= CUT_SIZE // 2:
+            support = unpack(changed, CUT_SIZE).astype(np.bool_)
+            projection = support, scatter_layers(support)
+    bank = emit_bank(source, count, stages, projection)
+    routes = [[word * copies for word in route] for route in cut_routes]
     routes.extend([routes[0]] * (9 - count))
     packets = []
     finisher_counts = read_counts(inputs, 16, PACKET_SIZE, 14)
@@ -174,9 +239,13 @@ def emit_grouped_second(inputs, source, stages):
     left_requests = block_requests(stages, 47, 7)
     right_requests = block_requests(stages, 54, 7)
     for j in range(PALETTE_SIZE):
+        high = None
         if j < HALF_PALETTE:
             path = inputs / f"16-selector-{j:02}.bin"
-            lo, mid, hi, extra = [reflect_selector(word) for word in planes(path, 4, SELECTOR_SIZE)]
+            raw = planes(path, 4, SELECTOR_SIZE)
+            if projection is not None:
+                high = compact_high_selector(source, j, raw[2], projection)
+            lo, mid, hi, extra = [reflect_selector(word) for word in raw]
             masks = [
                 (lo if s & 1 else mask ^ lo) & (mid if s & 2 else mask ^ mid)
                 & (hi if s & 4 else mask ^ hi) & (mask ^ extra)
@@ -204,5 +273,5 @@ def emit_grouped_second(inputs, source, stages):
             "selected.finisherInput true palette", "sideTarget", right_requests,
             finisher_counts[j][7:],
         )
-        packets.append(emit_palette(inputs, source, j, prefix, left, right))
+        packets.append(emit_palette(inputs, source, j, prefix, left, right, high))
     return slots, bank, packets
