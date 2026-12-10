@@ -25,7 +25,6 @@ std::vector<U> mask(programs), group(programs);
 std::vector<std::uint16_t> permutation(programs);
 std::vector<U> offset(population + 1), words(programs);
 std::vector<std::array<std::uint8_t, paletteSize>> image(40320);
-std::array<U, 40320> labels;
 std::vector<U> permutationCode(programs);
 std::array<U, 128> endMask;
 std::array<int, 256> paletteIndex;
@@ -75,7 +74,6 @@ void prepare() {
         U code = 0;
         for (int i = 0; i < 8; ++i)
             code |= U(p[i]) << (3 * i);
-        labels[index] = code;
         permutationCode[code] = index;
         for (int i = 0; i < paletteSize; ++i) {
             U bits = 0;
@@ -185,7 +183,7 @@ void write_grouped(const std::filesystem::path &dir, const std::vector<U> &witne
     std::array<std::vector<std::uint8_t>, paletteSize> palettePackets;
     std::array<std::array<int, 7>, paletteSize> finisherCounts{};
     for (auto &packet : splitPackets)
-        packet.resize(bytes * (24 + 3 * 8));
+        packet.resize(bytes * 24);
     for (auto &packet : palettePackets)
         packet.resize(bytes * 3);
     int slotsUsed = 0;
@@ -208,15 +206,8 @@ void write_grouped(const std::filesystem::path &dir, const std::vector<U> &witne
         // Each unused slot reuses a valid route so the same check applies to the whole packet.
         for (int s = count; s < int(routes.size()); ++s)
             routes[s] = routes[0];
-        for (int s = 0; s < int(routes.size()); ++s) {
-            const U route = routes[s];
-            set_bitplanes(splitPackets[s], route, 0, lane);
-            const U code = labels[permutation[route]];
-            for (int wire = 0; wire < 8; ++wire)
-                for (int bit = 0; bit < 3; ++bit)
-                    if ((code >> (3 * wire + bit)) & 1)
-                        set_bitplanes(splitPackets[s], 1, 24 + bit * 8 + wire, lane);
-        }
+        for (int s = 0; s < int(routes.size()); ++s)
+            set_bitplanes(splitPackets[s], routes[s], 0, lane);
     }
     for (int s = 0; s < slotsUsed; ++s)
         write_packet(dir, "24-slot-", s, splitPackets[s]);

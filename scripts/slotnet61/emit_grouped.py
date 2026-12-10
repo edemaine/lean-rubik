@@ -52,7 +52,7 @@ def packet_source(inputs, phase, kind, index, width, count, module, namespace):
 def emit_slot(inputs, source, index):
     name = f"Slot{index:02}"
     namespace = f"{NAMESPACE}.{name}"
-    dependency, term = packet_source(inputs, 24, "slot", index, SIZE, 48, MODULE, NAMESPACE)
+    dependency, term = packet_source(inputs, 24, "slot", index, SIZE, 24, MODULE, NAMESPACE)
     return write(source, name, f"""module
 
 {dependency}public import Rubik.Slotnet61LookaheadGroupedPlanes
@@ -70,21 +70,13 @@ set_option maxRecDepth 65536
 
 noncomputable def data : List Nat := {term}
 
-noncomputable def split : List Nat := data.take 24
-
-noncomputable def labels (k : Fin 3) : Nat :=
-  encodePlanes (n := 8) firstPacketSize fun i => data[24 + 8 * k.val + i.val]?.getD 0
+noncomputable def split : List Nat := data
 
 theorem length_eq : split.length = 24 := rfl
 
 theorem marked : runPacked firstPacketSize split24 split markedInput = markedOutput := by
   rw [← runPackedStrict_eq]
   decide +kernel
-
-theorem labels_eq (k : Fin 3) :
-    headPlane firstPacketSize (runPacked firstPacketSize split24 split (taggedInput k)) = labels k := by
-  rw [← runPackedStrict_eq]
-  fin_cases k <;> decide +kernel
 
 end {namespace}
 """)
@@ -95,11 +87,10 @@ def emit_bank(source, slot_count):
     imports = "\n".join(f"public import {MODULE}.{name}" for name in names)
     names.extend([names[0]] * (8 - slot_count))
     splits = ", ".join(f"{name}.split" for name in names)
-    labels = ", ".join(f"{name}.labels" for name in names)
     checks = "\n".join(
         f"  · intro s; fin_cases s\n"
         + "\n".join(f"    · exact {name}.{field}" for name in names)
-        for field in ("length_eq", "marked", "labels_eq")
+        for field in ("length_eq", "marked")
     )
     return write(source, "Bank", f"""module
 
@@ -117,7 +108,6 @@ set_option maxRecDepth 65536
 
 noncomputable def bank : Bank where
   split := ![{splits}]
-  labels := ![{labels}]
   selector := fun _ _ => 0
 
 theorem prepared : bank.Prepared := by
@@ -134,7 +124,7 @@ def emit_grouped(inputs, source, stages):
         raise ValueError(f"Invalid number of splitter slots: {slot_count}")
     slots = [emit_slot(inputs, source, s) for s in range(slot_count)]
     bank = emit_bank(source, slot_count)
-    routes = [planes(inputs / f"24-slot-{s:02}.bin", 48)[:24] for s in range(slot_count)]
+    routes = [planes(inputs / f"24-slot-{s:02}.bin", 24) for s in range(slot_count)]
     routes.extend([routes[0]] * (8 - slot_count))
     packets = []
     counts = []

@@ -2,10 +2,11 @@ module
 
 public import Rubik.Slotnet61LookaheadGroupedPlanes
 public import Rubik.Slotnet61LookaheadTable
+public import Rubik.Slotnet61LookaheadWireReplay
 import Mathlib.Tactic
 
-/-! Validity of a grouped certificate follows from the splitter labels and
-an eight-wire replay of each palette's finisher. -/
+/-! Check separation with one replay of each splitter's group indicator.
+For each palette, replay the color bit needed by the eight-wire finisher. -/
 
 @[expose] public section
 
@@ -19,6 +20,38 @@ def Bank.acts (b : Bank) (j : Fin paletteSize) (tail : List Nat) : List Nat :=
 def finisherTarget : Nat :=
   targetPlanes firstPacketSize fun i : Fin 8 => decide (i.val < 4)
 
+/-- Run the selected splitter on the bits for color zero. The finisher only needs
+the first eight output wires. -/
+def Bank.finisherInput (b : Bank) (j : Fin paletteSize) : Nat :=
+  withPlanes (n := 24) (fun wire =>
+    withScatterRow (fun k => (paletteMask j.val).getLsbD k) (fun _ => false) wire.val 8 24
+      (fun count => count (Fin.last 8))) fun initial =>
+    withRunPlanes split24 (b.prefix j) initial fun out =>
+      encodePlanes (n := 8) firstPacketSize (fun i => out (i.castAdd 16))
+
+private theorem Bank.finisherInput_lane (b : Bank) (j : Fin paletteSize)
+    (x : Fin firstPacketSize) (r : RightColoring) :
+    readLane firstPacketSize x.val (b.finisherInput j) =
+      (fun c => firstCode c == 0) ∘
+        eval colorSwap (chosenSwaps split24 (laneWord (b.prefix j) x.val))
+          (firstDomain ((j, x), r)).val ∘ Fin.castAdd 16 := by
+  simp only [Bank.finisherInput, withPlanes_eq, withScatterRow_eq, withRunPlanes_eq,
+    readLane_encodePlanes x.isLt, Fin.val_last]
+  let initial : Fin 24 → Nat := fun i =>
+    scatterPlane (fun k => (paletteMask j.val).getLsbD k) (fun _ => false) 24 8 i.val
+  have flags : (fun k => if (paletteMask j.val).getLsbD k then ((0 : Fin 3) == 0)
+      else ((1 : Fin 3) == 0)) = fun k => (paletteMask j.val).getLsbD k := by
+    funext k
+    cases (paletteMask j.val).getLsbD k <;> rfl
+  have h : (fun i => (initial i).testBit x.val) =
+      (fun c => firstCode c == 0) ∘ (firstDomain ((j, x), r)).val := by
+    simpa only [firstInitial, readLane_encodePlanes x.isLt, Prod.fst, Prod.snd, flags, Function.comp_def,
+      show ((2 : Fin 3) == 0) = false from rfl, initial] using
+      readLane_firstInitial (j, x) r (· == 0)
+  have replay := testBit_runPlanes split24 (b.prefix j) initial x.val
+  rw [h, eval_flags] at replay
+  exact congrArg (· ∘ Fin.castAdd 16) replay
+
 private theorem marker_target (i : Fin 24) :
     (decide (firstPacketTarget i < 2) : Bool) = decide (i.val < 8) :=
   (by decide : ∀ j : Fin 24, (decide (firstPacketTarget j < 2) : Bool) = decide (j.val < 8)) i
@@ -28,9 +61,7 @@ private theorem replay_parts {b : Bank} (hb : b.Prepared) (j : Fin paletteSize)
     let swaps := chosenSwaps split24 (laneWord (b.prefix j) x.val)
     let out := eval colorSwap swaps (firstDomain ((j, x), r)).val
     (∀ i : Fin 8, firstCode (out (i.castAdd 16)) < 2) ∧
-      (∀ i : Fin 16, firstCode (out (i.natAdd 8)) = 2) ∧
-      readLane firstPacketSize x.val (b.finisherInput j) =
-        (fun c => firstCode c == 0) ∘ out ∘ Fin.castAdd 16 := by
+      (∀ i : Fin 16, firstCode (out (i.natAdd 8)) = 2) := by
   let s := b.choose j x
   let swaps := chosenSwaps split24 (laneWord (b.split s) x.val)
   let source := (wirePermutation swaps).symm
@@ -42,19 +73,13 @@ private theorem replay_parts {b : Bank} (hb : b.Prepared) (j : Fin paletteSize)
     rw [readLane_runPacked x.isLt, markedInput_lane, markedOutput, readLane_targetPlanes x.isLt,
       colorSwap_word, Function.comp_apply, Function.comp_apply, marker_target] at h
     exact h
-  have label (i : Fin 8) (k : Fin 3) :
-      readLane firstPacketSize x.val (b.selectedLabel j k) i =
-        (splitInput x (source (i.castAdd 16))).elim (fun t => t.val.testBit k.val) (fun _ => false) := by
-    rw [b.selectedLabel_lane, ← hb.labels_eq s k, headPlane_lane x.isLt,
-      readLane_runPacked x.isLt, taggedInput_lane, colorSwap_word, Function.comp_apply]
-    rfl
   have head (i : Fin 8) : ∃ k, splitInput x (source (i.castAdd 16)) = .inl k := by
     have h := marker (i.castAdd 16)
     rw [show (decide ((i.castAdd 16).val < 8) : Bool) = true from decide_eq_true i.isLt] at h
     cases hh : splitInput x (source (i.castAdd 16)) with
     | inl k => exact ⟨k, rfl⟩
     | inr k => simp [hh] at h
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_⟩
   · intro i
     obtain ⟨k, hk⟩ := head i
     change firstCode ((firstDomain ((j, x), r)).val (source (i.castAdd 16))) < 2
@@ -70,26 +95,8 @@ private theorem replay_parts {b : Bank} (hb : b.Prepared) (j : Fin paletteSize)
     cases hh : splitInput x (source (i.natAdd 8)) with
     | inl k => simp [hh] at h
     | inr k => rfl
-  · funext i
-    obtain ⟨k, hk⟩ := head i
-    have tags (t : Fin 3) : (b.selectedLabel j t).testBit (i.val * firstPacketSize + x.val) =
-        k.val.testBit t.val := by
-      simpa only [readLane, hk, Sum.elim_inl] using label i t
-    change readLane firstPacketSize x.val (b.finisherInput j) i =
-      (firstCode ((firstDomain ((j, x), r)).val (source (i.castAdd 16))) == 0)
-    simp only [splitInput_palette, hk, Sum.elim_inl, Bank.finisherInput, readLane, select8_bit, tags]
-    rw [show (0 : Fin 3).val = 0 from rfl, show (1 : Fin 3).val = 1 from rfl,
-      show (2 : Fin 3).val = 2 from rfl, slot_testBit]
-    have hi : i.val * firstPacketSize + x.val < 8 * firstPacketSize :=
-      (Nat.add_lt_add_left x.isLt _).trans_le
-        (by rw [← Nat.succ_mul]; exact Nat.mul_le_mul_right _ i.isLt)
-    cases (paletteMask j.val).getLsbD k.val
-    · simp only [Bool.false_eq_true, ite_false, Nat.zero_testBit]
-      decide
-    · exact stripe_bit hi true
 
-/-- A finisher only permutes the first group. The splitter's labels determine
-its input for every palette, even when several palettes use the same route. -/
+/-- A finisher sorts the first group and leaves the rest of the split intact. -/
 theorem Bank.valid {b : Bank} (hb : b.Prepared) (j : Fin paletteSize) {tail : List Nat}
     (hlen : tail.length = 7)
     (hfinish : runPacked firstPacketSize (finish 0) tail (b.finisherInput j) = finisherTarget) :
@@ -103,10 +110,11 @@ theorem Bank.valid {b : Bank} (hb : b.Prepared) (j : Fin paletteSize) {tail : Li
   let left := out ∘ Fin.castAdd 16
   let right : Fin 16 → Color := out ∘ Fin.natAdd 8
   let final := eval colorSwap (chosenSwaps (finish 0) back) left
-  obtain ⟨head, rest, input⟩ := replay_parts hb j x r
+  obtain ⟨head, rest⟩ := replay_parts hb j x r
   have hfinishLane : (fun c => firstCode c == 0) ∘ final = fun i => decide (i.val < 4) := by
     have h := congrArg (readLane firstPacketSize x.val (n := 8)) hfinish
-    rw [readLane_runPacked x.isLt, input, finisherTarget, readLane_targetPlanes x.isLt, eval_flags] at h
+    rw [readLane_runPacked x.isLt, b.finisherInput_lane j x r, finisherTarget,
+      readLane_targetPlanes x.isLt, eval_flags] at h
     exact h
   have hfinal (i : Fin 8) : firstCode (final i) < 2 := by
     rw [show final = eval colorSwap (chosenSwaps (finish 0) back) left from rfl, colorSwap_word]

@@ -4,8 +4,7 @@ public import Rubik.Slotnet61LookaheadPacketUse
 public import Rubik.Slotnet61LookaheadReplay
 import Mathlib.Tactic
 
-/-! Share a splitter replay across all palettes that select the same route.
-Three label planes record the original order of the eight separated wires. -/
+/-! Check that each shared splitter separates the two groups for every cut. -/
 
 @[expose] public section
 
@@ -30,19 +29,6 @@ theorem select8_bit (lo mid hi : Nat) (data : Fin 8 → Nat) (i : Nat) :
       (data (slot (lo.testBit i) (mid.testBit i) (hi.testBit i))).testBit i := by
   simp only [select8, testBit_selectPlane]
   cases lo.testBit i <;> cases mid.testBit i <;> cases hi.testBit i <;> rfl
-
-def headPlane (width bits : Nat) : Nat := bits % 2 ^ (8 * width)
-
-theorem headPlane_lane {width i : Nat} (hi : i < width) (bits : Nat) (k : Fin 8) :
-    readLane width i (headPlane width bits) k = readLane width i bits (Fin.castAdd 16 k) := by
-  change (bits % 2 ^ (8 * width)).testBit (k.val * width + i) = bits.testBit (k.val * width + i)
-  have hk : k.val * width + i < 8 * width :=
-    (Nat.add_lt_add_left hi _).trans_le (by rw [← Nat.succ_mul]; exact Nat.mul_le_mul_right _ k.isLt)
-  simp [Nat.testBit_mod_two_pow, hk]
-
-def taggedInput (label : Fin 3) : Nat :=
-  encodePlanes (n := 24) firstPacketSize fun wire =>
-    scatterPlane (fun j => j.testBit label.val) (fun _ => false) 24 8 wire.val
 
 def markedInput : Nat := firstInitial 0 (· < 2)
 
@@ -72,33 +58,19 @@ theorem markedInput_lane (x : Fin firstPacketSize) :
   | inl k => simp only [Sum.elim_inl]; split <;> decide
   | inr k => rfl
 
-theorem taggedInput_lane (x : Fin firstPacketSize) (label : Fin 3) :
-    readLane firstPacketSize x.val (taggedInput label) =
-      fun i => (splitInput x i).elim (fun k => k.val.testBit label.val) (fun _ => false) := by
-  rw [taggedInput, readLane_encodePlanes x.isLt]
-  funext i
-  change (scatterPlane _ _ 24 8 i.val).testBit (x.cast firstPacketSize_eq).val = _
-  rw [scatterPlane_unrank _ _ (x.cast firstPacketSize_eq) i]
-  exact (orderedWires_scatter (n := 8) (m := 16) (unrank 24 8 (x.cast firstPacketSize_eq))
-    (fun j => j.testBit label.val) (fun _ => false) i).symm
-
 structure Bank where
   split : Fin 8 → List Nat
-  labels : Fin 8 → Fin 3 → Nat
   selector : Fin paletteSize → Fin 3 → Nat
 
-/-- The split is checked on the group indicator and on its three label planes.
-These four checks certify every palette that uses the same slot. -/
+/-- The group indicator suffices to check separation for all palettes. -/
 structure Bank.Prepared (b : Bank) : Prop where
   lengths : ∀ s, (b.split s).length = 24
   marked : ∀ s, runPacked firstPacketSize split24 (b.split s) markedInput = markedOutput
-  labels_eq : ∀ s k, headPlane firstPacketSize
-    (runPacked firstPacketSize split24 (b.split s) (taggedInput k)) = b.labels s k
 
 /-- Selector changes do not affect the shared splitter checks. -/
 theorem Bank.Prepared.withSelector {b : Bank} (h : b.Prepared)
     (selector : Fin paletteSize → Fin 3 → Nat) : ({b with selector := selector} : Bank).Prepared :=
-  ⟨h.lengths, h.marked, h.labels_eq⟩
+  ⟨h.lengths, h.marked⟩
 
 def Bank.choose (b : Bank) (j : Fin paletteSize) (x : Fin firstPacketSize) : Fin 8 :=
   slot ((b.selector j 0).testBit x.val) ((b.selector j 1).testBit x.val) ((b.selector j 2).testBit x.val)
@@ -119,24 +91,5 @@ theorem Bank.laneWord_prefix {b : Bank} (hb : b.Prepared) (j : Fin paletteSize) 
     simp only [laneWord, List.getElem_map, Bank.prefix, List.getElem_ofFn, select8_bit]
     change ((b.split (b.choose j x))[k]?.getD 0).testBit x.val = _
     rw [List.getElem?_eq_getElem hh, Option.getD_some]
-
-/-- Read the selected label planes on the first eight wires. -/
-def Bank.selectedLabel (b : Bank) (j : Fin paletteSize) (k : Fin 3) : Nat :=
-  let w := firstPacketSize
-  select8 (repeatBlock w (b.selector j 0) 8) (repeatBlock w (b.selector j 1) 8)
-    (repeatBlock w (b.selector j 2) 8) (fun s => b.labels s k)
-
-theorem Bank.selectedLabel_lane (b : Bank) (j : Fin paletteSize) (x : Fin firstPacketSize)
-    (k : Fin 3) (i : Fin 8) :
-    readLane firstPacketSize x.val (b.selectedLabel j k) i =
-      readLane firstPacketSize x.val (b.labels (b.choose j x) k) i := by
-  simp only [Bank.selectedLabel, readLane, select8_bit, repeatBlock_testBit x.isLt,
-    ite_eq_left i.isLt, Bank.choose]
-
-/-- Translate the selected wire labels into colors for a particular palette. -/
-def Bank.finisherInput (b : Bank) (j : Fin paletteSize) : Nat :=
-  let full := 2 ^ (8 * firstPacketSize) - 1
-  select8 (b.selectedLabel j 0) (b.selectedLabel j 1) (b.selectedLabel j 2)
-    (fun k => if (paletteMask j.val).getLsbD k.val then full else 0)
 
 end Rubik.Cube.Slotnet61.Lookahead.Grouped
