@@ -4,7 +4,10 @@ import numpy as np
 
 
 CUT_SIZE = 12870
-PACKET_SIZE = CUT_SIZE * 70
+HALF_PALETTE = 35
+PALETTE_SIZE = 2 * HALF_PALETTE
+SELECTOR_SIZE = CUT_SIZE * HALF_PALETTE
+PACKET_SIZE = CUT_SIZE * PALETTE_SIZE
 ROUTE_MASK = (1 << 16) - 1
 
 
@@ -16,7 +19,7 @@ def write_block(path, words, count):
 
 def write_grouped_second(output, packets, splitter):
     # A splitter word determines its cut: take the preimages of the first eight wires.
-    words = np.empty((70, PACKET_SIZE), dtype=np.uint32)
+    words = np.empty((PALETTE_SIZE, PACKET_SIZE), dtype=np.uint32)
     used = np.zeros(1 << 16, dtype=bool)
     for j, packet in enumerate(packets):
         words[j] = packet
@@ -67,11 +70,22 @@ def write_grouped_second(output, packets, splitter):
     cut_of[routes] = cuts
     ranks = np.arange(CUT_SIZE, dtype=np.uint16)
     counts = []
+    selectors = []
     for j, packet in enumerate(words):
         prefix = packet & ROUTE_MASK
-        if not np.all(cut_of[prefix].reshape(70, CUT_SIZE) == ranks[None, :]):
+        if not np.all(cut_of[prefix].reshape(PALETTE_SIZE, CUT_SIZE) == ranks[None, :]):
             raise ValueError("A selected splitter does not match its cut")
-        write_block(output / f"16-palette-{j:02}.bin", slot_of[prefix], 4)
+        # Complement reverses the order of the four-of-eight masks. A splitter
+        # selected for a pair of palettes also serves either complement.
+        slots = slot_of[prefix].reshape(PALETTE_SIZE, CUT_SIZE)
+        representative = slots[:HALF_PALETTE]
+        if not np.array_equal(representative, slots[HALF_PALETTE:][::-1]):
+            raise ValueError(f"Right-palette complement changes the splitter for palette {j}")
+        if j < HALF_PALETTE:
+            selectors.append(representative)
+            write_block(output / f"16-selector-{j:02}.bin", representative.ravel(), 4)
+        elif not np.array_equal(representative, selectors[PALETTE_SIZE - 1 - j]):
+            raise ValueError(f"Left-palette complement changes the splitter for palette {j}")
         counts.append(" ".join(str(np.count_nonzero(packet & (1 << k))) for k in range(16, 30)))
     (output / "16-finisher-counts.txt").write_text("\n".join(counts) + "\n", encoding="utf-8")
     (output / "16-slots.txt").write_text(f"{slots_used}\n", encoding="utf-8")

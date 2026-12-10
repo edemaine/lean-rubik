@@ -15,7 +15,7 @@ def rare_stages():
     }
 
 
-def count_proofs(size, length, offset, stages, plane, strict=False):
+def count_proofs(size, length, offset, stages, plane, proof_body=None):
     block = []
     proofs = []
     mask = (1 << size) - 1
@@ -27,10 +27,10 @@ def count_proofs(size, length, offset, stages, plane, strict=False):
         raw = plane(i) & mask
         count = raw.bit_count() if complement == "false" else size - raw.bit_count()
         block.append(count)
-        prepare = "  rw [← strictBranchCount_eq]\n" if strict else ""
+        proof = "  decide +kernel" if proof_body is None else proof_body(i)
         proofs.append(f"""theorem branch{i} :
     packetBranchCount {size} (acts[{i}]?.getD 0) {complement} = {count} := by
-{prepare}  decide +kernel
+{proof}
 """)
     return "\n".join(proofs), block
 

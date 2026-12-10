@@ -5,7 +5,7 @@ from pathlib import Path
 from emit_counts import count_proofs
 from emit_finishers import MODULE as FINISHERS, emit_finisher_check, read_counts
 from emit_grouped import packet_source, planes, write
-from group_second import CUT_SIZE, PACKET_SIZE
+from group_second import CUT_SIZE, HALF_PALETTE, PACKET_SIZE, PALETTE_SIZE, SELECTOR_SIZE
 
 
 DIRECTORY = Path("Rubik/Slotnet61GroupedCertificate16")
@@ -92,11 +92,21 @@ end {NAMESPACE}
 def emit_palette(inputs, source, j, proofs, left_check, right_check):
     name = f"Packet{j:02}"
     namespace = f"{NAMESPACE}.{name}"
-    dependency, term = packet_source(inputs, 16, "palette", j, PACKET_SIZE, 4, MODULE, NAMESPACE)
+    if j < HALF_PALETTE:
+        path = (inputs / f"16-selector-{j:02}.bin").as_posix()
+        dependency = ""
+        selection = f"""noncomputable def data : List Nat := shared_choice_packet% "{path}" {SELECTOR_SIZE} 4
+
+noncomputable def selected : Bank :=
+  {{bank with selector := fun k => reflectBlocks coarseSecondSize {HALF_PALETTE} (data[k.val]?.getD 0)}}"""
+    else:
+        representative = f"Packet{PALETTE_SIZE - 1 - j:02}"
+        dependency = f"public import {MODULE}.{representative}\n"
+        selection = f"noncomputable def selected : Bank := {NAMESPACE}.{representative}.selected"
     return write(source, name, f"""module
 
 {dependency}public import {MODULE}.Bank
-public import Rubik.Slotnet61LookaheadGroupedTailCheck
+public import Rubik.Slotnet61LookaheadPaletteReflection
 public import {FINISHERS}
 meta import Rubik.Slotnet61LookaheadSharedPacket
 
@@ -109,11 +119,9 @@ open GroupedTail
 set_option maxHeartbeats 0
 set_option maxRecDepth 65536
 
-noncomputable def data : List Nat := {term}
 def palette : Fin paletteSize := ⟨{j}, by decide⟩
 
-noncomputable def selected : Bank :=
-  {{bank with selector := fun k => data[k.val]?.getD 0}}
+{selection}
 
 {left_check}
 {right_check}
@@ -127,6 +135,14 @@ theorem valid : SecondPacketValid palette acts :=
 {proofs}
 end {namespace}
 """, DIRECTORY)
+
+
+def reflect_selector(word):
+    block_mask = (1 << CUT_SIZE) - 1
+    for index in range(HALF_PALETTE):
+        block = (word >> (index * CUT_SIZE)) & block_mask
+        word |= block << ((PALETTE_SIZE - 1 - index) * CUT_SIZE)
+    return word
 
 
 def emit_grouped_second(inputs, source, stages):
@@ -145,8 +161,14 @@ def emit_grouped_second(inputs, source, stages):
     packets = []
     counts = []
     finisher_counts = read_counts(inputs, 16, PACKET_SIZE, 14)
-    for j in range(70):
-        lo, mid, hi, extra = planes(inputs / f"16-palette-{j:02}.bin", 4, PACKET_SIZE)
+    selectors = [
+        [reflect_selector(word) for word in planes(inputs / f"16-selector-{j:02}.bin", 4,
+                                                 SELECTOR_SIZE)]
+        for j in range(HALF_PALETTE)
+    ]
+    for j in range(PALETTE_SIZE):
+        canonical = min(j, PALETTE_SIZE - 1 - j)
+        lo, mid, hi, extra = selectors[canonical]
         masks = [
             (lo if s & 1 else mask ^ lo) & (mid if s & 2 else mask ^ mid)
             & (hi if s & 4 else mask ^ hi) & (mask ^ extra)
@@ -172,7 +194,18 @@ def emit_grouped_second(inputs, source, stages):
                 f"    (leftLength.trans_le (by decide : 7 ≤ {stage} - 16)), leftLength]"
             )
 
-        proofs, values = count_proofs(PACKET_SIZE, 16, 31, stages, plane, strict=True)
+        def prefix_proof(stage):
+            if j == canonical:
+                return "  rw [← strictBranchCount_eq]\n  decide +kernel"
+            representative = f"{NAMESPACE}.Packet{canonical:02}"
+            _, complement = stages[31 + stage]
+            return (
+                "  exact (Bank.actsPrefixCount_eq selected left right\n"
+                f"    {representative}.left {representative}.right (by decide : {stage} < 16) "
+                f"{complement}).trans {representative}.branch{stage}"
+            )
+
+        proofs, values = count_proofs(PACKET_SIZE, 16, 31, stages, plane, prefix_proof)
         left, left_branches, left_counts = emit_finisher_check(
             "left", "finisher1", PACKET_SIZE, "sideFinish false",
             "selected.finisherInput false palette", "sideTarget", stages, 31, 16,
