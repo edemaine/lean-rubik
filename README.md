@@ -17,9 +17,9 @@ For $n \times n \times n$ cubes and $n \times n \times 1$ flat cubes, a leading 
 | [Original paper](https://arxiv.org/abs/2611.11018v1) | n×n×1 | 1.5 | <2.322 | — |
 | [Revised paper](https://arxiv.org/abs/2611.11018v2) | n×n×1 | 0.75 | <1.161 | — |
 | Lean solver ([even](Rubik/FlatTernaryRAMTheorem.lean#L247), [odd](Rubik/FlatTernaryRAMTheorem.lean#L267)) | n×n×1 | 413/626 ≈ 0.659744 | <1.021 | O(n²) |
-| Lean four-choice bound ([even](Rubik/FlatFourChoiceAsymptotics.lean#L124), [odd](Rubik/FlatFourChoiceOdd.lean#L192)) | n×n×1 | 419/638 ≈ 0.656740 | <1.017 | — |
+| Lean four-choice solver ([even](Rubik/FlatFourChoiceRAMTheorem.lean#L247), [odd](Rubik/FlatFourChoiceRAMTheorem.lean#L267)) | n×n×1 | 419/638 ≈ 0.656740 | <1.017 | O(n²) |
 
-The Lean word-RAM solvers start from encoded colors and fixed lookup tables. The n×n×n programs also take a fixed number of scalar registers derived from the dimensions. The time bounds include geometry descriptor generation, including odd-cube padding. The lookahead and quadratic n×n×1 solvers also build their score tables within those bounds.
+The Lean word-RAM solvers start from encoded colors and fixed lookup tables. The n×n×n programs also take a fixed number of scalar registers derived from the dimensions. The time bounds include geometry descriptor generation, including odd-cube padding. The lookahead and n×n×1 solvers also build their score tables within those bounds.
 
 ## Ideas beyond the revised paper
 

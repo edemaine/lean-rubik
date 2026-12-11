@@ -108,8 +108,22 @@ structure Input (m W base source out tbl : ℕ) (x : Data 15) : Prop where
   finish : x.regs stop = base + 6 * m * 8
   increment : x.regs one = 1
 
-private theorem src_lt {m W base source out tbl : ℕ} {x : Data 15}
-    (h : Input m W base source out tbl x) (i j : Fin m) :
+structure InputWith (m W base source out tbl : ℕ) (decode : Field → ℕ → ℕ) (x : Data 15) : Prop where
+  columns : 0 < m
+  headersBelow : base + 6 * m * 8 ≤ out
+  sourceBelow : source + m * m ≤ out
+  tableBelow : tbl + 96 ≤ out
+  fit : Fits W (out + 8 * m * m)
+  labels : ∀ i j : Fin m, x.mem (RoutePassRAM.physicalSlot source i j) < 16
+  table : ∀ p : Field, ∀ a < 16, x.mem (tbl + (fieldID p).val * 16 + a) = decode p a
+  headers : ∀ i : Fin (6 * m), Block.HoldsList (base + i.val * 8)
+    ((fields (layout source out tbl ((fieldAt m) i).1 ((fieldAt m) i).2)).map Prod.snd) x.mem
+  start : x.regs cursor = base
+  finish : x.regs stop = base + 6 * m * 8
+  increment : x.regs one = 1
+
+private theorem src_lt {m W base source out tbl : ℕ} {decode : Field → ℕ → ℕ} {x : Data 15}
+    (h : InputWith m W base source out tbl decode x) (i j : Fin m) :
     RoutePassRAM.physicalSlot source i j < out := by
   have hm := Nat.mul_le_mul_right m (show j.val + 1 ≤ m from j.isLt)
   rw [Nat.add_mul, Nat.one_mul] at hm
@@ -118,8 +132,8 @@ private theorem src_lt {m W base source out tbl : ℕ} {x : Data 15}
   unfold RoutePassRAM.physicalSlot
   omega
 
-private theorem dst_fit {m W base source out tbl : ℕ} {x : Data 15}
-    (h : Input m W base source out tbl x) (p : Field) (j : Fin m) :
+private theorem dst_fit {m W base source out tbl : ℕ} {decode : Field → ℕ → ℕ} {x : Data 15}
+    (h : InputWith m W base source out tbl decode x) (p : Field) (j : Fin m) :
     Fits W (StridedLookupRAM.targetAt (layout source out tbl p j) m) := by
   have hstage := Nat.mul_le_mul_right (2 * m * m) (Nat.le_of_lt_succ p.1.isLt)
   have hside := Nat.mul_le_mul_right m (Nat.le_of_lt_succ p.2.isLt)
@@ -139,17 +153,17 @@ private theorem table_end {m source out tbl : ℕ} (p : Field) (j : Fin m) :
   omega
 
 /-- Transposition and expansion cost linear time in the number of labels. -/
-theorem exec {m W base source out tbl : ℕ} (x : Data 15) (h : Input m W base source out tbl x) :
+theorem execWith {m W base source out tbl : ℕ} {decode : Field → ℕ → ℕ} (x : Data 15) (h : InputWith m W base source out tbl decode x) :
     ∃ y, ExecWithin W code x y (192 * m ^ 2 + 2) ∧
       (∀ (p : Field) (i j : Fin m), y.mem (slot out p i j) =
-        entry p (x.mem (RoutePassRAM.physicalSlot source i j))) ∧
+        decode p (x.mem (RoutePassRAM.physicalSlot source i j))) ∧
       ∀ a < out, y.mem a = x.mem a := by
   let n := 6 * m
   let f := fieldAt m
   let L (k : Fin n) := layout source out tbl (f k).1 (f k).2
   let Ready (y : Data 15) (k : Fin n) :=
     ∀ i : Fin m, y.mem (slot out (f k).1 i (f k).2) =
-      entry (f k).1 (x.mem (RoutePassRAM.physicalSlot source i (f k).2))
+      decode (f k).1 (x.mem (RoutePassRAM.physicalSlot source i (f k).2))
   let P (i : ℕ) (y : Data 15) :=
     (∀ k : Fin n, k.val < i → Ready y k) ∧ ∀ a < out, y.mem a = x.mem a
   have hbody (k : Fin n) (z a : Data 15) (hz : P k.val z) (hm : a.mem = z.mem)
@@ -246,5 +260,13 @@ theorem exec {m W base source out tbl : ℕ} (x : Data 15) (h : Input m W base s
   let k := f.symm (p, j)
   have hp := hyP.1 k k.isLt i
   simpa only [k, Equiv.apply_symm_apply] using hp
+
+theorem exec {m W base source out tbl : ℕ} (x : Data 15) (h : Input m W base source out tbl x) :
+    ∃ y, ExecWithin W code x y (192 * m ^ 2 + 2) ∧
+      (∀ (p : Field) (i j : Fin m), y.mem (slot out p i j) =
+        entry p (x.mem (RoutePassRAM.physicalSlot source i j))) ∧
+      ∀ a < out, y.mem a = x.mem a := by
+  exact execWith x ⟨h.columns, h.headersBelow, h.sourceBelow, h.tableBelow, h.fit,
+    h.labels, h.table, h.headers, h.start, h.finish, h.increment⟩
 
 end Rubik.Flat.Ternary.PlanesRAM

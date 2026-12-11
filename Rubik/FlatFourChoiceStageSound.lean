@@ -1,0 +1,209 @@
+module
+
+public import Rubik.FlatTernaryStageRAM
+import all Rubik.FlatTernaryStageRAM
+public import Rubik.FlatTernaryPlanesRAM
+public import Rubik.FlatFourChoiceRoutePassRAM
+public import Rubik.FlatFourChoiceGroupedMoves
+public import Rubik.FlatTernaryStageSound
+import all Rubik.FlatFourChoiceDeterministic
+import Mathlib.Tactic
+
+/-! Recover the actual strip words from the row-major lookup planes,
+and prove their effects and move budgets. -/
+
+@[expose] public section
+
+namespace Rubik.Flat.FourChoice.StageRAM
+
+export Rubik.Flat.Ternary.StageRAM (FitsStrip code fields descriptor descriptorEnd one output room roomPrefix word outputPrefix prefix_length_le exec)
+
+open Cslib.WordRAM GroupedRAM Finset RectangleStage
+open Cslib.Algorithms.WordRAM.RadixSort (passes passes_perm passes_correct)
+
+export Rubik.Flat.Ternary.StageRAM
+  (firstRow height height_le firstRow_height_le rowOf row_mem rowOrder rowOrder_row layout)
+
+noncomputable def stageHit {m u : ℕ} (q : Board (Fin m) (Fin m)) (hu : 0 < u) (p : Fin 3) :
+    Fin m → Fin m → Fin 4 :=
+  if p = 0 then Deterministic.first q hu
+  else GroupedRAM.binarySymbol (Deterministic.tail q hu (p.val - 1))
+
+noncomputable def stripKeys {m w t : ℕ} (hw : 0 < w) (hit : Fin m → Fin m → Fin 4) : List ℕ :=
+  passes (height m w t * 2 + (m.log2 + 1)) (stripRecords (virtualBit (rowOrder (t := t) hw) hit))
+
+private theorem keys_perm {m w t : ℕ} (hw : 0 < w) (hit : Fin m → Fin m → Fin 4) :
+    (stripKeys (t := t) hw hit).Perm (stripRecords (virtualBit (rowOrder (t := t) hw) hit)) := passes_perm ..
+
+private theorem keys_sorted {m w t : ℕ} (hw : 0 < w) (hit : Fin m → Fin m → Fin 4) :
+    (stripKeys (t := t) hw hit).Pairwise (· ≤ ·) := by
+  unfold stripKeys
+  apply (passes_correct _ _ ?_).2
+  intro a ha
+  obtain ⟨j, _, rfl⟩ := List.mem_map.mp ha
+  let p := (Network.pack fun i => virtualBit (rowOrder (t := t) hw) hit i j).toNat
+  have hp : p < 2 ^ (height m w t * 2) := BitVec.isLt _
+  have hm : m < 2 ^ (m.log2 + 1) := (Nat.log2_lt (Nat.ne_of_gt (Nat.zero_lt_of_lt j.isLt))).mp (Nat.lt_succ_self _)
+  change p * m + j.val < 2 ^ (height m w t * 2 + (m.log2 + 1))
+  rw [Nat.pow_add]
+  calc
+    _ < (p + 1) * m := by rw [Nat.add_mul, Nat.one_mul]; exact Nat.add_lt_add_left j.isLt _
+    _ ≤ 2 ^ (height m w t * 2) * m := Nat.mul_le_mul_right _ hp
+    _ ≤ _ := Nat.mul_le_mul_left _ hm.le
+
+noncomputable def stripMoves {m w : ℕ} (hm : 0 < m) (hw : 0 < w)
+    (hit : Fin m → Fin m → Fin 4) (side : Bool) (t : ℕ) : List (Move (Fin m) (Fin m)) :=
+  passMoves (rowOrder (t := t) hw) hm side (stripKeys (t := t) hw hit)
+
+noncomputable def stageMoves {m w : ℕ} (hm : 0 < m) (hw : 0 < w)
+    (hit : Fin m → Fin m → Fin 4) (side : Bool) : List (Move (Fin m) (Fin m)) :=
+  (List.range (Sparse.oddStripCount m w)).flatMap (stripMoves hm hw hit side)
+
+
+def PlaneExact {m : ℕ} (planes : ℕ) (p : Fin 3)
+    (hit : Fin m → Fin m → Fin 4) (mem : ℕ → ℕ) : Prop :=
+  ∀ (i j : Fin m) (b : Fin 2), mem (Rubik.Flat.Ternary.PlanesRAM.slot planes (p, b) i j) =
+    ((hit i j).val.testBit b.val).toNat
+
+def planeEntry (p : Rubik.Flat.Ternary.PlanesRAM.Field) (v : ℕ) : ℕ :=
+  if p.1 = 0 then ((v % 4).testBit p.2.val).toNat else Rubik.Flat.Ternary.PlanesRAM.entry p v
+
+theorem entry_eq_decide {m u : ℕ} (q : Board (Fin m) (Fin m)) (hu : 0 < u)
+    (i j : Fin m) (p : Fin 3) (b : Fin 2) (v : ℕ) (hv : RoutePassRAM.Label q hu i j v) :
+    planeEntry (p, b) v = ((stageHit q hu p i j).val.testBit b.val).toNat := by
+  obtain ⟨_, hfirst, hlo, hhi⟩ := hv
+  fin_cases p
+  · simp [planeEntry, stageHit, hfirst]
+  · fin_cases b <;>
+      cases hh : Deterministic.tail q hu 0 i j <;>
+      simp +decide [planeEntry, Rubik.Flat.Ternary.PlanesRAM.entry, Rubik.Flat.Ternary.PlanesRAM.symbolBit, stageHit, GroupedRAM.binarySymbol, hlo, hh]
+  · fin_cases b <;>
+      cases hh : Deterministic.tail q hu 1 i j <;>
+      simp +decide [planeEntry, Rubik.Flat.Ternary.PlanesRAM.entry, Rubik.Flat.Ternary.PlanesRAM.symbolBit, stageHit, GroupedRAM.binarySymbol, hhi, hh]
+
+theorem plane_hit {m w t planes scratch : ℕ} (hw : 0 < w) (stage : Fin 3)
+    (hit : Fin m → Fin m → Fin 4) (mem : ℕ → ℕ) (h : PlaneExact planes stage hit mem) :
+    StripRecordsRAM.hit (rows := (layout m w t planes scratch stage).rows)
+      (cols := (layout m w t planes scratch stage).cols) mem (layout m w t planes scratch stage).input 0 =
+        virtualBit (rowOrder (t := t) hw) hit := by
+  funext i j
+  let p := (finProdFinEquiv (m := height m w t) (n := 2)).symm i
+  let r := (rowOrder (t := t) hw p.1).val
+  have hrow : r.val = firstRow m w t + p.1.val := rfl
+  have hp := congrArg Fin.val (finProdFinEquiv.apply_symm_apply i)
+  change p.2.val + 2 * p.1.val = i.val at hp
+  have he : (layout m w t planes scratch stage).input + j.val +
+      i.val * (layout m w t planes scratch stage).cols = Rubik.Flat.Ternary.PlanesRAM.slot planes (stage, p.2) r j := by
+    simp only [layout, Rubik.Flat.Ternary.PlanesRAM.slot, hrow]
+    rw [← hp]
+    ring
+  change (mem _).testBit 0 = (hit r j).val.testBit p.2.val
+  rw [he, h r j p.2]
+  cases (hit r j).val.testBit p.2.val <;> decide
+
+theorem stripWords_match {m w t planes scratch : ℕ} (hm : 0 < m) (hw : 0 < w)
+    (p : Fin 3) (hit : Fin m → Fin m → Fin 4) (mem : ℕ → ℕ) (side : Bool) (h : PlaneExact planes p hit mem) :
+    word (layout m w t planes scratch p) side mem = (stripMoves hm hw hit side t).map encodeMove := by
+  unfold word stripMoves
+  rw [plane_hit hw p hit mem h]
+  exact (encode_passMoves (rowOrder hw) hm side (layout m w t planes scratch p)
+    (stripKeys hw hit) (firstRow m w t) rfl rfl rfl (rowOrder_row hw)).symm
+
+theorem stageWords_match {m w planes scratch : ℕ} (hm : 0 < m) (hw : 0 < w)
+    (p : Fin 3) (hit : Fin m → Fin m → Fin 4) (mem : ℕ → ℕ) (side : Bool) (h : PlaneExact planes p hit mem) :
+    outputPrefix (fun t => layout m w t planes scratch p) side mem (Sparse.oddStripCount m w) =
+      (stageMoves hm hw hit side).map encodeMove := by
+  unfold outputPrefix stageMoves
+  rw [List.map_flatMap]
+  exact List.flatMap_congr (fun t _ => stripWords_match hm hw p hit mem side h)
+
+private theorem execute_passes {m : ℕ} (left right : ℕ → List (Move (Fin m) (Fin m)))
+    (h : ∀ t q, execute (left t) q = execute (right t) q)
+    (n : ℕ) (q : Board (Fin m) (Fin m)) :
+    execute ((List.range n).flatMap left) q = execute ((List.range n).flatMap right) q := by
+  induction n with
+  | zero => simp
+  | succ n ih =>
+    simp only [List.range_succ, List.flatMap_append, List.flatMap_singleton, execute_append]
+    rw [ih, h]
+
+theorem execute_stageMoves {m w : ℕ} (hm : 0 < m) (hw : 0 < w)
+    (hit : Fin m → Fin m → Fin 4) (q : Board (Fin m) (Fin m)) :
+    execute (stageMoves hm hw hit false) q = execute (phase hit w) q := by
+  apply execute_passes
+  intro t q
+  exact execute_passMoves (rowOrder (t := t) hw) hit hm (stripKeys hw hit)
+    (keys_perm hw hit) (keys_sorted hw hit) q
+
+theorem execute_stageMoves_binary {m w : ℕ} (hm : 0 < m) (hw : 0 < w)
+    (hit : Fin m → Fin m → Bool) (side : Bool) (q : Board (Fin m) (Fin m)) :
+    execute (stageMoves hm hw (binarySymbol hit) side) q = execute (Sparse.phase side hit w) q := by
+  apply execute_passes
+  intro t q
+  exact execute_binaryPassMoves (rowOrder (t := t) hw) hit hm (stripKeys hw (binarySymbol hit))
+    (keys_perm hw _) (keys_sorted hw _) side q
+
+
+theorem firstMoves_length {m u : ℕ} (q : Board (Fin m) (Fin m))
+    (hm : 0 < m) (hu : 0 < u) (hu64 : 64 ≤ u) (h : ∀ i j, valid (q i j) = true)
+    (hw : 0 < wide u) :
+    ((stageMoves hm hw (Deterministic.first (Deterministic.prepared q u) hu) false).length : ℝ) ≤
+      (m / (wide u : ℝ) + 2) * (m + 4 * wide u * ((2 : ℝ) ^ dense u + 3 * m * decay ^ u)) := by
+  apply Deterministic.sum_strips_le _ _ (by unfold decay; positivity)
+  intro t
+  let l := layout m (wide u) t 0 0 0
+  let hit := Deterministic.first (Deterministic.prepared q u) hu
+  let keys := stripKeys (t := t) hw hit
+  have henc := encode_passMoves (rowOrder (t := t) hw) hm false l keys
+    (firstRow m (wide u) t) rfl rfl rfl (rowOrder_row hw)
+  have hb := wide_output_length_le q t h hu hu64 (rowOrder hw) l keys
+    rfl rfl (keys_perm hw hit) (keys_sorted hw hit)
+  rw [← henc, List.length_map] at hb
+  exact hb
+
+theorem binaryMoves_length {m w : ℕ} (hm : 0 < m) (hw : 0 < w)
+    (hit : Fin m → Fin m → Bool) (side : Bool) :
+    ((stageMoves hm hw (binarySymbol hit) side).length : ℝ) ≤
+      (m / (w : ℝ) + 2) * (m + 2 * w * (2 : ℝ) ^ w) := by
+  apply Deterministic.sum_strips_le _ _ (by positivity)
+  intro t
+  have h := binaryPassMoves_length (rowOrder (t := t) hw) hit hm (stripKeys hw (binarySymbol hit))
+    (keys_perm hw _) (keys_sorted hw _) side
+  have hb : m + 2 * height m w t * 2 ^ height m w t ≤ m + 2 * w * 2 ^ w := by
+    have hh := height_le m w t
+    gcongr
+  exact_mod_cast h.trans hb
+
+/-- The output of a full timed emitter pass is the corresponding sequence
+of physical row and column moves. -/
+theorem exec_moves {W m w planes base scratch out : ℕ} (p : Fin 3) (side : Bool)
+    (hit : Fin m → Fin m → Fin 4) (x : Data 65)
+    (hm : 0 < m) (hw : 0 < w) (hw' : w ≤ m) (hb : m.log2 + 1 ≤ 2 * w)
+    (hplane : PlaneExact planes p hit x.mem)
+    (hdesc : base + Sparse.oddStripCount m w * 17 ≤ scratch) (hdis : scratch + 2 * m ≤ out)
+    (hheaders : ∀ i < Sparse.oddStripCount m w,
+      Block.HoldsList (base + i * 17) ((fields (layout m w i planes scratch p)).map Prod.snd) x.mem)
+    (hf : ∀ i < Sparse.oddStripCount m w, FitsStrip W (layout m w i planes scratch p) x.mem)
+    (hspace : Fits W (out + roomPrefix (fun t => layout m w t planes scratch p) (Sparse.oddStripCount m w)))
+    (hstart : x.regs descriptor = base) (hstop : x.regs descriptorEnd = base + Sparse.oddStripCount m w * 17)
+    (h1 : x.regs one = 1) (ho : x.regs output = out) :
+    let moves := stageMoves hm hw hit side
+    ∃ y, ExecWithin W (code side) x y (1221 * m ^ 2 + 2) ∧
+      y.regs output = out + moves.length ∧ Block.HoldsList out (moves.map encodeMove) y.mem ∧
+      ∀ a, a < scratch ∨ (scratch + 2 * m ≤ a ∧ a < out) → y.mem a = x.mem a := by
+  have hrows (i : ℕ) (_ : i < Sparse.oddStripCount m w) : (layout m w i planes scratch p).rows ≤ 2 * w := by
+    have := height_le m w i
+    change height m w i * 2 ≤ 2 * w
+    omega
+  have hbits (i : ℕ) (_ : i < Sparse.oddStripCount m w) : (layout m w i planes scratch p).keyBits ≤ 4 * w := by
+    have := height_le m w i
+    change height m w i * 2 + (m.log2 + 1) ≤ 4 * w
+    omega
+  obtain ⟨y, hy, hyOut, hyWord, hyMem⟩ := exec (fun t => layout m w t planes scratch p) side x
+    le_rfl hm hw hw' (fun _ _ => rfl) hrows hbits (fun _ _ => rfl) hdesc hdis hheaders hf hspace hstart hstop h1 ho
+  have he := stageWords_match (scratch := scratch) hm hw p hit x.mem side hplane
+  rw [he] at hyOut hyWord
+  rw [List.length_map] at hyOut
+  exact ⟨y, hy, hyOut, hyWord, hyMem⟩
+
+end Rubik.Flat.FourChoice.StageRAM
