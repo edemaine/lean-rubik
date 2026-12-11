@@ -2,6 +2,7 @@ module
 
 public import Rubik.BinaryMaskCover
 public import Mathlib.Data.Fintype.BigOperators
+import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Tactic
 
 /-! Finite second moments for independently sampled codebooks, one per pass. -/
@@ -11,6 +12,43 @@ import Mathlib.Tactic
 namespace Rubik.JointCover
 
 open Finset Classical
+
+/-- A positive second moment and a bound on its ratio to the square of
+the first moment guarantee that a fraction of the samples have a hit. -/
+private theorem hit_card_of_second_moment {A : Type*} (s : Finset A) (z : A → ℕ)
+    {M : ℕ} (hp : 0 < ∑ a ∈ s, z a ^ 2)
+    (h : s.card * (∑ a ∈ s, z a ^ 2) ≤ M * (∑ a ∈ s, z a) ^ 2) :
+    s.card ≤ M * (s.filter fun a => 0 < z a).card := by
+  let hit := s.filter fun a => 0 < z a
+  have hsum : ∑ a ∈ hit, z a = ∑ a ∈ s, z a :=
+    sum_subset (filter_subset _ _) (fun a ha hz => by
+      have hn : ¬ 0 < z a := fun h => hz (mem_filter.mpr ⟨ha, h⟩)
+      omega)
+  have hsq := sum_mul_sq_le_sq_mul_sq hit (fun _ => (1 : ℕ)) z
+  simp only [one_mul, one_pow, sum_const, nsmul_eq_mul, mul_one, hsum] at hsq
+  have hsub : (∑ a ∈ hit, z a ^ 2) ≤ ∑ a ∈ s, z a ^ 2 :=
+    sum_le_sum_of_subset_of_nonneg (filter_subset _ _) (fun _ _ _ => Nat.zero_le _)
+  apply Nat.le_of_mul_le_mul_right _ hp
+  calc
+    _ ≤ M * (∑ a ∈ s, z a) ^ 2 := h
+    _ ≤ M * (hit.card * ∑ a ∈ hit, z a ^ 2) := Nat.mul_le_mul_left _ hsq
+    _ ≤ M * (hit.card * ∑ a ∈ s, z a ^ 2) :=
+      Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ hsub)
+    _ = _ := by rw [Nat.mul_assoc]
+
+/-- Cover finitely many requests when a sample can offer several routes.
+A bound on the second moment of the number of successful routes controls
+the number of samples needed in the cover. -/
+private theorem exists_second_moment_cover {A E : Type*} [DecidableEq A] (s : Finset A)
+    (hs : s.Nonempty) (requests : Finset E) (routes : A → E → ℕ)
+    {M r : ℕ} (hM : 0 < M) (hcard : requests.card ≤ 2 ^ r)
+    (hpos : ∀ e ∈ requests, 0 < ∑ a ∈ s, routes a e ^ 2)
+    (h : ∀ e ∈ requests, s.card * (∑ a ∈ s, routes a e ^ 2) ≤
+      M * (∑ a ∈ s, routes a e) ^ 2) :
+    ∃ samples ⊆ s, samples.card ≤ M * (r + 1) ∧
+      ∀ e ∈ requests, ∃ a ∈ samples, 0 < routes a e :=
+  BinaryMaskCover.exists_finite_cover s hs requests (fun a e => 0 < routes a e) hM hcard fun e he =>
+    hit_card_of_second_moment s (fun a => routes a e) (hpos e he) (h e he)
 
 private noncomputable def count {A : Type*} [Fintype A] (p : A → Prop) : ℕ := by
   classical exact (univ.filter p).card
@@ -359,7 +397,7 @@ theorem exists_palettes {I E : Type*} [Fintype I] [DecidableEq I] (requests : Fi
       simp [fun a => Nat.eq_zero_of_le_zero (hz a)] at hs
     obtain ⟨a, ha⟩ := hne
     exact (Nat.pow_pos (n := 2) ha).trans_le (single_le_sum (f := fun a => hitsCount (g e) a ^ 2) (fun _ _ => Nat.zero_le _) (mem_univ a))
-  obtain ⟨samples, _, hsize, hcover⟩ := BinaryMaskCover.exists_second_moment_cover
+  obtain ⟨samples, _, hsize, hcover⟩ := exists_second_moment_cover
     (univ : Finset (Books I l)) univ_nonempty requests (fun a e => hitsCount (g e) a)
     (M := 2) (by decide) hb (fun e he => hpos e he) (fun e he => hm e he)
   let palettes (k : Pass) := samples.biUnion fun a =>
