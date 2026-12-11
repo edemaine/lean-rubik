@@ -159,8 +159,9 @@ theorem adjust_exec {t m : ℕ} (ht : 0 < t) (hm : 0 < m) (q : Odd.State m)
     intro a ham hargs _
     have vals (i : Fin 22) := hargs i (Option.some_ne_none _)
     have ha : Odd.AdjustRAM.Registers l m cen.toNat a := by
+      have hdim : params t m 0 = m := rfl
       constructor
-      all_goals first | exact vals _ | (rw [vals]; simp [adjustArgs, l, adjustLayout, Expr.eval, evalBase])
+      all_goals first | exact vals _ | (rw [vals]; simp [adjustArgs, l, adjustLayout, Expr.eval, evalBase, hdim])
     have hv : Odd.AdjustRAM.ValuesWith oddEntry l m cen.toNat a.mem :=
       ⟨by
         intro k hk
