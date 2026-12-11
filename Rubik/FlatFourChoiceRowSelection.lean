@@ -15,19 +15,18 @@ namespace Rubik.Flat.FourChoice.RowSelection
 open Finset Ternary.TailChoice
 open Conjugated (parity)
 
-def yes (k : Fin 3) : ℕ := 2 * (k.val + 1)
+def yes (k : Fin 3) : ℕ := 2 * rateFactor k
 
 def test {m : ℕ} (q : Board (Fin m) (Fin m)) (u : ℕ) (i : Fin m)
     (a : Fin 12) (event : Fin m × Fin 3) : Bool :=
-  decide ((allowed (parity (i.val / wide u)) (parity (i.val / dense u))
-      (Sparse.sample a (q i event.1))).card = sizeAt event.2)
+  decide (counted event.2 (allowed (parity (i.val / wide u)) (parity (i.val / dense u))
+      (Sparse.sample a (q i event.1))).card)
 
 private theorem test_rate {m : ℕ} (q : Board (Fin m) (Fin m)) (u : ℕ)
     (h : ∀ i j, valid (q i j) = true) (i : Fin m) (event : Fin m × Fin 3) :
     (univ.filter fun a => test q u i a event).card = yes event.2 := by
   obtain ⟨j, k⟩ := event
-  have rates := size_rates (parity (i.val / wide u)) (parity (i.val / dense u)) (q i j) (h i j)
-  fin_cases k <;> norm_num [test, sizeAt, yes, rates.1, rates.2.1, rates.2.2]
+  simpa only [test, decide_eq_true_eq, yes] using counted_rates _ _ _ (h i j) k
 
 def select {m : ℕ} (q : Board (Fin m) (Fin m)) (u : ℕ) (rows : List (Fin m)) :
     List (Fin 12) × (Fin m × Fin 3 → ℕ) :=
@@ -35,7 +34,7 @@ def select {m : ℕ} (q : Board (Fin m) (Fin m)) (u : ℕ) (rows : List (Fin m))
 
 private theorem term_bound {u r : ℕ} (hr : r ≤ wide u) (k : Fin 3) :
     (ways (yes k) (cap k u) r 0 : ℝ) ≤ (12 : ℝ) ^ r * decay ^ u := by
-  have hy : yes k ≤ 12 := by have := k.isLt; unfold yes; omega
+  have hy : yes k ≤ 12 := by unfold yes rateFactor; omega
   have ht : 1 ≤ tilt := by norm_num [tilt]
   have he : (12 : ℝ) - yes k + yes k * tilt = 12 * (1 + (tilt - 1) * chance k) := by
     simp [yes, chance, Nat.cast_mul, Nat.cast_add]
@@ -45,8 +44,8 @@ private theorem term_bound {u r : ℕ} (hr : r ≤ wide u) (k : Fin 3) :
   exact hb.trans (mul_le_mul_of_nonneg_left (tail_bound hr k) (by positivity))
 
 /-- The counters of the selected row preparations are exactly the counts
-of the three exceptional request sizes. The total number of columns over
-a cap is bounded by the sum of these three counts of exceptions. -/
+of the monitored request classes. Their union bounds the number of
+columns exceeding a cap. -/
 theorem select_spec {m u : ℕ} (q : Board (Fin m) (Fin m)) (rows : List (Fin m))
     (h : ∀ i j, valid (q i j) = true) (hr : rows.length ≤ wide u) :
     let result := select q u rows

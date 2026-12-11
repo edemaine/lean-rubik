@@ -27,8 +27,8 @@ abbrev unit : E := .var 1
 abbrev log : E := .var 2
 abbrev pivot : E := .var 3
 
-def narrow : E := 10000 * unit
-def broad : E := 15984 * unit
+def narrow : E := 100000 * unit
+def broad : E := 159871 * unit
 def strips (w : E) : E := 2 * ((dim / w + 1) / 2) + 1
 
 def pbase (s : ℕ) : E :=
@@ -209,8 +209,8 @@ private theorem inputs_bound (m c : ℕ) (hc : c ≤ 1) : ∀ i, inputs m c i �
   fin_cases i
   · exact (Nat.le_add_right ..).trans hm
   · exact hU.trans ((Nat.le_add_right ..).trans hm)
-  · exact (by omega : m.log2 + 1 ≤ m + 15984).trans hm
-  · exact hc.trans ((by omega : 1 ≤ m + 15984).trans hm)
+  · exact (by omega : m.log2 + 1 ≤ m + 159871).trans hm
+  · exact hc.trans ((by omega : 1 ≤ m + 159871).trans hm)
   · exact hF
   · exact hR.trans hF
 

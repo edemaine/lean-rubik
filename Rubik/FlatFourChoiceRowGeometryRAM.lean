@@ -89,9 +89,9 @@ def trialExpressions : List E :=
   let row := n / 36
   let a := (n % 36) / 3
   let k := n % 3
-  let w := 15984 * u
-  let d := 10000 * u
-  let cap := (2664 * (k + 1) + 1) * u
+  let w := 159871 * u
+  let d := 100000 * u
+  let cap := (26646 + 53290 * minimum k 1) * u
   let work := Expr.var 8
   let counts := Expr.var 10 + k * m
   let flag := (Expr.var 11) + 576 * (2 * (row / w % 2) + row / d % 2) + 16 * k + 48 * a
@@ -105,12 +105,12 @@ def commitExpressions : List E :=
   let u := Expr.var 4
   let row := n / 3
   let k := n % 3
-  let flag := Expr.var 11 + 576 * (2 * (row / (15984 * u) % 2) + row / (10000 * u) % 2) + 16 * k
+  let flag := Expr.var 11 + 576 * (2 * (row / (159871 * u) % 2) + row / (100000 * u) % 2) + 16 * k
   let work := Expr.var 8
   [flag, m, Expr.var 5 + row * m, work, 1, 0, m, Expr.var 10 + k * m, work, 1, 0]
 
 
-private theorem cap_eq (u : ℕ) (k : Fin 3) : (2664 * (k.val + 1) + 1) * u = cap k u := by
+private theorem cap_eq (u : ℕ) (k : Fin 3) : (26646 + 53290 * min k.val 1) * u = cap k u := by
   fin_cases k <;> rfl
 
 theorem eval_trial (l : Layout) (m u n i : ℕ) (b : Fin 36) :
@@ -149,14 +149,14 @@ theorem eval_commit (l : Layout) (m u n i : ℕ) (k : Fin 3) :
 
 
 theorem trial_bound (e : E) (he : e ∈ trialExpressions) :
-    e.Arithmetic ∧ e.size ≤ 256 ∧ e.literalMax ≤ 15984 := by
-  have h : trialExpressions.all (fun e => decide (e.Arithmetic ∧ e.size ≤ 256 ∧ e.literalMax ≤ 15984)) = true := by
+    e.Arithmetic ∧ e.size ≤ 256 ∧ e.literalMax ≤ 159871 := by
+  have h : trialExpressions.all (fun e => decide (e.Arithmetic ∧ e.size ≤ 256 ∧ e.literalMax ≤ 159871)) = true := by
     decide
   exact of_decide_eq_true (List.all_eq_true.mp h e he)
 
 theorem commit_bound (e : E) (he : e ∈ commitExpressions) :
-    e.Arithmetic ∧ e.size ≤ 256 ∧ e.literalMax ≤ 15984 := by
-  have h : commitExpressions.all (fun e => decide (e.Arithmetic ∧ e.size ≤ 256 ∧ e.literalMax ≤ 15984)) = true := by
+    e.Arithmetic ∧ e.size ≤ 256 ∧ e.literalMax ≤ 159871 := by
+  have h : commitExpressions.all (fun e => decide (e.Arithmetic ∧ e.size ≤ 256 ∧ e.literalMax ≤ 159871)) = true := by
     decide
   exact of_decide_eq_true (List.all_eq_true.mp h e he)
 
@@ -175,7 +175,7 @@ structure Registers (l : Layout) (m u count : ℕ) (x : Data 271) : Prop where
 theorem trial_exec {W m u bound : ℕ} (l : Layout) (x : Data 271)
     (h : Registers l m u (m * 36) x) (hd : x.regs dest = l.trials)
     (hfit : Fits W ((bound + 2) ^ 256)) (hb : ∀ i, args l m u (m * 36) i ≤ bound)
-    (hc : 15984 ≤ bound) (haddr : Fits W (l.trials + m * 540)) :
+    (hc : 159871 ≤ bound) (haddr : Fits W (l.trials + m * 540)) :
     ∃ y, ExecWithin W trialTemplate.code x y ((recordCost trialExpressions + 3) * (m * 36) + 2) ∧
       (∀ i : Fin m, Block.HoldsList (l.trials + i.val * 540)
         (RowChoiceRAM.trialWords (layout l m u i.val).row u (remaining m u i.val)) y.mem) ∧
@@ -211,7 +211,7 @@ theorem trial_exec {W m u bound : ℕ} (l : Layout) (x : Data 271)
 theorem commit_exec {W m u bound : ℕ} (l : Layout) (x : Data 271)
     (h : Registers l m u (m * 3) x) (hd : x.regs dest = l.commits)
     (hfit : Fits W ((bound + 2) ^ 256)) (hb : ∀ i, args l m u (m * 3) i ≤ bound)
-    (hc : 15984 ≤ bound) (haddr : Fits W (l.commits + m * 33)) :
+    (hc : 159871 ≤ bound) (haddr : Fits W (l.commits + m * 33)) :
     ∃ y, ExecWithin W commitTemplate.code x y ((recordCost commitExpressions + 3) * (m * 3) + 2) ∧
       (∀ (i : Fin m) (k : Fin 3), Block.HoldsList (l.commits + i.val * 33 + k.val * 11)
         ((Rubik.Flat.Ternary.CommitScanRAM.fields (RowStepRAM.commitLayout (layout l m u i.val)) k).map Prod.snd) y.mem) ∧

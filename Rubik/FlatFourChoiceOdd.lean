@@ -207,7 +207,7 @@ theorem flat_odd_four_choice_asymptotic_upper (ε : ℝ) (hε : 0 < ε) :
   have hwidth : (1 : ℝ) ≤ m := by exact_mod_cast hm₁
   have hfactor : c * (1 + δ) = FourChoice.coefficient + ε := by unfold δ; field_simp; unfold c; ring
   calc
-    _ ≤ FourChoice.budget m (Cube.Slotnet61.widthUnitFor 10000 m) + 7 * (m : ℝ) := by
+    _ ≤ FourChoice.budget m (Cube.Slotnet61.widthUnitFor 100000 m) + 7 * (m : ℝ) := by
       linarith only [hl, hwidth]
     _ ≤ c * n ^ 2 / lg n := hm.2
     _ ≤ c * ((1 + δ) * (n + 1) ^ 2 / lg (n + 1)) := by

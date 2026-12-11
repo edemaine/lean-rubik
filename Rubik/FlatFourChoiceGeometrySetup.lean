@@ -212,7 +212,7 @@ def TailRegisters (m : ℕ) (x : Data CoreSize) : Prop :=
   x.regs (tailBank TailTablesRAM.stop) = base m 12 + 24 ∧
   x.regs (tailBank TailTablesRAM.unit) = 1
 
-def unitFor (m : ℕ) : ℕ := Cube.Slotnet61.integerWidthUnitFor 10000 m
+def unitFor (m : ℕ) : ℕ := Cube.Slotnet61.integerWidthUnitFor 100000 m
 
 def setup : Code .standard CoreSize := .seq program (TailTablesRAM.code.rename tailBank)
 

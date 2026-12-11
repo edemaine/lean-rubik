@@ -419,8 +419,8 @@ theorem pass_exec {m u : ℕ} (hu : 64 ≤ u) (hw : wide u ≤ m) (hl : wide u �
   have hm : 0 < m := (EmitRAM.wide_pos (by omega : 0 < u)).trans_le hw
   have hs := extent_le hw hu k
   have ha := addr_fits hm (within ((number_bounds k).2.trans (by decide)) hs)
-  have hconst := (Nat.le_add_left .. : 15984 ≤ m + 15984).trans (dimensions_le_limit m)
-  have hconst' (n : ℕ) (hn : n ≤ 15984) := hn.trans hconst
+  have hconst := (Nat.le_add_left .. : 159871 ≤ m + 159871).trans (dimensions_le_limit m)
+  have hconst' (n : ℕ) (hn : n ≤ 159871) := hn.trans hconst
   suffices h : ∃ y, ExecWithin (wordWidth m) (job k).code z y (cost m k) ∧ Post m u k y.mem ∧
       ∀ p, p < base m (number k) ∨ base m (number k) + extent m u k ≤ p → y.mem p = z.mem p by
     obtain ⟨y, hy, hp, hf⟩ := h

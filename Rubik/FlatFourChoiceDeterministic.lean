@@ -55,7 +55,7 @@ theorem prepared_valid {m : ℕ} (q : Board (Fin m) (Fin m)) (u : ℕ)
 private theorem selected_count {m u : ℕ} (q : Board (Fin m) (Fin m))
     (hq : ∀ i j, valid (q i j) = true) (hu : 0 < u) (t : ℕ) (j : Fin m) (k : Fin 3) :
     (stripSelection q u t).2 (j, k) =
-      count (request (prepared q u) u (stripRows m (wide u) t) j) (sizeAt k) := by
+      count (request (prepared q u) u (stripRows m (wide u) t) j) k := by
   let rows := stripList m (wide u) t
   let a := (stripSelection q u t).1
   have hrows : rows.length ≤ wide u := by
@@ -94,10 +94,10 @@ private theorem selected_count {m u : ℕ} (q : Board (Fin m) (Fin m))
   congr 1
   ext i
   rw [Rubik.pattern, Finset.mem_filter]
-  simp [mem_stripList, RowSelection.test, hasSize, prepared];
+  simp [mem_stripList, RowSelection.test, countsToward, prepared];
     exact fun _ => ⟨decide_eq_true, of_decide_eq_true⟩
 
-/-- Columns exceeding a cap for any of the three exceptional request sizes. -/
+/-- Columns exceeding a cap for any monitored request class. -/
 def exceptionalCols {m : ℕ} (q : Board (Fin m) (Fin m)) (u t : ℕ) : Finset (Fin m) :=
   univ.filter fun j => ∃ k : Fin 3, cap k u < (stripSelection q u t).2 (j, k)
 
@@ -119,8 +119,8 @@ theorem exceptionalCols_le {m u : ℕ} (q : Board (Fin m) (Fin m)) (t : ℕ)
 private theorem score_le_of_not_exceptional {m u : ℕ} (q : Board (Fin m) (Fin m)) (t : ℕ)
     (hq : ∀ i j, valid (q i j) = true) (hu : 0 < u) (j : Fin m)
     (hj : j ∉ exceptionalCols q u t) :
-    (∑ i, weight (request (prepared q u) u (stripRows m (wide u) t) j i)) ≤ 9996 * u * 10000 := by
-  have h (k : Fin 3) : count (request (prepared q u) u (stripRows m (wide u) t) j) (sizeAt k) ≤ cap k u := by
+    (∑ i, weight (request (prepared q u) u (stripRows m (wide u) t) j i)) ≤ 99966 * u * 10000 := by
+  have h (k : Fin 3) : count (request (prepared q u) u (stripRows m (wide u) t) j) k ≤ cap k u := by
     rw [← selected_count q hq hu]
     exact Nat.le_of_not_gt fun hk => hj (mem_filter.mpr ⟨mem_univ _, ⟨k, hk⟩⟩)
   have hrows : Fintype.card (stripRows m (wide u) t) ≤ wide u := by

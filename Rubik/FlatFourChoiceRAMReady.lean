@@ -34,7 +34,7 @@ theorem line_span (m a : ℕ) (h : a ≤ 1024) : a * m ≤ pitch m := by
 theorem square_span (m a : ℕ) (h : a ≤ 1024) : a * m ^ 2 ≤ pitch m :=
   poly_span m _ (Nat.mul_le_mul h (Nat.pow_le_pow_left (Nat.le_succ _) _))
 
-theorem dimensions_le_limit (m : ℕ) : m + 15984 ≤ limit m := by
+theorem dimensions_le_limit (m : ℕ) : m + 159871 ≤ limit m := by
   have h := within (m := m) (s := 0) (len := m) (by decide)
     (by simpa only [Nat.one_mul] using line_span m 1 (by decide))
   unfold limit at *
@@ -202,7 +202,7 @@ theorem row_ready {m u t bound : ℕ} (i : Fin m) (initial mem : ℕ → ℕ)
     have hlen : trial.remaining = t := rfl
     have hyes : trial.yes = RowSelection.yes k := by simp [trial, RowChoiceRAM.trial]
     have hcap : trial.layout.cap = cap k u := by simp [trial, RowChoiceRAM.trial]
-    have hy : trial.yes ≤ 12 := by rw [hyes]; unfold RowSelection.yes; have := k.isLt; omega
+    have hy : trial.yes ≤ 12 := by rw [hyes]; unfold RowSelection.yes rateFactor; omega
     refine ⟨hsource.trans hwork, hf.trans hwork, htc, ?_, ?_, hspace,
       ?_, hvalue, ?_, hy, ?_, ?_, ?_, ?_⟩
     · rw [hta, hcap]
@@ -233,8 +233,7 @@ theorem row_ready {m u t bound : ℕ} (i : Fin m) (initial mem : ℕ → ℕ)
         simpa only [trial, RowChoiceRAM.trial, Equiv.symm_apply_apply, l] using flag_eq (u := u) i a k b
       rw [he, hfixed.flags _ _ _ _ _ hb]
       unfold RowFlagsRAM.flag
-      cases decide ((allowed (Conjugated.parity (i.val / wide u))
-        (Conjugated.parity (i.val / dense u)) (Sparse.sample a (RowFlagsRAM.decodeOrbit b))).card = sizeAt k) <;> decide
+      exact Bool.toNat_le _
     · intro j hj
       let c : Fin m := ⟨j, htr' ▸ hj⟩
       have hlt : trial.layout.counters + j < work := by have : j < m := c.isLt; omega

@@ -91,7 +91,7 @@ theorem exec {m u W base desc : ℕ} (x : Data 18) (hw : wide u ≤ m)
         hf (bank incrementing, RowSelection.yes k) (by simp [fields]),
         hf (bank stationary, 12 - RowSelection.yes k) (by simp [fields]),
         hf (bank one, 1) (by simp [fields])⟩
-    have hyes : RowSelection.yes k ≤ 12 := by unfold RowSelection.yes; have := k.isLt; omega
+    have hyes : RowSelection.yes k ≤ 12 := by unfold RowSelection.yes rateFactor; omega
     obtain ⟨y, hy, ⟨_, hyCells, hyMem⟩, hyReg⟩ := ExecWithin.rename_post bank_inj
       (Rubik.Flat.Ternary.TailTableRAM.exec (a.comap bank) hr (hf (bank index, 0) (by simp [fields])) hyes
         (hspace.of_le (slot_end base u k)) hword)

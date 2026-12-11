@@ -18,10 +18,9 @@ export Rubik.Flat.Ternary.RowFlagsRAM (encodeOrbit decodeOrbit encodeOrbit_lt de
 
 open Cslib.WordRAM
 
-/-- Table entries for the indicated strip parities, candidate and request size. -/
+/-- Table entries for the indicated strip parities, candidate and monitored request class. -/
 def flag (wideParity denseParity : Bool) (candidate : Fin 12) (kind : Fin 3) (word : ℕ) : ℕ :=
-  (decide ((allowed wideParity denseParity (Sparse.sample candidate (decodeOrbit word))).card =
-    sizeAt kind)).toNat
+  (decide (counted kind (allowed wideParity denseParity (Sparse.sample candidate (decodeOrbit word))).card)).toNat
 
 theorem flag_encode {m : ℕ} (q : Board (Fin m) (Fin m)) (u : ℕ) (i j : Fin m)
     (candidate : Fin 12) (kind : Fin 3) :

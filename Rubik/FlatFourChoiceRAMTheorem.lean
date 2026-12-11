@@ -60,7 +60,7 @@ private theorem copy_with_exec {W u l F R : ℕ} (d : Data CoreSize)
   ram_eval [hu, hl, ho, hf, hr, hlog]
 
 def logCode : Code .standard CoreSize :=
-  .seq copySize (.seq ((WidthRAM.codeFor 10000).rename widthBank) (NatLog.program.rename logBank))
+  .seq copySize (.seq ((WidthRAM.codeFor 100000).rename widthBank) (NatLog.program.rename logBank))
 
 def parameters : Code .standard CoreSize := .seq logCode copyParameters
 
@@ -79,7 +79,7 @@ private theorem registers6 {r : ℕ} (x : Data r) (h : 6 ≤ r) (v : Fin 6 → �
   · exact h5
 
 private theorem log_exec {W m c : ℕ} (x : Data CoreSize)
-    (hd : x.regs dimReg = m) (hc : x.regs pivotReg = c) (hfit : Fits W (max 10000 (2 * (m + 2)))) :
+    (hd : x.regs dimReg = m) (hc : x.regs pivotReg = c) (hfit : Fits W (max 100000 (2 * (m + 2)))) :
     ∃ y, ExecWithin W logCode x y (8 * m.log2 + 4 * (m.log2 + 1).log2 + 27) ∧
       y.mem = x.mem ∧ y.regs dimReg = m ∧ y.regs pivotReg = c ∧
       y.regs wout = unitFor m ∧ y.regs lout = m.log2 ∧ y.regs lone = 1 := by
@@ -94,7 +94,7 @@ private theorem log_exec {W m c : ℕ} (x : Data CoreSize)
     change a.regs warg = m
     simp only [a, Data.set_regs_of_ne (by decide : warg ≠ larg), Data.set_regs_self]
   obtain ⟨b, hb, ⟨hbu, hbm⟩, hbf⟩ := ExecWithin.rename_post (x := a) widthBank_inj
-    (WidthRAM.execFor (block := 10000) (a.comap widthBank) har hfit)
+    (WidthRAM.execFor (block := 100000) (a.comap widthBank) har hfit)
   have hbKeep (i : Fin CoreSize) (hi : i.val < 8 ∨ 13 ≤ i.val) : b.regs i = a.regs i :=
     hbf i (fun j hj => by
       have he : 8 + j.val = i.val := congrArg Fin.val hj
@@ -134,10 +134,10 @@ theorem parameters_exec {m c : ℕ} (x : Data CoreSize) (hm : 0 < m)
   have hk : (m.log2 + 1).log2 ≤ m + 1 := by
     rw [Nat.log2_eq_log_two]
     exact (Nat.log_le_self 2 (m.log2 + 1)).trans (Nat.add_le_add_right hl _)
-  have hmax : max 10000 (2 * (m + 2)) ≤ limit m := by
+  have hmax : max 100000 (2 * (m + 2)) ≤ limit m := by
     have hp : 2 * (m + 2) ≤ pitch m := poly_span m _ (by nlinarith)
     have hfit := within (m := m) (s := 0) (by decide) hp
-    exact max_le ((show 10000 ≤ m + 15984 by omega).trans (dimensions_le_limit m))
+    exact max_le ((show 100000 ≤ m + 159871 by omega).trans (dimensions_le_limit m))
       ((Nat.le_add_left ..).trans hfit)
   have hsmall (v : ℕ) (hv : v ≤ 2 * (m + 2)) : Fits (wordWidth m) v :=
     addr_fits hm (hv.trans ((le_max_right _ _).trans hmax))
@@ -243,7 +243,7 @@ theorem run_odd {m : ℕ} (q : Odd.State m) (x : Data CoreSize)
 
 /-- For every positive slack, the fixed even-board program solves all
 sufficiently large reachable boards in quadratic word-RAM time with
-the 2623/3996 leading move coefficient. -/
+the 209871/319742 leading move coefficient. -/
 theorem even_asymptotic (ε : ℝ) (hε : 0 < ε) :
     ∀ᶠ m : ℕ in atTop, ∀ (scramble : Word m) (x : Data CoreSize),
       let q := execute scramble (fun _ _ => solved)

@@ -131,7 +131,7 @@ theorem capacity (u : ℕ) : wide u ≤ blocks u * blockSize := by
 theorem lookup_image_wide_le {J : Type*} {u : ℕ} (hu : 64 ≤ u)
     (s : Finset J) (r : J → Fin (blocks u) → Request)
     (hs : ∀ j ∈ s, ∀ b, supported (r j b))
-    (hw : ∀ j ∈ s, (∑ b, score (r j b)) ≤ 9996 * u * 10000) :
+    (hw : ∀ j ∈ s, (∑ b, score (r j b)) ≤ 99966 * u * 10000) :
     (s.image fun j b => lookup (r j b)).card ≤ 2 ^ dense u := by
   refine (lookup_image_le s r hs hw).trans (Nat.pow_le_pow_right (by decide) ?_)
   unfold dense blocks blockSize wide

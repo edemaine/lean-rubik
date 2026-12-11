@@ -45,16 +45,19 @@ theorem execute_route {m : ℕ} (q : Board (Fin m) (Fin m)) (u : ℕ)
 def badCols {m : ℕ} (q : Board (Fin m) (Fin m)) (u t : ℕ) : Finset (Fin m) :=
   univ.filter fun j => ¬enough u (request q u (stripRows m (wide u) t) j)
 
-private theorem palette_overhead {u : ℕ} (hu : 20 ≤ u) : 16 * wide u + 1 ≤ 2 ^ (4 * u) := by
+set_option exponentiation.threshold 680 in
+private theorem palette_overhead {u : ℕ} (hu : 20 ≤ u) : 16 * wide u + 1 ≤ 2 ^ (34 * u) := by
   induction u, hu using Nat.le_induction with
-  | base => decide
+  | base =>
+    exact (show 16 * wide 20 + 1 ≤ 2 ^ 30 by decide).trans
+      (Nat.pow_le_pow_right (by decide) (by omega))
   | succ u hu ih =>
     calc
       _ ≤ 2 * (16 * wide u + 1) := by unfold wide; omega
-      _ ≤ 2 * 2 ^ (4 * u) := Nat.mul_le_mul_left 2 ih
+      _ ≤ 2 * 2 ^ (34 * u) := Nat.mul_le_mul_left 2 ih
       _ ≤ _ := by
-        rw [show 4 * (u + 1) = 4 * u + 4 by omega, pow_add]
-        change 2 * 2 ^ (4 * u) ≤ 2 ^ (4 * u) * 16
+        rw [show 34 * (u + 1) = 34 * u + 34 by omega, pow_add]
+        change 2 * 2 ^ (34 * u) ≤ 2 ^ (34 * u) * 17179869184
         omega
 
 private theorem regular_patterns {m u : ℕ} (hu : 20 ≤ u) (q : Board (Fin m) (Fin m)) (t : ℕ) :
@@ -76,8 +79,8 @@ private theorem regular_patterns {m u : ℕ} (hu : 20 ≤ u) (q : Board (Fin m) 
       subst t
       rfl
     _ ≤ (palette rows u).card := card_image_le
-    _ ≤ 2 ^ (9996 * u) * (16 * rows.card + 1) := (palette_spec rows u).1
-    _ ≤ 2 ^ (9996 * u) * 2 ^ (4 * u) := by
+    _ ≤ 2 ^ (99966 * u) * (16 * rows.card + 1) := (palette_spec rows u).1
+    _ ≤ 2 ^ (99966 * u) * 2 ^ (34 * u) := by
       gcongr
       exact (by omega : 16 * rows.card + 1 ≤ 16 * wide u + 1).trans (palette_overhead hu)
     _ = _ := by rw [← pow_add]; congr 1; unfold dense; omega
@@ -121,12 +124,11 @@ private theorem widePass_length {m u : ℕ} (hu : 20 ≤ u) (q : Board (Fin m) (
   exact (card_le_card hsub).trans ((card_union_le _ _).trans
     (Nat.add_le_add (regular_patterns hu q t) card_image_le))
 
-noncomputable def decay : ℝ := 19999 / 20000
+noncomputable def decay : ℝ := 9999999 / 10000000
 
-def sizeAt (k : Fin 3) : ℕ := if k = 0 then 7 else if k = 1 then 9 else 13
-def cap (k : Fin 3) (u : ℕ) : ℕ := (2664 * (k.val + 1) + 1) * u
-noncomputable def chance (k : Fin 3) : ℝ := (k.val + 1 : ℝ) / 6
-noncomputable def tilt : ℝ := 10001 / 10000
+def cap (k : Fin 3) (u : ℕ) : ℕ := (26646 + 53290 * min k.val 1) * u
+noncomputable def chance (k : Fin 3) : ℝ := (rateFactor k : ℝ) / 6
+noncomputable def tilt : ℝ := 1000001 / 1000000
 
 private theorem unit_tail_bound (k : Fin 3) :
     (1 + (tilt - 1) * chance k) ^ wide 1 / tilt ^ cap k 1 ≤ decay := by
@@ -134,14 +136,14 @@ private theorem unit_tail_bound (k : Fin 3) :
   have hx : 0 ≤ x := mul_nonneg (by norm_num [tilt]) (by unfold chance; positivity)
   have hnum : Real.log (1 + x) ≤ x := by
     simpa only [add_sub_cancel_left] using Real.log_le_sub_one_of_pos (show 0 < 1 + x by positivity)
-  have hden : (2 / 20001 : ℝ) ≤ Real.log tilt := by
-    convert Real.le_log_one_add_of_nonneg (show (0 : ℝ) ≤ 1 / 10000 by norm_num) using 1 <;>
+  have hden : (2 / 2000001 : ℝ) ≤ Real.log tilt := by
+    convert Real.le_log_one_add_of_nonneg (show (0 : ℝ) ≤ 1 / 1000000 by norm_num) using 1 <;>
       norm_num [tilt]
-  have hrecip := Real.log_le_sub_one_of_pos (show (0 : ℝ) < 20000 / 19999 by norm_num)
-  rw [show (20000 / 19999 : ℝ) = decay⁻¹ by norm_num [decay], Real.log_inv] at hrecip
-  have herr : -Real.log decay ≤ 1 / 19999 := hrecip.trans_eq (by norm_num [decay])
-  have hlinear : (wide 1 : ℝ) * x + 1 / 19999 ≤ (cap k 1 : ℝ) * (2 / 20001) := by
-    fin_cases k <;> norm_num [wide, cap, x, tilt, chance]
+  have hrecip := Real.log_le_sub_one_of_pos (show (0 : ℝ) < 10000000 / 9999999 by norm_num)
+  rw [show (10000000 / 9999999 : ℝ) = decay⁻¹ by norm_num [decay], Real.log_inv] at hrecip
+  have herr : -Real.log decay ≤ 1 / 9999999 := hrecip.trans_eq (by norm_num [decay])
+  have hlinear : (wide 1 : ℝ) * x + 1 / 9999999 ≤ (cap k 1 : ℝ) * (2 / 2000001) := by
+    fin_cases k <;> norm_num [wide, cap, x, tilt, chance, rateFactor]
   change (1 + x) ^ wide 1 / tilt ^ cap k 1 ≤ decay
   apply (Real.log_le_log_iff (by unfold tilt; positivity) (by norm_num [decay])).mp
   rw [Real.log_div (by positivity) (by norm_num [tilt]), Real.log_pow, Real.log_pow]
@@ -161,12 +163,12 @@ private theorem tail_bound {r u : ℕ} (hr : r ≤ wide u) (k : Fin 3) :
       (div_nonneg (pow_nonneg (zero_le_one.trans hb) _) (by unfold tilt; positivity))
       (unit_tail_bound k) u
 
-private def hasSize {m : ℕ} (q : Board (Fin m) (Fin m)) (u : ℕ) (k : Fin 3) (i j : Fin m) : Bool :=
-  decide ((allowed (parity (i.val / wide u)) (parity (i.val / dense u)) (q i j)).card = sizeAt k)
+private def countsToward {m : ℕ} (q : Board (Fin m) (Fin m)) (u : ℕ) (k : Fin 3) (i j : Fin m) : Bool :=
+  decide (counted k (allowed (parity (i.val / wide u)) (parity (i.val / dense u)) (q i j)).card)
 
 private theorem count_eq {m : ℕ} (q : Board (Fin m) (Fin m)) (u : ℕ)
     (rows : Finset (Fin m)) (j : Fin m) (k : Fin 3) :
-    count (request q u rows j) (sizeAt k) = (pattern (hasSize q u k) rows j).card := by
+    count (request q u rows j) k = (pattern (countsToward q u k) rows j).card := by
   apply card_nbij Subtype.val
   · intro i hi
     exact mem_filter.mpr ⟨i.property, decide_eq_true ((mem_filter.mp hi).2)⟩
@@ -179,15 +181,16 @@ private theorem mean_size_count {m u : ℕ} (_hu : 0 < u) (q : Board (Fin m) (Fi
     (h : ∀ i j, valid (q i j) = true) (rows : Finset (Fin m)) (hr : rows.card ≤ wide u)
     (j : Fin m) (k : Fin 3) :
     mean (fun a : Sparse.Picks m => if cap k u <
-      count (request (Sparse.sampled q a) u rows j) (sizeAt k) then (1 : ℝ) else 0) ≤ decay ^ u := by
+      count (request (Sparse.sampled q a) u rows j) k then (1 : ℝ) else 0) ≤ decay ^ u := by
   simp only [count_eq]
   refine (Sparse.mean_over_limit (fun i a =>
-    decide ((allowed (parity (i.val / wide u)) (parity (i.val / dense u))
-      (Sparse.sample a (q i j))).card = sizeAt k)) rows (cap k u) (chance k) tilt
+    decide (counted k (allowed (parity (i.val / wide u)) (parity (i.val / dense u))
+      (Sparse.sample a (q i j))).card)) rows (cap k u) (chance k) tilt
     (by norm_num [tilt]) ?_).trans (tail_bound hr k)
   intro i
-  have hh := size_rates (parity (i.val / wide u)) (parity (i.val / dense u)) (q i j) (h i j)
-  fin_cases k <;> norm_num [sizeAt, chance, hh.1, hh.2.1, hh.2.2]
+  simp only [decide_eq_true_eq]
+  rw [counted_rates _ _ _ (h i j), chance, Nat.cast_mul]
+  ring_nf <;> exact le_rfl
 
 private theorem mean_badColumn {m u : ℕ} (hu : 0 < u) (q : Board (Fin m) (Fin m))
     (h : ∀ i j, valid (q i j) = true) (rows : Finset (Fin m)) (hr : rows.card ≤ wide u)
@@ -195,12 +198,12 @@ private theorem mean_badColumn {m u : ℕ} (hu : 0 < u) (q : Board (Fin m) (Fin 
     mean (fun a : Sparse.Picks m => if enough u (request (Sparse.sampled q a) u rows j)
       then (0 : ℝ) else 1) ≤ 3 * decay ^ u := by
   let charge (a : Sparse.Picks m) (k : Fin 3) :=
-    if cap k u < count (request (Sparse.sampled q a) u rows j) (sizeAt k) then (1 : ℝ) else 0
+    if cap k u < count (request (Sparse.sampled q a) u rows j) k then (1 : ℝ) else 0
   refine (Finset.expect_le_expect (g := fun a => ∑ k, charge a k) (fun a _ => ?_)).trans ?_
   · by_cases he : enough u (request (Sparse.sampled q a) u rows j)
     · simp only [he, ite_true]
       exact sum_nonneg fun _ _ => by unfold charge; split <;> norm_num
-    · have hex : ∃ k : Fin 3, cap k u < count (request (Sparse.sampled q a) u rows j) (sizeAt k) := by
+    · have hex : ∃ k : Fin 3, cap k u < count (request (Sparse.sampled q a) u rows j) k := by
         by_contra! hn
         apply he
         refine enough_of_counts _ (fun i => allowed_sizes _ _ _ (sample_valid _ _ (h _ _)))

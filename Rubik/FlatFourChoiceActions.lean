@@ -13,8 +13,8 @@ open Finset RectangleStage
 open Sparse (Word localAction toggle)
 open Conjugated (parity)
 
-def wide (u : ℕ) : ℕ := 15984 * u
-def dense (u : ℕ) : ℕ := 10000 * u
+def wide (u : ℕ) : ℕ := 159871 * u
+def dense (u : ℕ) : ℕ := 100000 * u
 
 /-- Conjugate by either row, both rows, or neither row. -/
 def action (a : Fin 4) (q : Orbit) : Orbit :=
@@ -74,13 +74,20 @@ theorem allowed_sizes : ∀ (p r : Bool) (q : Orbit), valid q = true →
   simp_rw [allowed_card]
   decide +kernel
 
-theorem size_rates : ∀ (p r : Bool) (q : Orbit), valid q = true →
+/-- The second counter includes both request masses that cost more than
+the baseline. The third counter tracks requests of mass thirteen. -/
+def counted (k : Fin 3) (mass : ℕ) : Prop :=
+  if k = 0 then mass = 7 else if k = 1 then mass ≤ 9 else mass = 13
+
+instance (k : Fin 3) (mass : ℕ) : Decidable (counted k mass) := by
+  unfold counted
+  infer_instance
+
+def rateFactor (k : Fin 3) : ℕ := 1 + 2 * min k.val 1
+
+theorem counted_rates : ∀ (p r : Bool) (q : Orbit), valid q = true → ∀ k : Fin 3,
     ((univ : Finset (Fin 12)).filter (fun a =>
-      (allowed p r (Sparse.sample a q)).card = 7)).card = 2 ∧
-    ((univ : Finset (Fin 12)).filter (fun a =>
-      (allowed p r (Sparse.sample a q)).card = 9)).card = 4 ∧
-    ((univ : Finset (Fin 12)).filter (fun a =>
-      (allowed p r (Sparse.sample a q)).card = 13)).card = 6 := by
+      counted k (allowed p r (Sparse.sample a q)).card)).card = 2 * rateFactor k := by
   simp_rw [allowed_card]
   decide +kernel
 

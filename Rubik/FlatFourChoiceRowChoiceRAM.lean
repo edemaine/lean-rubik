@@ -93,7 +93,7 @@ private theorem scoreAt_le (l : Layout) (u t : ℕ) (mem : ℕ → ℕ) (j : ℕ
       split
       · let tr := trial l u t (finProdFinEquiv (a, k))
         have hyes : tr.yes ≤ 12 := by
-          simp only [tr, trial, Equiv.symm_apply_apply, RowSelection.yes]; have := k.isLt; omega
+          simp only [tr, trial, Equiv.symm_apply_apply, RowSelection.yes, rateFactor]; omega
         simpa only [tr, trial, Equiv.symm_apply_apply] using total_le tr mem hyes
       · omega
     _ = _ := by simp
