@@ -39,7 +39,9 @@ inductive Scan where
   | shiftCols
   deriving DecidableEq
 
-def scans : List Scan := [.pivot, .rows false, .rows true, .cols false, .cols true, .shiftRows, .shiftCols]
+def crossScans : List Scan := [.pivot, .rows false, .rows true, .cols false, .cols true]
+
+def scans : List Scan := crossScans ++ [.shiftRows, .shiftCols]
 
 def pivotWord {m : ℕ} (q : State m) : List (Move m) :=
   if q none none then [.row none] else []
@@ -93,9 +95,8 @@ private theorem sides_mem {m : ℕ} (f : Fin m → Bool → Bool) (p : Coord m) 
     · exact .inl ⟨i, h, hi⟩
     · exact .inr ⟨i, h, hi⟩
 
-theorem word_effect {m : ℕ} (q : State m) (u : ℕ) :
-    execute (word q u) q =
-      execute ((fourChoiceShift u).map liftMove) (execute (crossPrep q) q) := by
+theorem cross_effect {m : ℕ} (q : State m) (u : ℕ) :
+    execute (crossScans.flatMap (selected q u)) q = execute (crossPrep q) q := by
   let p := execute (pivotWord q) q
   let rs := ((univ : Finset (Fin m × Bool)).filter fun a => p (some a) none = true).toList.map some
   let cs := ((univ : Finset (Fin m × Bool)).filter fun a => p none (some a) = true).toList.map some
@@ -132,6 +133,15 @@ theorem word_effect {m : ℕ} (q : State m) (u : ℕ) :
     rw [run_cols _ (sides_nodup _), run_cols _ (nodup_toList _ |>.map (Option.some_injective _))]
     change (if j ∈ c then !(st (reflect i) j) else st i j) = _
     simp only [hc', cs]
+  rw [hc]
+  simp only [crossScans, List.flatMap_cons, List.flatMap_nil, List.append_nil, execute_append]
+  simp only [r, c, List.map_append, execute_append] at hrows hcols
+  rw [← hrows, ← hcols]
+  rfl
+
+theorem word_effect {m : ℕ} (q : State m) (u : ℕ) :
+    execute (word q u) q =
+      execute ((fourChoiceShift u).map liftMove) (execute (crossPrep q) q) := by
   have hshiftR (st : State m) :
       execute ((selected q u .shiftRows)) st = execute ((rowWord (J := Fin m) false (oddRows m u)).map liftMove) st := by
     funext i j
@@ -142,19 +152,16 @@ theorem word_effect {m : ℕ} (q : State m) (u : ℕ) :
     funext i j
     simp only [selected, run_cols _ (rowsAt_nodup ..), lift_colWord, rowsAt_mem]
     simp
-  rw [hc, fourChoiceShift]
-  simp only [word, scans, List.flatMap_cons, List.flatMap_nil, List.append_nil, execute_append,
-    List.map_append, hshiftC, hshiftR]
-  simp only [r, c, List.map_append, execute_append] at hrows hcols
-  rw [← hrows, ← hcols]
-  rfl
+  rw [word, scans, List.flatMap_append, execute_append, cross_effect, fourChoiceShift]
+  simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, List.map_append, execute_append,
+    hshiftC, hshiftR]
 
 
 theorem word_length {m : ℕ} (q : State m) (u : ℕ) : (word q u).length ≤ 6 * m + 1 := by
   have hp : (pivotWord q).length ≤ 1 := by unfold pivotWord; split <;> simp
   have hr (s : Bool) (f : Fin m → Bool) : (rowsAt s f).length ≤ m := by
     simpa [rowsAt] using List.length_filter_le f (List.finRange m)
-  simp only [word, scans, List.flatMap_cons, List.flatMap_nil, List.append_nil, List.length_append,
+  simp only [word, scans, crossScans, List.cons_append, List.nil_append, List.flatMap_cons, List.flatMap_nil, List.append_nil, List.length_append,
     selected, List.length_map]
   have := hr false (fun i => crossRowFlag q i false)
   have := hr true (fun i => crossRowFlag q i true)
@@ -188,14 +195,17 @@ structure Memory {m : ℕ} (l : Layout) (q : State m) (u : ℕ) (mem : ℕ → �
   parity : ∀ i : Fin m, mem (l.parity + i.val) = (Conjugated.parity (i.val / wide u)).toNat
   zero : mem l.zero = 0
 
-private theorem moves_match {m : ℕ} (l : Layout) (q : State m) (u : ℕ) (mem : ℕ → ℕ)
-    (h : Memory l q u mem) (s : Scan) :
+theorem cross_moves_match {m : ℕ} (l : Layout) (q : State m) (u : ℕ) (mem : ℕ → ℕ)
+    (hp : mem l.pivot = (q none none).toNat)
+    (hr : ∀ (i : Fin m) s, mem (l.rows + 2 * i.val + s.toNat) = (crossRowFlag q i s).toNat)
+    (hc' : ∀ (j : Fin m) s, mem (l.cols + 2 * j.val + s.toNat) = (q none (some (j, s))).toNat)
+    (s : Scan) (hs : s ∈ crossScans) :
     Rubik.Flat.Ternary.MoveScanRAM.moves (scanLayout l m (q none none) s) mem = (selected q u s).map encodeMove := by
   cases s with
   | pivot =>
     cases hc : q none none <;>
       simp [selected, Rubik.Flat.Ternary.MoveScanRAM.moves, scanLayout, List.range_succ, Rubik.Flat.Ternary.MoveScanRAM.record,
-        Rubik.Flat.Ternary.MoveScanRAM.sourceAt, Rubik.Flat.Ternary.MoveScanRAM.moveAt, h.pivot, pivotWord, hc, encodeMove]
+        Rubik.Flat.Ternary.MoveScanRAM.sourceAt, Rubik.Flat.Ternary.MoveScanRAM.moveAt, hp, pivotWord, hc, encodeMove]
   | rows b =>
     unfold Rubik.Flat.Ternary.MoveScanRAM.moves selected rowsAt
     rw [← Rubik.Flat.Ternary.GroupedRAM.finRange_values, List.flatMap_map, List.map_map, MovePlan.map_filter, List.map_flatMap]
@@ -204,7 +214,7 @@ private theorem moves_match {m : ℕ} (l : Layout) (q : State m) (u : ℕ) (mem 
     intro i _
     have he : Rubik.Flat.Ternary.MoveScanRAM.sourceAt (scanLayout l m (q none none) (.rows b)) i.val =
         l.rows + 2 * i.val + b.toNat := by simp [Rubik.Flat.Ternary.MoveScanRAM.sourceAt, scanLayout]; ring
-    rw [Rubik.Flat.Ternary.MoveScanRAM.record, he, h.rows]
+    rw [Rubik.Flat.Ternary.MoveScanRAM.record, he, hr]
     cases crossRowFlag q i b <;> simp [Rubik.Flat.Ternary.MoveScanRAM.moveAt, scanLayout, encodeMove, GroupedRAM.encodeMove] <;> ring
   | cols b =>
     unfold Rubik.Flat.Ternary.MoveScanRAM.moves selected rowsAt
@@ -216,10 +226,17 @@ private theorem moves_match {m : ℕ} (l : Layout) (q : State m) (u : ℕ) (mem 
         l.cols + 2 * j.val + (if q none none then !b else b).toNat := by
       simp [Rubik.Flat.Ternary.MoveScanRAM.sourceAt, scanLayout]
       ring
-    rw [Rubik.Flat.Ternary.MoveScanRAM.record, he, h.cols]
+    rw [Rubik.Flat.Ternary.MoveScanRAM.record, he, hc']
     cases hc : q none none <;> cases b <;>
       simp [hc, Rubik.Flat.Ternary.MoveScanRAM.moveAt, scanLayout, crossColFlag] <;>
       split <;> simp_all [encodeMove, GroupedRAM.encodeMove] <;> ring
+  | shiftRows | shiftCols => simp [crossScans] at hs
+
+private theorem moves_match {m : ℕ} (l : Layout) (q : State m) (u : ℕ) (mem : ℕ → ℕ)
+    (h : Memory l q u mem) (s : Scan) :
+    Rubik.Flat.Ternary.MoveScanRAM.moves (scanLayout l m (q none none) s) mem = (selected q u s).map encodeMove := by
+  cases s with
+  | pivot | rows _ | cols _ => exact cross_moves_match l q u mem h.pivot h.rows h.cols _ (by simp [crossScans])
   | shiftRows =>
     unfold Rubik.Flat.Ternary.MoveScanRAM.moves selected rowsAt
     rw [← Rubik.Flat.Ternary.GroupedRAM.finRange_values, List.flatMap_map, List.map_map, MovePlan.map_filter, List.map_flatMap]

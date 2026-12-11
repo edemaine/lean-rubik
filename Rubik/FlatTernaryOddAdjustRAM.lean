@@ -135,9 +135,31 @@ structure Space (W m : ℕ) (l : Layout) : Prop where
   fit : Fits W (l.output + m * m)
 
 
+structure SpaceWith (W m : ℕ) (l : Layout) : Prop where
+  raw : l.raw + m * m ≤ l.output ∨ l.output + m * m ≤ l.raw
+  rawFit : Fits W (l.raw + m * m)
+  rows : l.rows + m ≤ l.output ∨ l.output + m * m ≤ l.rows
+  rowsFit : Fits W (l.rows + m)
+  cols : l.cols + m ≤ l.output ∨ l.output + m * m ≤ l.cols
+  colsFit : Fits W (l.cols + m)
+  parity : l.parity + m ≤ l.output ∨ l.output + m * m ≤ l.parity
+  parityFit : Fits W (l.parity + m)
+  table : l.table + 1024 ≤ l.output ∨ l.output + m * m ≤ l.table
+  tableFit : Fits W (l.table + 1024)
+  fit : Fits W (l.output + m * m)
+
+
 def addressKey (l : Layout) (m cen k : ℕ) (mem : ℕ → ℕ) : ℕ :=
   wordKey (mem (l.raw + k)) (mem (l.rows + k / m)) (mem (l.cols + k % m))
     cen (mem (l.parity + k / m))
+
+structure ValuesWith (decode : ℕ → ℕ) (l : Layout) (m cen : ℕ) (mem : ℕ → ℕ) : Prop where
+  raw : ∀ k < m * m, mem (l.raw + k) < 16
+  rows : ∀ i < m, mem (l.rows + i) < 4
+  cols : ∀ j < m, mem (l.cols + j) < 4
+  parity : ∀ i < m, mem (l.parity + i) < 2
+  pivot : cen < 2
+  table : ∀ k < 1024, mem (l.table + k) = decode k
 
 structure Values (l : Layout) (m cen : ℕ) (mem : ℕ → ℕ) : Prop where
   raw : ∀ k < m * m, mem (l.raw + k) < 16
@@ -150,7 +172,7 @@ structure Values (l : Layout) (m cen : ℕ) (mem : ℕ → ℕ) : Prop where
 private theorem read_exec {W m cen k : ℕ} (l : Layout) (x : Data 22)
     (hr : Registers l m cen x) (hk : x.regs index = k)
     (_hm : 0 < m) (hi : k / m < m) (hj : k % m < m) (hkl : k < m * m)
-    (hs : Space W m l) :
+    (hs : SpaceWith W m l) :
     ∃ y, ExecWithin W read x y 10 ∧ y.mem = x.mem ∧
       y.regs index = k ∧ Registers l m cen y ∧
       y.regs orbitWord = x.mem (l.raw + k) ∧ y.regs rword = x.mem (l.rows + k / m) ∧
@@ -191,7 +213,7 @@ private theorem write_exec {W m cen k o r c p : ℕ} (l : Layout) (x : Data 22)
     (hr : Registers l m cen x) (hk : x.regs index = k)
     (ho : x.regs orbitWord = o) (hrows : x.regs rword = r) (hcols : x.regs cword = c)
     (hpar : x.regs pword = p) (hraw : o < 16) (hrw : r < 4) (hcw : c < 4) (hpw : p < 2)
-    (hcen : cen < 2) (hi : k < m * m) (hs : Space W m l) :
+    (hcen : cen < 2) (hi : k < m * m) (hs : SpaceWith W m l) :
     ∃ y, ExecWithin W write x y 13 ∧ Registers l m cen y ∧ y.regs index = k + 1 ∧
       y.mem = Function.update x.mem (l.output + k) (x.mem (l.table + wordKey o r c cen p)) := by
   let s₀ := 2 * p
@@ -209,7 +231,7 @@ private theorem write_exec {W m cen k o r c p : ℕ} (l : Layout) (x : Data 22)
   let d := (b.set key (x.mem s₈)).set addr s₉
   let y := (d.write s₉ (x.mem s₈)).set index (k + 1)
   have hs₇ : s₇ < 1024 := by dsimp only [s₀,s₁,s₂,s₃,s₄,s₅,s₆,s₇]; omega
-  have hlimit : Fits W 1024 := hs.fit.of_le (by have := hs.table; omega)
+  have hlimit : Fits W 1024 := hs.tableFit.of_le (by omega)
   have h₀ : Fits W s₀ := hlimit.of_le (by dsimp only [s₀]; omega)
   have h₁ : Fits W s₁ := hlimit.of_le (by dsimp only [s₀,s₁]; omega)
   have h₂ : Fits W s₂ := hlimit.of_le (by dsimp only [s₀,s₁,s₂]; omega)
@@ -218,7 +240,7 @@ private theorem write_exec {W m cen k o r c p : ℕ} (l : Layout) (x : Data 22)
   have h₅ : Fits W s₅ := hlimit.of_le (by dsimp only [s₀,s₁,s₂,s₃,s₄,s₅]; omega)
   have h₆ : Fits W s₆ := hlimit.of_le (by dsimp only [s₀,s₁,s₂,s₃,s₄,s₅,s₆]; omega)
   have h₇ : Fits W s₇ := hlimit.of_le hs₇.le
-  have h₈ : Fits W s₈ := hs.fit.of_le (by unfold s₈; have := hs.table; omega)
+  have h₈ : Fits W s₈ := hs.tableFit.of_le (by unfold s₈; omega)
   have h₉ : Fits W s₉ := hs.fit.of_le (by unfold s₉; omega)
   have hidx : Fits W (k + 1) := hs.fit.of_le (by omega)
   have hy : ExecWithin W write x y 13 := by
@@ -236,14 +258,14 @@ private theorem write_exec {W m cen k o r c p : ℕ} (l : Layout) (x : Data 22)
   obtain ⟨h₁,h₂,h₃,h₄,h₅,h₆,h₇,h₈,h₉,h₁₀,h₁₁,h₁₂,h₁₃⟩ := hr
   exact ⟨y, hy, by constructor <;> rw [hyReg _ (by decide)] <;> assumption, Data.set_regs_self .., rfl⟩
 
-theorem exec {W m cen : ℕ} (l : Layout) (x : Data 22) (hr : Registers l m cen x)
-    (hm : 0 < m) (hi : x.regs index = 0) (hs : Space W m l) (hv : Values l m cen x.mem) :
+theorem execWith {W m cen : ℕ} {decode : ℕ → ℕ} (l : Layout) (x : Data 22) (hr : Registers l m cen x)
+    (hm : 0 < m) (hi : x.regs index = 0) (hs : SpaceWith W m l) (hv : ValuesWith decode l m cen x.mem) :
     ∃ y, ExecWithin W code x y (25 * m ^ 2 + 2) ∧
-      (∀ k < m * m, y.mem (l.output + k) = entry (addressKey l m cen k x.mem)) ∧
+      (∀ k < m * m, y.mem (l.output + k) = decode (addressKey l m cen k x.mem)) ∧
       ∀ a, a < l.output ∨ l.output + m * m ≤ a → y.mem a = x.mem a := by
   let P (k : ℕ) (z : Data 22) :=
     Registers l m cen z ∧
-    (∀ i < k, z.mem (l.output + i) = entry (addressKey l m cen i x.mem)) ∧
+    (∀ i < k, z.mem (l.output + i) = decode (addressKey l m cen i x.mem)) ∧
     ∀ a, a < l.output ∨ l.output + k ≤ a → z.mem a = x.mem a
   have hstep (z : Data 22) (hz : P (z.regs index) z) (hk : z.regs index < m * m) :
       ∃ y, ExecWithin W step z y 23 ∧ P (z.regs index + 1) y ∧ y.regs index = z.regs index + 1 := by
@@ -292,7 +314,8 @@ theorem exec {W m cen : ℕ} (l : Layout) (x : Data 22) (hr : Registers l m cen 
       by_cases he : t = k
       · subst t
         rw [hyMem, Function.update_self]
-        exact (haRead (l.table + addressKey l m cen k x.mem) (.inl (by have := hs.table; omega))).trans (hv.table _ hkey)
+        exact (haRead (l.table + addressKey l m cen k x.mem)
+          (hs.table.imp (fun h => by omega) (fun h => h.trans (Nat.le_add_right ..)))).trans (hv.table _ hkey)
       · exact (hframe _ (by omega)).trans (hz.2.1 t (by omega))
     · intro p hp
       rcases hp with hp | hp
@@ -303,6 +326,16 @@ theorem exec {W m cen : ℕ} (l : Layout) (x : Data 22) (hr : Registers l m cen 
     (by rw [hi]; exact Nat.zero_le _) hP
   exact ⟨y, by simpa [code, hi, pow_two, Nat.mul_comm] using hy, hyP.2⟩
 
+
+theorem exec {W m cen : ℕ} (l : Layout) (x : Data 22) (hr : Registers l m cen x)
+    (hm : 0 < m) (hi : x.regs index = 0) (hs : Space W m l) (hv : Values l m cen x.mem) :
+    ∃ y, ExecWithin W code x y (25 * m ^ 2 + 2) ∧
+      (∀ k < m * m, y.mem (l.output + k) = entry (addressKey l m cen k x.mem)) ∧
+      ∀ a, a < l.output ∨ l.output + m * m ≤ a → y.mem a = x.mem a :=
+  execWith l x hr hm hi
+    ⟨hs.raw, hs.rawFit, hs.rows, hs.rowsFit, hs.cols, hs.colsFit, hs.parity, hs.parityFit,
+      .inl hs.table, hs.fit.of_le (hs.table.trans (Nat.le_add_right ..)), hs.fit⟩
+    ⟨hv.raw, hv.rows, hv.cols, hv.parity, hv.pivot, hv.table⟩
 
 structure Input {m : ℕ} (W u : ℕ) (l : Layout) (q : State m) (x : Data 22) : Prop where
   registers : Registers l m (q none none).toNat x

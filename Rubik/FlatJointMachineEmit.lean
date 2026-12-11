@@ -184,16 +184,14 @@ def afterCode (k : JointCover.Pass) (b : Bool) : Code .standard R :=
 theorem flags_end (t m : ℕ) : flags t m + m ≤ desc t m :=
   span_poly (t := t) (m := m) (s := 2) (by nlinarith)
 
-theorem after_exec {t m : ℕ} (k : JointCover.Pass) (b : Bool) (ht : 0 < t)
-    (hwm : wFor t m ≤ m) (x : Data R) (hr : Reads t m x)
-    (p : ℕ) (hcur : x.regs dest = p) (hstart : out t m ≤ p) (hroom : p + m ≤ limit t m) :
-    let moves := Emit.afterWord m (wFor t m) k.val b
-    ∃ y, ExecWithin (wordWidth t m) (afterCode k b) x y (4000 * (m + 1) ^ 2) ∧
-      Reads t m y ∧ y.regs dest = p + moves.length ∧ Block.HoldsList p (moves.map encodeMove) y.mem ∧
-      ∀ a, a < flags t m ∨ (flags t m + m ≤ a ∧ a < p) → y.mem a = x.mem a := by
+theorem flag_exec {t m : ℕ} (k : JointCover.Pass) (b : Bool) (ht : 0 < t)
+    (hwm : wFor t m ≤ m) (x : Data R) (hr : Reads t m x) :
+    ∃ y, ExecWithin (wordWidth t m) (flagCode k b) x y
+      (setupTime (by decide) none flagArgs + ((recordCost [AfterRAM.expr k.val b] + 3) * m + 2)) ∧
+      Reads t m y ∧ y.regs dest = x.regs dest ∧
+      (∀ i < m, y.mem (flags t m + i) = (Emit.afterFlag (wFor t m) k.val i b).toNat) ∧
+      ∀ i, i < flags t m ∨ flags t m + m ≤ i → y.mem i = x.mem i := by
   let w := wFor t m
-  let moves := Emit.afterWord m w k.val b
-  let l := AfterRAM.scan m (flags t m) b
   have hm : m ≤ limit t m := params_bound ht 0
   have hlim := limit_large t m
   have hf : Fits (wordWidth t m) (flags t m + m) :=
@@ -217,6 +215,19 @@ theorem after_exec {t m : ℕ} (k : JointCover.Pass) (b : Bool) (ht : 0 < t)
         (fits_poly (Nat.pow_le_pow_right (by omega) (by decide))) hf
         (hvals AfterRAM.idx) (fun i _ => hvals i) hh
       exact ⟨c, hc, hbit, fun i hi => (hframe i hi).trans (congrFun ham i)⟩)
+  exact ⟨y, hy, hread, hyDest rfl, hyFlags, hyFrame⟩
+
+theorem after_exec {t m : ℕ} (k : JointCover.Pass) (b : Bool) (ht : 0 < t)
+    (hwm : wFor t m ≤ m) (x : Data R) (hr : Reads t m x)
+    (p : ℕ) (hcur : x.regs dest = p) (hstart : out t m ≤ p) (hroom : p + m ≤ limit t m) :
+    let moves := Emit.afterWord m (wFor t m) k.val b
+    ∃ y, ExecWithin (wordWidth t m) (afterCode k b) x y (4000 * (m + 1) ^ 2) ∧
+      Reads t m y ∧ y.regs dest = p + moves.length ∧ Block.HoldsList p (moves.map encodeMove) y.mem ∧
+      ∀ a, a < flags t m ∨ (flags t m + m ≤ a ∧ a < p) → y.mem a = x.mem a := by
+  let w := wFor t m
+  let moves := Emit.afterWord m w k.val b
+  let l := AfterRAM.scan m (flags t m) b
+  obtain ⟨y, hy, hread, hyDest, hyFlags, hyFrame⟩ := flag_exec k b ht hwm x hr
   obtain ⟨z, hz, hzRead, ⟨hzDest, hzWords, hzFrame⟩, _⟩ := call_exec (n := 13)
     (time := 11 * m + 2) (by decide) (some Ternary.MoveScanRAM.output)
     (scanArgs b) (Good.sized (scan_good b)) Ternary.MoveScanRAM.code y hread
@@ -246,7 +257,7 @@ theorem after_exec {t m : ℕ} (k : JointCover.Pass) (b : Bool) (ht : 0 < t)
         nlinarith
       obtain ⟨c, hc, hcur', hwords, hmem⟩ := Ternary.MoveScanRAM.exec l a hv
         (hargs Ternary.MoveScanRAM.index (by decide))
-        ((hout Ternary.MoveScanRAM.output rfl).trans ((hyDest rfl).trans hcur))
+        ((hout Ternary.MoveScanRAM.output rfl).trans (hyDest.trans hcur))
         (fun i hi => by
           change i < m at hi
           change flags t m + i * 1 < p

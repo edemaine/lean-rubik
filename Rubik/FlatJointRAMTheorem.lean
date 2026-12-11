@@ -149,29 +149,31 @@ theorem startup_exec {t m : ℕ} (ht : 0 < t) (x : Data R) (hd : x.regs inputDim
   · exact hym.trans (hcm.trans hbmem)
 
 
-def evenCode (t : ℕ) : Code .standard R :=
-  .seq (startup t) (.seq paddingCode (.seq geometryCode (bodyCode (List.finRange 9))))
+def coreCode : Code .standard R :=
+  .seq paddingCode (.seq geometryCode (bodyCode (List.finRange 9)))
 
-def timeConstant (t : ℕ) : ℕ :=
-  160 + (5 * blockRows t + 400) +
+def evenCode (t : ℕ) : Code .standard R := .seq (startup t) coreCode
+
+def coreTime (t : ℕ) : ℕ :=
+  (5 * blockRows t + 400) +
     (RAMRegisterInit.cost (setupTasks (by decide : 74 ≤ 127) none geometryArgs) +
       (recordCost FourChoice.StageGeometryRAM.expressions + 3) + 2) +
     9 * (18 * blockRows t + 20000) + 1
 
-/-- The even solver starts with encoded colors and the fixed lookup table.
-It computes the strip width and all descriptors before selecting moves. -/
-theorem run_even {t m : ℕ} (p : Portfolio t) (ht : 0 < t)
-    (hm : 0 < m) (hu : 0 < unitFor t m) (hw' : wFor t m ≤ m)
-    (hb : m.log2 + 1 ≤ 2 * wFor t m)
-    (q : Input m) (x : Data R) (hd : x.regs inputDim = m)
+def timeConstant (t : ℕ) : ℕ := 160 + coreTime t
+
+/-- Run the nine passes on the prepared interior, appending to existing moves. -/
+theorem core_exec {t m : ℕ} (p : Portfolio t) (ht : 0 < t)
+    (hm : 0 < m) (hw : 0 < wFor t m) (hw' : wFor t m ≤ m)
+    (hb : m.log2 + 1 ≤ 2 * wFor t m) (q : Input m) (x : Data R)
+    (hr : Reads t m x) (n : ℕ) (hn : x.regs dest = n)
+    (hlo : out t m ≤ n) (hhi : n ≤ out t m + (7 * m + 1))
     (hc : Colors t q x.mem) (hT : LookupRAM.Table t 0 p x.mem) :
-    ∃ y word, ExecWithin (wordWidth t m) (evenCode t) x y (timeConstant t * (2 * m) ^ 2) ∧
-      y.regs dest = out t m + word.length ∧
-      Block.HoldsList (out t m) (word.map encodeMove) y.mem ∧
-      execute word (board q) = (fun _ _ => solved) ∧ word.length ≤ moveBudget m t (unitFor t m) := by
-  have hw : 0 < wFor t m := by change 0 < blockRows t * unitFor t m; unfold blockRows; positivity
-  obtain ⟨a, ha, har, had, ham⟩ := startup_exec ht x hd
-  obtain ⟨b, hpad, hbr, hbd, hbi, hbf⟩ := padding_exec ht q a har (ham ▸ hc)
+    let word := Emit.route hm hw (codes p ht (unitFor t m) q)
+    ∃ y, ExecWithin (wordWidth t m) coreCode x y (coreTime t * (m + 1) ^ 2) ∧
+      y.regs dest = n + word.length ∧ Block.HoldsList n (word.map encodeMove) y.mem ∧
+      ∀ i, out t m ≤ i → i < n → y.mem i = x.mem i := by
+  obtain ⟨b, hpad, hbr, hbd, hbi, hbf⟩ := padding_exec ht q x hr hc
   obtain ⟨c, hgeo, hcr, hcd, hch, hcf⟩ := geometry_exec ht hw hw' b hbr
   have hI : Image p q c.mem := by
     refine ⟨?_, ?_, hch⟩
@@ -187,29 +189,31 @@ theorem run_even {t m : ℕ} (p : Portfolio t) (ht : 0 < t)
     · intro i hi
       have hh : 0 + i < raw t m := by unfold raw base; omega
       rw [hcf _ (.inl (hh.trans_le (base_mono t m (by decide)))),
-        hbf _ (.inl (by omega)), ham]
+        hbf _ (.inl (by omega))]
       exact hT i hi
-  have hroom : out t m + (List.finRange 9).length * phaseRoom m ≤ limit t m := by
+  have hroom : n + (List.finRange 9).length * phaseRoom m ≤ limit t m := by
     rw [List.length_finRange]
-    exact span_poly (t := t) (m := m) (s := 9) (by unfold phaseRoom; nlinarith)
-  obtain ⟨y, hy, _, hyd, hyw, _⟩ := body_exec p ht q hm hw hw' hb (List.finRange 9)
-    c hcr (out t m) (hcd.trans (hbd.trans had)) le_rfl hroom hI
-  let moves := (List.finRange 9).flatMap fun k => Emit.phase hm hw k.val (codes p ht (unitFor t m) q)
-  have he : moves = Emit.route hm hw (codes p ht (unitFor t m) q) := by
-    unfold moves Emit.route
+    have hh := span_poly (t := t) (m := m) (s := 9)
+      (a := 7 * m + 1 + 9 * phaseRoom m) (by unfold phaseRoom; nlinarith)
+    change out t m + (7 * m + 1 + 9 * phaseRoom m) ≤ limit t m at hh
+    omega
+  obtain ⟨y, hy, _, hyd, hyw, hyf⟩ := body_exec p ht q hm hw hw' hb (List.finRange 9)
+    c hcr n (hcd.trans (hbd.trans hn)) hlo hroom hI
+  have he : (List.finRange 9).flatMap (fun k => Emit.phase hm hw k.val (codes p ht (unitFor t m) q)) =
+      Emit.route hm hw (codes p ht (unitFor t m) q) := by
+    unfold Emit.route
     have hf : (List.finRange 9).map Fin.val = List.range 9 := by
       apply List.ext_getElem
       · simp
       · intro i _ _
         simp
     rw [← hf, List.flatMap_map]
-  refine ⟨y, moves, ((ha.seq (hpad.seq (hgeo.seq hy)))).mono ?_, hyd, hyw, ?_, ?_⟩
+  rw [he] at hyd hyw
+  refine ⟨y, (hpad.seq (hgeo.seq hy)).mono ?_, hyd, hyw, ?_⟩
   · simp only [List.length_finRange]
     let S := (m + 1) ^ 2
     have hS : 1 ≤ S := Nat.one_le_pow _ _ (by omega)
     have hmS : m + 2 ≤ S := by unfold S; nlinarith
-    have hn : S ≤ (2 * m) ^ 2 := Nat.pow_le_pow_left (by omega) _
-    apply (Nat.le_trans _ (Nat.mul_le_mul_left _ hn))
     let G := setupTime (by decide : 74 ≤ 127) none geometryArgs
     let C := recordCost FourChoice.StageGeometryRAM.expressions + 3
     have hg : G + C * (m + 2) + 2 ≤ (G + C + 2) * S := by
@@ -217,19 +221,41 @@ theorem run_even {t m : ℕ} (p : Portfolio t) (ht : 0 < t)
       have hC := Nat.mul_le_mul_left C hmS
       have h2 : 2 ≤ 2 * S := Nat.le_mul_of_pos_right _ (by omega)
       simpa only [Nat.add_mul] using Nat.add_le_add (Nat.add_le_add hG hC) h2
-    change 160 * S + ((5 * blockRows t + 400) * S +
-      (G + C * (m + 2) + 2 + (9 * ((18 * blockRows t + 20000) * S) + 1))) ≤
-      (160 + (5 * blockRows t + 400) + (G + C + 2) + 9 * (18 * blockRows t + 20000) + 1) * S
+    change (5 * blockRows t + 400) * S +
+      (G + C * (m + 2) + 2 + (9 * ((18 * blockRows t + 20000) * S) + 1)) ≤
+      coreTime t * S
     calc
-      _ ≤ 160 * S + ((5 * blockRows t + 400) * S +
-          ((G + C + 2) * S + (9 * ((18 * blockRows t + 20000) * S) + S))) :=
-        Nat.add_le_add_left (Nat.add_le_add_left
-          (Nat.add_le_add hg (Nat.add_le_add_left hS _)) _) _
-      _ = _ := by ring
-  · rw [he, Emit.execute_route]
+      _ ≤ (5 * blockRows t + 400) * S +
+          ((G + C + 2) * S + (9 * ((18 * blockRows t + 20000) * S) + S)) :=
+        Nat.add_le_add_left (Nat.add_le_add hg (Nat.add_le_add_left hS _)) _
+      _ = _ := by
+        change _ = ((5 * blockRows t + 400) + (G + C + 2) + 9 * (18 * blockRows t + 20000) + 1) * S
+        ring
+  · intro i hi hin
+    have hbelow : base t m 4 ≤ i := (base_mono t m (show 4 ≤ 9 by decide)).trans hi
+    refine (hyf i (.inr (.inr ⟨hi, hin⟩))).trans ((hcf i (.inr hbelow)).trans (hbf i (.inr ?_)))
+    exact (base_mono t m (by decide : 1 ≤ 4)).trans hbelow
+
+/-- The even solver starts with encoded colors and the fixed lookup table.
+It computes the strip width and all descriptors before selecting moves. -/
+theorem run_even {t m : ℕ} (p : Portfolio t) (ht : 0 < t)
+    (hm : 0 < m) (hu : 0 < unitFor t m) (hw' : wFor t m ≤ m)
+    (hb : m.log2 + 1 ≤ 2 * wFor t m)
+    (q : Input m) (x : Data R) (hd : x.regs inputDim = m)
+    (hc : Colors t q x.mem) (hT : LookupRAM.Table t 0 p x.mem) :
+    ∃ y word, ExecWithin (wordWidth t m) (evenCode t) x y (timeConstant t * (2 * m) ^ 2) ∧
+      y.regs dest = out t m + word.length ∧
+      Block.HoldsList (out t m) (word.map encodeMove) y.mem ∧
+      execute word (board q) = (fun _ _ => solved) ∧ word.length ≤ moveBudget m t (unitFor t m) := by
+  have hw : 0 < wFor t m := by change 0 < blockRows t * unitFor t m; unfold blockRows; positivity
+  obtain ⟨a, ha, har, had, ham⟩ := startup_exec ht x hd
+  obtain ⟨y, hy, hyDest, hyWords, _⟩ := core_exec p ht hm hw hw' hb q a har
+    (out t m) had le_rfl (Nat.le_add_right ..) (ham ▸ hc) (ham ▸ hT)
+  refine ⟨y, _, (ha.seq hy).mono ?_, hyDest, hyWords, ?_, Emit.route_length p ht hu hm q⟩
+  · rw [← Nat.add_mul]
+    exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _)
+  · rw [Emit.execute_route]
     exact solve_correct p ht _ q
-  · rw [he]
-    exact Emit.route_length p ht hu hm q
 
 /-- The same word-RAM program meets the asymptotic move bound and a
 quadratic instruction bound on every sufficiently large even board. -/
