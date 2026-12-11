@@ -18,8 +18,9 @@ For $n \times n \times n$ cubes and $n \times n \times 1$ flat cubes, a leading 
 | [Revised paper](https://arxiv.org/abs/2611.11018v2) | n×n×1 | 0.75 | <1.161 | — |
 | Lean solver ([even](Rubik/FlatTernaryRAMTheorem.lean#L247), [odd](Rubik/FlatTernaryRAMTheorem.lean#L267)) | n×n×1 | 413/626 ≈ 0.659744 | <1.021 | O(n²) |
 | Lean four-choice solver ([even](Rubik/FlatFourChoiceRAMTheorem.lean#L247), [odd](Rubik/FlatFourChoiceRAMTheorem.lean#L267)) | n×n×1 | 209871/319742 ≈ 0.656376 | <1.0157 | O(n²) |
+| Lean nine-pass solver ([even](Rubik/FlatJointRAMTheorem.lean#L262), [odd](Rubik/FlatJointOddRAMTheorem.lean#L200)) | n×n×1 | 1125/1736 ≈ 0.648041 | <1.0028 | O(n²) |
 
-The Lean word-RAM solvers start from encoded colors and fixed lookup tables. The n×n×n programs also take a fixed number of scalar registers derived from the dimensions. The time bounds include geometry descriptor generation, including odd-cube padding. The lookahead and n×n×1 solvers also build their score tables within those bounds.
+The Lean word-RAM solvers start from encoded colors and fixed lookup tables. The n×n×n programs also take a fixed number of scalar registers derived from the dimensions. The time bounds include geometry descriptor generation, including odd-cube padding. The lookahead, three-choice, and four-choice solvers also build their score tables within those bounds. The nine-pass solver uses a routing table of constant size in n whose existence follows from the covering proof.
 
 ## Ideas beyond the revised paper
 
@@ -27,6 +28,7 @@ The Lean word-RAM solvers start from encoded colors and fixed lookup tables. The
 - **Lookahead when splitting colors.** Two routes can put the same eight stickers into a group in different orders. One order may let the finishing steps use their preferred moves more often. The solver scores each candidate split together with its finishing moves, making these preferred choices more common and allowing wider strips. The resulting routes are stored in fixed lookup tables. [Route generation](scripts/slotnet61/generate.py#L148)
 - **Three choices in the first pass for n×n×1.** A column turn can be applied directly or conjugated by either of two row turns. A weighted covering argument lets this pass use wider strips before two binary passes finish the board. [Three-choice pass](Rubik/FlatTernaryActions.lean) · [Covering argument](Rubik/FlatTernaryCover.lean)
 - **Four choices in the first pass for n×n×1.** Conjugating by both rows adds a fourth choice. The covering argument charges a base cost per row and adds surcharges for requests of mass at most nine and at most seven. Concentrating these cumulative counts gives first-pass strips of asymptotic width 1.59871 log₂ n. [Four-choice pass](Rubik/FlatFourChoiceActions.lean) · [Covering argument](Rubik/FlatFourChoiceCover.lean)
+- **Joint route selection across nine passes.** A single orbit has many routes to the solved state. The covering proof bounds how often two such routes agree on selected passes, then uses that bound to find small palettes that work for every block of rows. The solver groups columns by their palette choices using the same strip partition in all nine passes. [Orbit overlap](Rubik/FlatJointRouting.lean) · [Block palettes](Rubik/FlatJointBlocks.lean)
 
 ## Other bounds
 

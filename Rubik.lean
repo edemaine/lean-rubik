@@ -84,6 +84,7 @@ public import Rubik.FlatSparseOdd
 public import Rubik.FlatTernaryOdd
 public import Rubik.FlatTernaryRAMTheorem
 public import Rubik.FlatFourChoiceRAMTheorem
+public import Rubik.FlatJointOddRAMTheorem
 public import Rubik.Greedy
 public import Rubik.CenterLocality
 public import Rubik.CenterOrbit
