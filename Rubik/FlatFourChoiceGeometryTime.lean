@@ -20,28 +20,28 @@ open scoped Topology
 
 theorem integerUnit_eventually :
     ∀ᶠ m : ℕ in atTop,
-      let u := integerWidthUnitFor 1000 m
+      let u := integerWidthUnitFor 10000 m
       64 ≤ u ∧ wide u ≤ m ∧ m.log2 + 1 ≤ 2 * dense u := by
   have hcast : Tendsto (fun m : ℕ => (m : ℝ)) atTop atTop := tendsto_natCast_atTop_atTop
-  have hr := ((width_ratio_tendsto (b := 1000) (by decide)).comp hcast)
-  have h64 := (widthUnitFor_tendsto (b := 1000) (by decide)).eventually_ge_atTop 64
+  have hr := ((width_ratio_tendsto (b := 10000) (by decide)).comp hcast)
+  have h64 := (widthUnitFor_tendsto (b := 10000) (by decide)).eventually_ge_atTop 64
   have hsmall := (tendsto_order.mp log_div_tendsto).2 (1 / 2 : ℝ) (by norm_num)
   filter_upwards [(tendsto_order.mp hr).1 (1 / 2) (by norm_num), hcast.eventually h64,
     hcast.eventually hsmall, hcast.eventually stripWidth_le_lg,
     eventually_ge_atTop (2 : ℕ)] with m hratio hu hlog hstrip hm
-  have hunit : widthUnitFor 1000 (m : ℝ) = integerWidthUnitFor 1000 m := by
+  have hunit : widthUnitFor 10000 (m : ℝ) = integerWidthUnitFor 10000 m := by
     simp [widthUnitFor]
-  change 64 ≤ widthUnitFor 1000 (m : ℝ) at hu
+  change 64 ≤ widthUnitFor 10000 (m : ℝ) at hu
   rw [hunit] at hu
-  let u := integerWidthUnitFor 1000 m
+  let u := integerWidthUnitFor 10000 m
   have hm₂ : (2 : ℝ) ≤ m := by exact_mod_cast hm
   have hlogpos : 0 < lg (m : ℝ) := Real.logb_pos (by norm_num) (by linarith)
   have hlo : (1 / 2 : ℝ) * lg (m : ℝ) < (dense u : ℝ) := by
     have ht := (lt_div_iff₀ hlogpos).mp hratio
     simpa only [Function.comp_apply, denseWidthFor, hunit, dense, u] using ht
   have hhi : (dense u : ℝ) ≤ lg (m : ℝ) := by
-    have hle := (by exact_mod_cast denseWidthFor_le 1000 hm₂ :
-      (denseWidthFor 1000 (m : ℝ) : ℝ) ≤ stripWidth (m : ℝ)).trans hstrip
+    have hle := (by exact_mod_cast denseWidthFor_le 10000 hm₂ :
+      (denseWidthFor 10000 (m : ℝ) : ℝ) ≤ stripWidth (m : ℝ)).trans hstrip
     simpa only [denseWidthFor, hunit, dense, u] using hle
   have hw : (wide u : ℝ) ≤ m := by
     have hz : lg (m : ℝ) < (1 / 2 : ℝ) * m := by

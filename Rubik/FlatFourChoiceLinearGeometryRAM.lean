@@ -52,8 +52,8 @@ def expressions (kind : Kind) : List E :=
   let i := Expr.var idx
   let m := Expr.var 3
   let u := Expr.var 4
-  let w := 1595 * u
-  let d := 1000 * u
+  let w := 15984 * u
+  let d := 10000 * u
   let raw := Expr.var 5
   let trials := Expr.var 6
   let commits := Expr.var 7
@@ -78,7 +78,7 @@ def expressions (kind : Kind) : List E :=
     [0, m, Expr.var 15 + j * m, dst, 1, 2 * m, Expr.var 17 + k * 16, 1]
   | .parity => [i / w % 2]
   | .tails =>
-    let cap := (266 * (i + 1)) * u
+    let cap := (2664 * (i + 1) + 1) * u
     let yes := 2 * (i + 1)
     [0, (w + 1) * (cap + 2), (Expr.var 18) + i * ((w + 1) * (w + 2)), cap + 2, cap,
       yes, 12 - yes, 1]
@@ -128,8 +128,8 @@ theorem eval_tails (l : Layout) (m u : ℕ) (i : Fin 3) :
 
 
 theorem bounds (k : Kind) (e : E) (he : e ∈ expressions k) :
-    e.Arithmetic ∧ e.size ≤ 64 ∧ e.literalMax ≤ 1595 := by
-  have h : (expressions k).all (fun e => decide (e.Arithmetic ∧ e.size ≤ 64 ∧ e.literalMax ≤ 1595)) = true := by
+    e.Arithmetic ∧ e.size ≤ 64 ∧ e.literalMax ≤ 15984 := by
+  have h : (expressions k).all (fun e => decide (e.Arithmetic ∧ e.size ≤ 64 ∧ e.literalMax ≤ 15984)) = true := by
     cases k <;> decide
   exact of_decide_eq_true (List.all_eq_true.mp h e he)
 
@@ -140,7 +140,7 @@ abbrev dest : Fin 84 := Template.dest 19 64
 
 theorem exec {W m u out bound : ℕ} (l : Layout) (k : Kind) (x : Data 84)
     (hfit : Fits W ((bound + 2) ^ 64)) (hb : ∀ i, args l m u k i ≤ bound)
-    (hc : 1595 ≤ bound) (haddr : Fits W (out + count m u k * (expressions k).length))
+    (hc : 15984 ≤ bound) (haddr : Fits W (out + count m u k * (expressions k).length))
     (hzero : x.regs ⟨0, by decide⟩ = 0)
     (hread : ∀ i : Fin 19, i.val ≠ 0 → x.regs (Fin.castLE (by decide) i) = args l m u k i)
     (hd : x.regs dest = out) :

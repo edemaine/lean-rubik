@@ -76,7 +76,7 @@ def odd (m u : ℕ) : Odd.FourChoiceRAM.SolverRAM.Layout m u :=
     routes m u, ⟨base m 6, base m 2, base m 3, base m 7, 0⟩,
     fun p => base m (22 + p.toNat), base m 33, moves m⟩
 
-def limit (m : ℕ) : ℕ := base m 40 + 1595
+def limit (m : ℕ) : ℕ := base m 40 + 15984
 
 def logBound (m : ℕ) : ℕ := m.log2 + 1
 
@@ -84,16 +84,16 @@ def constantBits : ℕ := 16 * blockSize + 17
 
 def wordWidth (m : ℕ) : ℕ := 256 * (constantBits + 2 * logBound m) + 32 * logBound m
 
-theorem wide_le_log (m : ℕ) : wide (Cube.Slotnet61.integerWidthUnitFor 1000 m) ≤ 2 * m.log2 := by
+theorem wide_le_log (m : ℕ) : wide (Cube.Slotnet61.integerWidthUnitFor 10000 m) ≤ 2 * m.log2 := by
   let x := m.log2 - 2 * ((m.log2 + 1).log2 + 1)
-  have h := Nat.div_mul_le_self x 1000
+  have h := Nat.div_mul_le_self x 10000
   have hx : x ≤ m.log2 := Nat.sub_le ..
-  change 1595 * (x / 1000) ≤ _
+  change 15984 * (x / 10000) ≤ _
   omega
 
 private theorem dimensions_pow_lt {m : ℕ} (hm : 0 < m) (F B cb : ℕ)
     (hC : F + 120 * B + 65536 < 2 ^ cb) :
-    F + 40 * (1024 * (m + 1) ^ 2 + 3 * B) + 1595 + 2 <
+    F + 40 * (1024 * (m + 1) ^ 2 + 3 * B) + 15984 + 2 <
       2 ^ (cb + 2 * logBound m) := by
   have hlog : m + 1 ≤ 2 ^ logBound m :=
     (Nat.log2_lt hm.ne').mp (Nat.lt_succ_self _)
@@ -101,8 +101,8 @@ private theorem dimensions_pow_lt {m : ℕ} (hm : 0 < m) (F B cb : ℕ)
   have hv : 0 < (m + 1) ^ 2 := by positivity
   calc
     _ ≤ C * (m + 1) ^ 2 := by
-      let D := F + 120 * B + 1595 + 2
-      have he : F + 40 * (1024 * (m + 1) ^ 2 + 3 * B) + 1595 + 2 = D + 40960 * (m + 1) ^ 2 := by
+      let D := F + 120 * B + 15984 + 2
+      have he : F + 40 * (1024 * (m + 1) ^ 2 + 3 * B) + 15984 + 2 = D + 40960 * (m + 1) ^ 2 := by
         unfold D
         ring
       have hv' : D ≤ D * (m + 1) ^ 2 := by
@@ -155,8 +155,8 @@ theorem addr_fits {m a : ℕ} (hm : 0 < m) (ha : a ≤ limit m) : Fits (wordWidt
   (geometry_fits hm).of_le (ha.trans ((Nat.le_add_right ..).trans (Nat.le_self_pow (by decide) _)))
 
 theorem tail_fits (m : ℕ) :
-    Fits (wordWidth m) (12 + 12 ^ wide (Cube.Slotnet61.integerWidthUnitFor 1000 m)) := by
-  let w := wide (Cube.Slotnet61.integerWidthUnitFor 1000 m)
+    Fits (wordWidth m) (12 + 12 ^ wide (Cube.Slotnet61.integerWidthUnitFor 10000 m)) := by
+  let w := wide (Cube.Slotnet61.integerWidthUnitFor 10000 m)
   have hw : w ≤ 2 * m.log2 := wide_le_log m
   have he : 12 ^ w ≤ 2 ^ (4 * w) := by
     rw [Nat.pow_mul]

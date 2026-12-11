@@ -34,7 +34,7 @@ theorem line_span (m a : ℕ) (h : a ≤ 1024) : a * m ≤ pitch m := by
 theorem square_span (m a : ℕ) (h : a ≤ 1024) : a * m ^ 2 ≤ pitch m :=
   poly_span m _ (Nat.mul_le_mul h (Nat.pow_le_pow_left (Nat.le_succ _) _))
 
-theorem dimensions_le_limit (m : ℕ) : m + 1595 ≤ limit m := by
+theorem dimensions_le_limit (m : ℕ) : m + 15984 ≤ limit m := by
   have h := within (m := m) (s := 0) (len := m) (by decide)
     (by simpa only [Nat.one_mul] using line_span m 1 (by decide))
   unfold limit at *

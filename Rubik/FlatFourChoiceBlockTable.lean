@@ -26,12 +26,12 @@ instance (r : Request) : Decidable (supported r) :=
 
 def score (r : Request) : ℕ := ∑ i, weight (r i)
 
-def bits (r : Request) : ℕ := (score r + 999) / 1000
+def bits (r : Request) : ℕ := (score r + 9999) / 10000
 
-private theorem score_le (r : Request) : score r ≤ blockSize * 1193 := by
+private theorem score_le (r : Request) : score r ≤ blockSize * 11927 := by
   unfold score
   calc
-    _ ≤ ∑ _ : Fin blockSize, 1193 := sum_le_sum fun i _ => by
+    _ ≤ ∑ _ : Fin blockSize, 11927 := sum_le_sum fun i _ => by
       unfold weight
       split <;> (try split) <;> (try split) <;> omega
     _ = _ := by simp
@@ -42,7 +42,7 @@ def tag (r : Request) : Tag :=
     unfold bits
     omega⟩
 
-private theorem score_le_bits (r : Request) : score r ≤ bits r * 1000 := by
+private theorem score_le_bits (r : Request) : score r ≤ bits r * 10000 := by
   unfold bits
   omega
 
@@ -69,10 +69,10 @@ theorem lookup_spec (r : Request) (h : supported r) :
   exact (exists_match r h).choose_spec
 
 private theorem tags_sum_le {L U : ℕ} (r : Fin L → Request)
-    (h : (∑ b, score (r b)) ≤ U * 1000) :
+    (h : (∑ b, score (r b)) ≤ U * 10000) :
     (∑ b, (tag (r b)).val) ≤ U + L := by
-  have hb (b : Fin L) : (tag (r b)).val * 1000 ≤ score (r b) + 999 := by
-    change bits (r b) * 1000 ≤ _
+  have hb (b : Fin L) : (tag (r b)).val * 10000 ≤ score (r b) + 9999 := by
+    change bits (r b) * 10000 ≤ _
     exact Nat.div_mul_le_self _ _
   have hh := sum_le_sum (s := (univ : Finset (Fin L))) fun b _ => hb b
   rw [← sum_mul, sum_add_distrib] at hh
@@ -83,7 +83,7 @@ private theorem tags_sum_le {L U : ℕ} (r : Fin L → Request)
 The bound includes every possible distribution of the bit budget over the blocks. -/
 theorem lookup_image_le {J : Type*} {L U : ℕ} (s : Finset J) (r : J → Fin L → Request)
     (hs : ∀ j ∈ s, ∀ b, supported (r j b))
-    (hw : ∀ j ∈ s, (∑ b, score (r j b)) ≤ U * 1000) :
+    (hw : ∀ j ∈ s, (∑ b, score (r j b)) ≤ U * 10000) :
     (s.image fun j b => lookup (r j b)).card ≤ 2 ^ (U + 42 * L) := by
   classical
   let tags := (univ : Finset (Fin L → Tag)).filter fun ts => (∑ b, (ts b).val) ≤ U + L
@@ -122,20 +122,19 @@ theorem lookup_image_le {J : Type*} {L U : ℕ} (s : Finset J) (r : J → Fin L 
       exact Nat.mul_le_mul_right _ ht
     _ = _ := by rw [← pow_add]; congr 1; omega
 
-def blocks (u : ℕ) : ℕ := (u + 127) / 128
+def blocks (u : ℕ) : ℕ := (wide u + (blockSize - 1)) / blockSize
 
 theorem capacity (u : ℕ) : wide u ≤ blocks u * blockSize := by
-  have h : u ≤ 128 * blocks u := by unfold blocks; omega
-  unfold wide blockSize
+  unfold blocks blockSize wide
   omega
 
 theorem lookup_image_wide_le {J : Type*} {u : ℕ} (hu : 64 ≤ u)
     (s : Finset J) (r : J → Fin (blocks u) → Request)
     (hs : ∀ j ∈ s, ∀ b, supported (r j b))
-    (hw : ∀ j ∈ s, (∑ b, score (r j b)) ≤ 999 * u * 1000) :
+    (hw : ∀ j ∈ s, (∑ b, score (r j b)) ≤ 9996 * u * 10000) :
     (s.image fun j b => lookup (r j b)).card ≤ 2 ^ dense u := by
   refine (lookup_image_le s r hs hw).trans (Nat.pow_le_pow_right (by decide) ?_)
-  unfold dense blocks
+  unfold dense blocks blockSize wide
   omega
 
 end Rubik.Flat.FourChoice.BlockTable

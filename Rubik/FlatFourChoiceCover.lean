@@ -17,82 +17,85 @@ open Conjugated (parity)
 def count {I : Type*} [Fintype I] (request : I → Finset (Fin 16)) (k : ℕ) : ℕ :=
   (univ.filter fun i => (request i).card = k).card
 
-/-- Rounded-up negative base-two log of the match probability, scaled by 1000. -/
+/-- Rounded-up negative base-two log of the match probability, scaled by 10000. -/
 def weight (s : Finset (Fin 16)) : ℕ :=
-  if s.card = 7 then 1193 else if s.card = 9 then 831 else if s.card = 13 then 300 else 0
+  if s.card = 7 then 11927 else if s.card = 9 then 8301 else if s.card = 13 then 2996 else 0
 
-set_option exponentiation.threshold 1000 in
+set_option maxRecDepth 32768 in
 private theorem weight_bound (s : Finset (Fin 16)) (h : s.card ∈ ({7, 9, 13, 16} : Finset ℕ)) :
-    16 ^ 1000 ≤ s.card ^ 1000 * 2 ^ weight s := by
-  have h₇ : 16 ^ 1000 ≤ 7 ^ 1000 * 2 ^ 1193 := by decide +kernel
-  have h₉ : 16 ^ 1000 ≤ 9 ^ 1000 * 2 ^ 831 := by decide +kernel
-  have h₁₃ : 16 ^ 1000 ≤ 13 ^ 1000 * 2 ^ 300 := by decide +kernel
+    16 ^ 10000 ≤ s.card ^ 10000 * 2 ^ weight s := by
+  have h₇ : 16 ^ 10000 ≤ 7 ^ 10000 * 2 ^ 11927 := by decide +kernel
+  have h₉ : 16 ^ 10000 ≤ 9 ^ 10000 * 2 ^ 8301 := by decide +kernel
+  have h₁₃ : 16 ^ 10000 ≤ 13 ^ 10000 * 2 ^ 2996 := by decide +kernel
   simp only [mem_insert, mem_singleton] at h
   rcases h with h | h | h | h
-  · rw [show weight s = 1193 by simp [weight, h], h]
+  · rw [show weight s = 11927 by simp [weight, h], h]
     exact h₇
-  · rw [show weight s = 831 by simp [weight, h], h]
+  · rw [show weight s = 8301 by simp [weight, h], h]
     exact h₉
-  · rw [show weight s = 300 by simp [weight, h], h]
+  · rw [show weight s = 2996 by simp [weight, h], h]
     exact h₁₃
-  · simp [weight, h]
+  · rw [show weight s = 0 by simp [weight, h], h, pow_zero, mul_one]
 
 def enough {I : Type*} [Fintype I] (u : ℕ) (request : I → Finset (Fin 16)) : Prop :=
-  16 ^ Fintype.card I ≤ 2 ^ (999 * u) * ∏ i, (request i).card
+  16 ^ Fintype.card I ≤ 2 ^ (9996 * u) * ∏ i, (request i).card
 
 instance {I : Type*} [Fintype I] (u : ℕ) (request : I → Finset (Fin 16)) :
     Decidable (enough u request) := inferInstanceAs (Decidable (_ ≤ _))
 
+/-- Charge every row the cost of the largest request mass, then charge
+only the extra cost of each of the two smaller masses. -/
 theorem weight_sum_le {I : Type*} [Fintype I] {u : ℕ} (request : I → Finset (Fin 16))
     (hs : ∀ i, (request i).card ∈ ({7, 9, 13} : Finset ℕ))
-    (h₇ : count request 7 ≤ 266 * u) (h₉ : count request 9 ≤ 532 * u)
-    (h₁₃ : count request 13 ≤ 798 * u) :
-    (∑ i, weight (request i)) ≤ 999 * u * 1000 := by
+    (hr : Fintype.card I ≤ wide u)
+    (h₇ : count request 7 ≤ 2665 * u) (h₉ : count request 9 ≤ 5329 * u) :
+    (∑ i, weight (request i)) ≤ 9996 * u * 10000 := by
   classical
-  have he (i : I) : weight (request i) =
-      (if (request i).card = 7 then 1193 else 0) +
-      (if (request i).card = 9 then 831 else 0) +
-      (if (request i).card = 13 then 300 else 0) := by
+  have he (i : I) : weight (request i) = 2996 +
+      (if (request i).card = 7 then 8931 else 0) +
+      (if (request i).card = 9 then 5305 else 0) := by
     have h := hs i
     simp only [mem_insert, mem_singleton] at h
     rcases h with h | h | h <;> simp [weight, h]
   simp_rw [he]
-  simp only [sum_add_distrib, sum_ite, sum_const, nsmul_eq_mul, mul_zero, add_zero]
-  change count request 7 * 1193 + count request 9 * 831 + count request 13 * 300 ≤ _
+  simp only [sum_add_distrib, sum_ite, sum_const, nsmul_eq_mul, mul_zero,
+    add_zero, card_univ]
+  change Fintype.card I * 2996 + count request 7 * 8931 + count request 9 * 5305 ≤ _
+  unfold wide at hr
   omega
 
-set_option exponentiation.threshold 1000 in
+set_option exponentiation.threshold 10000 in
 /-- The sum of rounded logarithmic costs bounds the reciprocal match fraction. -/
 theorem match_bound {I : Type*} [Fintype I] (request : I → Finset (Fin 16)) (bits : ℕ)
     (h : ∀ i, (request i).card ∈ ({7, 9, 13, 16} : Finset ℕ))
-    (hs : (∑ i, weight (request i)) ≤ bits * 1000) :
+    (hs : (∑ i, weight (request i)) ≤ bits * 10000) :
     16 ^ Fintype.card I ≤ 2 ^ bits * ∏ i, (request i).card := by
   classical
   let v : ℕ := ∏ i, (request i).card
-  have hp : (16 ^ Fintype.card I : ℕ) ^ 1000 ≤ (2 ^ bits * v) ^ 1000 := by
+  have hp : (16 ^ Fintype.card I : ℕ) ^ 10000 ≤ (2 ^ bits * v) ^ 10000 := by
     calc
-      _ = ∏ _ : I, 16 ^ 1000 := by rw [prod_const, card_univ, ← pow_mul, ← pow_mul, Nat.mul_comm]
-      _ ≤ ∏ i, (request i).card ^ 1000 * 2 ^ weight (request i) :=
+      _ = ∏ _ : I, 16 ^ 10000 := by rw [prod_const, card_univ, ← pow_mul, ← pow_mul, Nat.mul_comm]
+      _ ≤ ∏ i, (request i).card ^ 10000 * 2 ^ weight (request i) :=
         prod_le_prod fun i _ => weight_bound (request i) (h i)
-      _ = v ^ 1000 * 2 ^ (∑ i, weight (request i)) := by
+      _ = v ^ 10000 * 2 ^ (∑ i, weight (request i)) := by
         rw [prod_mul_distrib, prod_pow_eq_pow_sum, ← prod_pow]
-      _ ≤ v ^ 1000 * 2 ^ (bits * 1000) :=
+      _ ≤ v ^ 10000 * 2 ^ (bits * 10000) :=
         Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide) hs)
       _ = _ := by rw [mul_pow, ← pow_mul, mul_comm]
-  exact (pow_le_pow_iff_left₀ (Nat.zero_le _) (Nat.zero_le _) (by decide : 1000 ≠ 0)).mp hp
+  exact (pow_le_pow_iff_left₀ (Nat.zero_le _) (Nat.zero_le _) (by decide : 10000 ≠ 0)).mp hp
 
 theorem enough_of_counts {I : Type*} [Fintype I] {u : ℕ} (request : I → Finset (Fin 16))
     (h : ∀ i, (request i).card ∈ ({7, 9, 13} : Finset ℕ))
-    (h₇ : count request 7 ≤ 266 * u) (h₉ : count request 9 ≤ 532 * u)
-    (h₁₃ : count request 13 ≤ 798 * u) : enough u request :=
-  match_bound request (999 * u)
+    (hr : Fintype.card I ≤ wide u)
+    (h₇ : count request 7 ≤ 2665 * u) (h₉ : count request 9 ≤ 5329 * u) : enough u request :=
+  match_bound request (9996 * u)
     (fun i => by simpa only [mem_insert, mem_singleton] using
       (show (request i).card = 7 ∨ (request i).card = 9 ∨
           (request i).card = 13 ∨ (request i).card = 16 from by
         have hi := h i
         simp only [mem_insert, mem_singleton] at hi
         tauto))
-    (weight_sum_le request h h₇ h₉ h₁₃)
+    (weight_sum_le request h hr h₇ h₉)
 
 set_option maxHeartbeats 800000 in
 theorem exists_palette_for_bits (I : Type*) [Fintype I] (bits : ℕ) :
@@ -119,15 +122,15 @@ theorem exists_palette_for_bits (I : Type*) [Fintype I] (bits : ℕ) :
   exact ⟨masks, hsize, fun request hr => hcover request (mem_filter.mpr ⟨mem_univ _, hr⟩)⟩
 
 theorem exists_palette (I : Type*) [Fintype I] (u : ℕ) :
-    ∃ masks : Finset (I → Fin 16), masks.card ≤ 2 ^ (999 * u) * (16 * Fintype.card I + 1) ∧
+    ∃ masks : Finset (I → Fin 16), masks.card ≤ 2 ^ (9996 * u) * (16 * Fintype.card I + 1) ∧
       ∀ request, enough u request → ∃ a ∈ masks, ∀ i, a i ∈ request i :=
-  exists_palette_for_bits I (999 * u)
+  exists_palette_for_bits I (9996 * u)
 
 noncomputable def palette {m : ℕ} (rows : Finset (Fin m)) (u : ℕ) : Finset (rows → Fin 16) :=
   (exists_palette rows u).choose
 
 theorem palette_spec {m : ℕ} (rows : Finset (Fin m)) (u : ℕ) :
-    (palette rows u).card ≤ 2 ^ (999 * u) * (16 * rows.card + 1) ∧
+    (palette rows u).card ≤ 2 ^ (9996 * u) * (16 * rows.card + 1) ∧
       ∀ request, enough u request → ∃ a ∈ palette rows u, ∀ i, a i ∈ request i := by
   simpa only [palette, Fintype.card_coe] using (exists_palette rows u).choose_spec
 

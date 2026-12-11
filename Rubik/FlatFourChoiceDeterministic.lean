@@ -119,11 +119,14 @@ theorem exceptionalCols_le {m u : ℕ} (q : Board (Fin m) (Fin m)) (t : ℕ)
 private theorem score_le_of_not_exceptional {m u : ℕ} (q : Board (Fin m) (Fin m)) (t : ℕ)
     (hq : ∀ i j, valid (q i j) = true) (hu : 0 < u) (j : Fin m)
     (hj : j ∉ exceptionalCols q u t) :
-    (∑ i, weight (request (prepared q u) u (stripRows m (wide u) t) j i)) ≤ 999 * u * 1000 := by
+    (∑ i, weight (request (prepared q u) u (stripRows m (wide u) t) j i)) ≤ 9996 * u * 10000 := by
   have h (k : Fin 3) : count (request (prepared q u) u (stripRows m (wide u) t) j) (sizeAt k) ≤ cap k u := by
     rw [← selected_count q hq hu]
     exact Nat.le_of_not_gt fun hk => hj (mem_filter.mpr ⟨mem_univ _, ⟨k, hk⟩⟩)
-  exact weight_sum_le _ (fun i => allowed_sizes _ _ _ (prepared_valid q u hq _ _)) (h 0) (h 1) (h 2)
+  have hrows : Fintype.card (stripRows m (wide u) t) ≤ wide u := by
+    rw [Fintype.card_coe]
+    exact stripRows_card_le _ _ _ (by unfold wide; omega)
+  exact weight_sum_le _ (fun i => allowed_sizes _ _ _ (prepared_valid q u hq _ _)) hrows (h 0) (h 1)
 
 
 abbrev BlockIndex (u : ℕ) := Fin (blocks u) × Fin blockSize

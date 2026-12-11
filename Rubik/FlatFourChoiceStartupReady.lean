@@ -84,7 +84,7 @@ private theorem route_eval_at (m u R : ℕ) (v : Fin 6 → ℕ) (b : ℕ → ℕ
         ⟨b 27, b 28, b 29, b 30, identityTable, allowedTable, maskTable, R⟩ m u) := by
   have hw : broad.eval v = wide u := by simp [broad, Expr.eval, hu, wide]
   have hb : nblocks.eval v = BlockTable.blocks u := by
-    simp [nblocks, Expr.eval, BinOp.eval, hu, BlockTable.blocks]
+    simp [nblocks, broad, Expr.eval, BinOp.eval, hu, BlockTable.blocks, wide]
   simp [routeFields, RouteGeometryRAM.args, Expr.eval, hd, hr, hc, haddr, hw, hb]
 
 private theorem route_pass_eval (m c : ℕ) :

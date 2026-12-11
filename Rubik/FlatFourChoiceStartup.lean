@@ -27,14 +27,14 @@ abbrev unit : E := .var 1
 abbrev log : E := .var 2
 abbrev pivot : E := .var 3
 
-def narrow : E := 1000 * unit
-def broad : E := 1595 * unit
+def narrow : E := 10000 * unit
+def broad : E := 15984 * unit
 def strips (w : E) : E := 2 * ((dim / w + 1) / 2) + 1
 
 def pbase (s : ℕ) : E :=
   Expr.var 4 + .constant s * (1024 * ((dim + 1) * (dim + 1)) + .constant (3 * BlockTable.blockSize))
 
-def nblocks : E := (unit + 127) / 128
+def nblocks : E := (broad + .constant (BlockTable.blockSize - 1)) / .constant BlockTable.blockSize
 def nroutes : E := strips broad * dim * nblocks
 
 private theorem eval_bases (m c s : ℕ) :
@@ -209,8 +209,8 @@ private theorem inputs_bound (m c : ℕ) (hc : c ≤ 1) : ∀ i, inputs m c i �
   fin_cases i
   · exact (Nat.le_add_right ..).trans hm
   · exact hU.trans ((Nat.le_add_right ..).trans hm)
-  · exact (by omega : m.log2 + 1 ≤ m + 1595).trans hm
-  · exact hc.trans ((by omega : 1 ≤ m + 1595).trans hm)
+  · exact (by omega : m.log2 + 1 ≤ m + 15984).trans hm
+  · exact hc.trans ((by omega : 1 ≤ m + 15984).trans hm)
   · exact hF
   · exact hR.trans hF
 

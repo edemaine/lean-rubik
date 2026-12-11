@@ -4,6 +4,7 @@ public import Rubik.FlatFourChoiceCover
 public import Rubik.FlatTernaryActions
 public import Rubik.FlatSparseBudget
 import all Rubik.FlatSparseBudget
+import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Tactic
 
 /-! Move counts for the wider four-choice pass and two dense binary passes. -/
@@ -44,14 +45,17 @@ theorem execute_route {m : ℕ} (q : Board (Fin m) (Fin m)) (u : ℕ)
 def badCols {m : ℕ} (q : Board (Fin m) (Fin m)) (u t : ℕ) : Finset (Fin m) :=
   univ.filter fun j => ¬enough u (request q u (stripRows m (wide u) t) j)
 
-private theorem palette_overhead {u : ℕ} (hu : 20 ≤ u) : 16 * wide u + 1 ≤ 2 ^ u := by
+private theorem palette_overhead {u : ℕ} (hu : 20 ≤ u) : 16 * wide u + 1 ≤ 2 ^ (4 * u) := by
   induction u, hu using Nat.le_induction with
   | base => decide
   | succ u hu ih =>
     calc
       _ ≤ 2 * (16 * wide u + 1) := by unfold wide; omega
-      _ ≤ 2 * 2 ^ u := Nat.mul_le_mul_left 2 ih
-      _ = _ := by rw [pow_succ, Nat.mul_comm]
+      _ ≤ 2 * 2 ^ (4 * u) := Nat.mul_le_mul_left 2 ih
+      _ ≤ _ := by
+        rw [show 4 * (u + 1) = 4 * u + 4 by omega, pow_add]
+        change 2 * 2 ^ (4 * u) ≤ 2 ^ (4 * u) * 16
+        omega
 
 private theorem regular_patterns {m u : ℕ} (hu : 20 ≤ u) (q : Board (Fin m) (Fin m)) (t : ℕ) :
     ((univ.filter fun j => enough u (request q u (stripRows m (wide u) t) j)).image
@@ -72,8 +76,8 @@ private theorem regular_patterns {m u : ℕ} (hu : 20 ≤ u) (q : Board (Fin m) 
       subst t
       rfl
     _ ≤ (palette rows u).card := card_image_le
-    _ ≤ 2 ^ (999 * u) * (16 * rows.card + 1) := (palette_spec rows u).1
-    _ ≤ 2 ^ (999 * u) * 2 ^ u := by
+    _ ≤ 2 ^ (9996 * u) * (16 * rows.card + 1) := (palette_spec rows u).1
+    _ ≤ 2 ^ (9996 * u) * 2 ^ (4 * u) := by
       gcongr
       exact (by omega : 16 * rows.card + 1 ≤ 16 * wide u + 1).trans (palette_overhead hu)
     _ = _ := by rw [← pow_add]; congr 1; unfold dense; omega
@@ -117,47 +121,45 @@ private theorem widePass_length {m u : ℕ} (hu : 20 ≤ u) (q : Board (Fin m) (
   exact (card_le_card hsub).trans ((card_union_le _ _).trans
     (Nat.add_le_add (regular_patterns hu q t) card_image_le))
 
-noncomputable def decay : ℝ := 99999 / 100000
+noncomputable def decay : ℝ := 19999 / 20000
 
 def sizeAt (k : Fin 3) : ℕ := if k = 0 then 7 else if k = 1 then 9 else 13
-def cap (k : Fin 3) (u : ℕ) : ℕ := (266 * (k.val + 1)) * u
+def cap (k : Fin 3) (u : ℕ) : ℕ := (2664 * (k.val + 1) + 1) * u
 noncomputable def chance (k : Fin 3) : ℝ := (k.val + 1 : ℝ) / 6
-noncomputable def tilt : ℝ := 1001 / 1000
+noncomputable def tilt : ℝ := 10001 / 10000
 
-private theorem tail_scaled {r u n d a b K : ℕ} (hr : r ≤ wide u)
-    (hd : 0 < d) (hb : 0 < b) (han : 0 < a) (hnd : d ≤ n)
-    (h : n ^ 1595 * b ^ K * 100000 ≤ 99999 * (d ^ 1595 * a ^ K)) :
-    ((n : ℝ) / d) ^ r / ((a : ℝ) / b) ^ (K * u) ≤ decay ^ u := by
-  have hbnd : ((n : ℝ) / d) ^ 1595 / ((a : ℝ) / b) ^ K ≤ decay := by
-    have hc : (n : ℝ) ^ 1595 * b ^ K * 100000 ≤ 99999 * ((d : ℝ) ^ 1595 * a ^ K) := by exact_mod_cast h
-    unfold decay
-    rw [div_pow, div_pow, div_div_eq_mul_div]
-    apply (div_le_div_iff₀ (by positivity) (by norm_num : 0 < (100000 : ℝ))).mpr
-    rw [div_mul_eq_mul_div, div_mul_eq_mul_div]
-    apply (div_le_iff₀ (by positivity : 0 < (d : ℝ) ^ 1595)).mpr
-    simpa only [mul_assoc, mul_left_comm, mul_comm] using hc
-  calc
-    _ ≤ ((n : ℝ) / d) ^ wide u / ((a : ℝ) / b) ^ (K * u) := by
-      exact div_le_div_of_nonneg_right
-        (pow_le_pow_right₀ ((le_div_iff₀ (by positivity)).mpr (by simpa using (show (d : ℝ) ≤ n by exact_mod_cast hnd))) hr) (by positivity)
-    _ = (((n : ℝ) / d) ^ 1595 / ((a : ℝ) / b) ^ K) ^ u := by simp only [wide, pow_mul, div_pow]
-    _ ≤ _ := pow_le_pow_left₀ (by positivity) hbnd u
+private theorem unit_tail_bound (k : Fin 3) :
+    (1 + (tilt - 1) * chance k) ^ wide 1 / tilt ^ cap k 1 ≤ decay := by
+  let x := (tilt - 1) * chance k
+  have hx : 0 ≤ x := mul_nonneg (by norm_num [tilt]) (by unfold chance; positivity)
+  have hnum : Real.log (1 + x) ≤ x := by
+    simpa only [add_sub_cancel_left] using Real.log_le_sub_one_of_pos (show 0 < 1 + x by positivity)
+  have hden : (2 / 20001 : ℝ) ≤ Real.log tilt := by
+    convert Real.le_log_one_add_of_nonneg (show (0 : ℝ) ≤ 1 / 10000 by norm_num) using 1 <;>
+      norm_num [tilt]
+  have hrecip := Real.log_le_sub_one_of_pos (show (0 : ℝ) < 20000 / 19999 by norm_num)
+  rw [show (20000 / 19999 : ℝ) = decay⁻¹ by norm_num [decay], Real.log_inv] at hrecip
+  have herr : -Real.log decay ≤ 1 / 19999 := hrecip.trans_eq (by norm_num [decay])
+  have hlinear : (wide 1 : ℝ) * x + 1 / 19999 ≤ (cap k 1 : ℝ) * (2 / 20001) := by
+    fin_cases k <;> norm_num [wide, cap, x, tilt, chance]
+  change (1 + x) ^ wide 1 / tilt ^ cap k 1 ≤ decay
+  apply (Real.log_le_log_iff (by unfold tilt; positivity) (by norm_num [decay])).mp
+  rw [Real.log_div (by positivity) (by norm_num [tilt]), Real.log_pow, Real.log_pow]
+  linarith only [hlinear, herr, mul_le_mul_of_nonneg_left hnum (Nat.cast_nonneg (wide 1)),
+    mul_le_mul_of_nonneg_left hden (Nat.cast_nonneg (cap k 1))]
 
 private theorem tail_bound {r u : ℕ} (hr : r ≤ wide u) (k : Fin 3) :
     (1 + (tilt - 1) * chance k) ^ r / tilt ^ cap k u ≤ decay ^ u := by
-  fin_cases k
-  · have h := tail_scaled (n := 6001) (d := 6000) (a := 1001) (b := 1000) (K := 266)
-      hr (by decide) (by decide) (by decide) (by decide) (by decide +kernel)
-    norm_num [tilt, chance, cap] at h ⊢
-    exact h
-  · have h := tail_scaled (n := 3001) (d := 3000) (a := 1001) (b := 1000) (K := 532)
-      hr (by decide) (by decide) (by decide) (by decide) (by decide +kernel)
-    norm_num [tilt, chance, cap] at h ⊢
-    exact h
-  · have h := tail_scaled (n := 2001) (d := 2000) (a := 1001) (b := 1000) (K := 798)
-      hr (by decide) (by decide) (by decide) (by decide) (by decide +kernel)
-    norm_num [tilt, chance, cap] at h ⊢
-    exact h
+  let b : ℝ := 1 + (tilt - 1) * chance k
+  have hb : 1 ≤ b := le_add_of_nonneg_right (mul_nonneg (by norm_num [tilt])
+    (by unfold chance; positivity))
+  calc
+    _ ≤ b ^ wide u / tilt ^ cap k u := div_le_div_of_nonneg_right
+      (pow_le_pow_right₀ hb hr) (by unfold tilt; positivity)
+    _ = (b ^ wide 1 / tilt ^ cap k 1) ^ u := by simp only [wide, cap, Nat.mul_one, pow_mul, div_pow]
+    _ ≤ _ := pow_le_pow_left₀
+      (div_nonneg (pow_nonneg (zero_le_one.trans hb) _) (by unfold tilt; positivity))
+      (unit_tail_bound k) u
 
 private def hasSize {m : ℕ} (q : Board (Fin m) (Fin m)) (u : ℕ) (k : Fin 3) (i j : Fin m) : Bool :=
   decide ((allowed (parity (i.val / wide u)) (parity (i.val / dense u)) (q i j)).card = sizeAt k)
@@ -201,10 +203,8 @@ private theorem mean_badColumn {m u : ℕ} (hu : 0 < u) (q : Board (Fin m) (Fin 
     · have hex : ∃ k : Fin 3, cap k u < count (request (Sparse.sampled q a) u rows j) (sizeAt k) := by
         by_contra! hn
         apply he
-        refine enough_of_counts _ (fun i => allowed_sizes _ _ _ (sample_valid _ _ (h _ _))) ?_ ?_ ?_
-        · exact hn 0
-        · exact hn 1
-        · exact hn 2
+        refine enough_of_counts _ (fun i => allowed_sizes _ _ _ (sample_valid _ _ (h _ _)))
+          (by simpa using hr) (hn 0) (hn 1)
       obtain ⟨k, hk⟩ := hex
       rw [ite_eq_right he, ← show charge a k = 1 by simp [charge, hk]]
       exact single_le_sum (fun i _ => by unfold charge; split <;> norm_num) (mem_univ k)

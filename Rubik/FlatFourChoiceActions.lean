@@ -13,8 +13,8 @@ open Finset RectangleStage
 open Sparse (Word localAction toggle)
 open Conjugated (parity)
 
-def wide (u : ℕ) : ℕ := 1595 * u
-def dense (u : ℕ) : ℕ := 1000 * u
+def wide (u : ℕ) : ℕ := 15984 * u
+def dense (u : ℕ) : ℕ := 10000 * u
 
 /-- Conjugate by either row, both rows, or neither row. -/
 def action (a : Fin 4) (q : Orbit) : Orbit :=
