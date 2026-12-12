@@ -138,7 +138,6 @@ def emit_palette(inputs, source, j, prefix, left_check, right_check, high):
     path = (inputs / f"16-selector-{j:02}.bin").as_posix()
     if high is not None:
         high_path, width = high
-        dependency = ""
         selection = f"""noncomputable def otherPlanes : List Nat :=
   shared_choice_planes% "{path}" {SELECTOR_SIZE} 3 [0, 1]
 
@@ -149,19 +148,14 @@ noncomputable def selected : Bank :=
     reflectBlocks coarseSecondSize {HALF_PALETTE} (otherPlanes[0]?.getD 0),
     reflectBlocks coarseSecondSize {HALF_PALETTE} (otherPlanes[1]?.getD 0),
     expandHighSelector (compactHigh[0]?.getD 0)]}}"""
-    elif j < HALF_PALETTE:
-        dependency = ""
+    else:
         selection = f"""noncomputable def data : List Nat := shared_choice_packet% "{path}" {SELECTOR_SIZE} 3
 
 noncomputable def selected : Bank :=
   {{bank with selector := fun k => reflectBlocks coarseSecondSize {HALF_PALETTE} (data[k.val]?.getD 0)}}"""
-    else:
-        representative = f"Packet{PALETTE_SIZE - 1 - j:02}"
-        dependency = f"public import {MODULE}.{representative}\n"
-        selection = f"noncomputable def selected : Bank := {NAMESPACE}.{representative}.selected"
     return write(source, name, f"""module
 
-{dependency}public import {MODULE}.Bank
+public import {MODULE}.Bank
 public import Rubik.Slotnet61LookaheadPaletteReflection
 public import {FINISHERS}
 meta import Rubik.Slotnet61LookaheadSharedPacket
@@ -191,10 +185,27 @@ noncomputable def row : Census.Row SecondPacketValid secondPacketSize requests w
   counts := prefixCounts ++ (leftCounts ++ rightCounts)
   checked := by
     exact Bank.valid (prepared.withSelector _) palette leftLength rightLength
-      (Finisher.check_sound leftChecked).1 (Finisher.check_sound rightChecked).1
+      (Finisher.sorts_of_packed (Finisher.check_sound leftChecked).1)
+      (Finisher.sorts_of_packed (Finisher.check_sound rightChecked).1)
   measured := by
     exact Census.measurements_three_eq selected.prefix_length leftLength prefixRequestsBound leftRequestsBound
       prefixMeasured (Finisher.check_sound leftChecked).2 (Finisher.check_sound rightChecked).2
+
+noncomputable def oppositeRow : Census.Row SecondPacketValid secondPacketSize requests where
+  palette := Finisher.opposite palette
+  acts := selected.acts (Finisher.mirror secondPacketSize left) right
+  counts := prefixCounts ++ (leftCounts ++ rightCounts)
+  checked := by
+    exact Bank.valid (b := selected) (prepared.withSelector _) (Finisher.opposite palette)
+      ((Finisher.mirror_length _ left).trans leftLength) rightLength
+      (Finisher.Sorts.mirror (g := 1) (Finisher.sorts_of_packed (Finisher.check_sound leftChecked).1)
+        leftLength (selected.input_opposite palette))
+      (Finisher.sorts_of_packed (Finisher.check_sound rightChecked).1)
+  measured := by
+    exact Census.measurements_three_eq selected.prefix_length
+      ((Finisher.mirror_length _ left).trans leftLength) prefixRequestsBound leftRequestsBound
+      prefixMeasured ((Finisher.measurements_mirror _ leftLength (requests := leftRequests)
+        (by decide)).trans (Finisher.check_sound leftChecked).2) (Finisher.check_sound rightChecked).2
 
 end {namespace}
 """, DIRECTORY)
@@ -236,31 +247,25 @@ def emit_grouped_second(inputs, source, stages):
     prefix_requests = block_requests(stages, 31, 16)
     left_requests = block_requests(stages, 47, 7)
     right_requests = block_requests(stages, 54, 7)
-    for j in range(PALETTE_SIZE):
+    for j in range(HALF_PALETTE):
         high = None
-        if j < HALF_PALETTE:
-            path = inputs / f"16-selector-{j:02}.bin"
-            raw = planes(path, 3, SELECTOR_SIZE)
-            if projection is not None:
-                high = compact_high_selector(source, j, raw[2], projection)
-            lo, mid, hi = [reflect_selector(word) for word in raw]
-            masks = [
-                (lo if s & 1 else mask ^ lo) & (mid if s & 2 else mask ^ mid)
-                & (hi if s & 4 else mask ^ hi)
-                for s in range(8)
-            ]
+        path = inputs / f"16-selector-{j:02}.bin"
+        raw = planes(path, 3, SELECTOR_SIZE)
+        if projection is not None:
+            high = compact_high_selector(source, j, raw[2], projection)
+        lo, mid, hi = [reflect_selector(word) for word in raw]
+        masks = [
+            (lo if s & 1 else mask ^ lo) & (mid if s & 2 else mask ^ mid)
+            & (hi if s & 4 else mask ^ hi)
+            for s in range(8)
+        ]
 
-            def plane(k):
-                return sum(mask & route[k] for mask, route in zip(masks, routes, strict=True))
+        def plane(k):
+            return sum(mask & route[k] for mask, route in zip(masks, routes, strict=True))
 
-            prefix = emit_prefix_check(
-                "secondPacketSize", PACKET_SIZE, prefix_requests, plane, "selected.prefix",
-            )
-        else:
-            representative = f"{NAMESPACE}.Packet{PALETTE_SIZE - 1 - j:02}"
-            prefix = emit_prefix_check(
-                "secondPacketSize", PACKET_SIZE, prefix_requests, None, "selected.prefix", representative,
-            )
+        prefix = emit_prefix_check(
+            "secondPacketSize", PACKET_SIZE, prefix_requests, plane, "selected.prefix",
+        )
         left = emit_finisher_check(
             "left", "finisher1", "secondPacketSize", PACKET_SIZE, "sideFinish false",
             "selected.finisherInput false palette", "sideTarget", left_requests,

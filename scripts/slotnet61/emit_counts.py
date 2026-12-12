@@ -55,22 +55,17 @@ def request_declarations(stages, offset, blocks):
     return "\n\n".join(declarations)
 
 
-def emit_prefix_check(width, size, requests, plane, prefix, representative=None):
-    if representative is None:
-        mask = (1 << size) - 1
-        counts = [(plane(i) & mask).bit_count() for i, _ in requests]
-        values = ", ".join(str(size - n if flip == "true" else n)
-                           for n, (_, flip) in zip(counts, requests, strict=True))
-        expected = f"[{values}]"
-        proof = "by\n    rw [← Census.strictMeasurements_eq]\n    decide +kernel"
-    else:
-        expected = f"{representative}.prefixCounts"
-        proof = f"{representative}.prefixMeasured"
-    return f"""def prefixCounts : List Nat := {expected}
+def emit_prefix_check(width, size, requests, plane, prefix):
+    mask = (1 << size) - 1
+    counts = [(plane(i) & mask).bit_count() for i, _ in requests]
+    values = ", ".join(str(size - n if flip == "true" else n)
+                       for n, (_, flip) in zip(counts, requests, strict=True))
+    return f"""def prefixCounts : List Nat := [{values}]
 
 theorem prefixMeasured :
-    Finisher.measurements {width} prefixRequests ({prefix}) = prefixCounts :=
-  {proof}
+    Finisher.measurements {width} prefixRequests ({prefix}) = prefixCounts := by
+  rw [← Census.strictMeasurements_eq]
+  decide +kernel
 """
 
 
@@ -113,7 +108,7 @@ def emit_phase(output, stages, counts, phase, name, offset, grouped=False):
     certificate = f"Slotnet61{'Grouped' if grouped else ''}Certificate{phase}"
     imports = "\n".join(
         f"public import Rubik.{certificate}.{packet_module}{index:02}"
-        for index in range(70)
+        for index in range(35 if grouped else 70)
     )
     valid = f"{name.title()}PacketValid"
     width = f"{name}PacketSize"
@@ -146,7 +141,8 @@ noncomputable def {rows} : List (Census.Row {valid} {width} {requests}) := ["""]
         packet = namespace(phase, j)
         comma = "," if j < 69 else ""
         if grouped:
-            lines.append(f"  {packet}.row" + comma)
+            row = f"{packet}.row" if j < 35 else f"{namespace(phase, 69 - j)}.oppositeRow"
+            lines.append(f"  {row}" + comma)
             continue
         route = f"{packet}.acts"
         proof = f"{valid}.ofCheck {packet}.valid"

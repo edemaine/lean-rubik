@@ -1,4 +1,4 @@
-"""Build the unconditional 13.6316 theorems using freshly generated witnesses."""
+"""Build the unconditional 13.62767 theorems using freshly generated witnesses."""
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -66,8 +66,7 @@ def verify(jobs):
         list(workers.map(check, second_slots[1:]))
         check(first_bank)
         check(second_bank)
-        list(workers.map(check, first_packets[:35] + second_packets[:35]))
-        list(workers.map(check, first_packets[35:] + second_packets[35:]))
+        list(workers.map(check, first_packets + second_packets))
     check(Path("Rubik/Slotnet61GroupedCertificate24/All.lean"))
     check(Path("Rubik/Slotnet61GroupedCertificate16/All.lean"))
     check(Path("Rubik/Slotnet61LookaheadCertified.lean"))

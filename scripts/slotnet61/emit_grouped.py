@@ -211,34 +211,26 @@ def emit_grouped(inputs, source, stages):
     finisher_counts = read_counts(inputs, 24, SIZE, 7)
     prefix_requests = block_requests(stages, 0, 24)
     tail_requests = block_requests(stages, 24, 7)
-    for j in range(70):
+    for j in range(35):
         name = f"Packet{j:02}"
         namespace = f"{NAMESPACE}.{name}"
-        if j >= 35:
-            # Complement changes the finishing input, while the splitter is shared.
-            partner = f"Packet{69 - j:02}"
-            dependency = f"public import {MODULE}.{partner}\n"
-            data = f"noncomputable def data : List Nat := {partner}.data"
-            prefix = emit_prefix_check("firstPacketSize", SIZE, prefix_requests, None,
-                                       "selected.prefix palette", f"{NAMESPACE}.{partner}")
-        else:
-            path = inputs / f"24-palette-{j:02}.bin"
-            lo, mid, hi = planes(path, 3)
-            # Count each rare bit on the route represented by the selector planes.
-            masks = [
-                (lo if s & 1 else MASK ^ lo)
-                & (mid if s & 2 else MASK ^ mid)
-                & (hi if s & 4 else MASK ^ hi)
-                for s in range(8)
-            ]
+        path = inputs / f"24-palette-{j:02}.bin"
+        lo, mid, hi = planes(path, 3)
+        # Count each rare bit on the route represented by the selector planes.
+        masks = [
+            (lo if s & 1 else MASK ^ lo)
+            & (mid if s & 2 else MASK ^ mid)
+            & (hi if s & 4 else MASK ^ hi)
+            for s in range(8)
+        ]
 
-            def plane(stage):
-                return sum(mask & route[stage] for mask, route in zip(masks, routes, strict=True))
+        def plane(stage):
+            return sum(mask & route[stage] for mask, route in zip(masks, routes, strict=True))
 
-            prefix = emit_prefix_check(
-                "firstPacketSize", SIZE, prefix_requests, plane, "selected.prefix palette",
-            )
-            dependency, data = selector_data(inputs, source, j, mid, projections)
+        prefix = emit_prefix_check(
+            "firstPacketSize", SIZE, prefix_requests, plane, "selected.prefix palette",
+        )
+        dependency, data = selector_data(inputs, source, j, mid, projections)
         check = emit_finisher_check(
             "tail", "finisher0", "firstPacketSize", SIZE, "finish 0", "selected.finisherInput palette",
             "finisherTarget", tail_requests, finisher_counts[j],
@@ -276,10 +268,25 @@ noncomputable def row : Census.Row FirstPacketValid firstPacketSize requests whe
   acts := acts
   counts := prefixCounts ++ tailCounts
   checked := by
-    exact Bank.valid (prepared.withSelector _) palette tailLength (Finisher.check_sound tailChecked).1
+    exact Bank.valid (prepared.withSelector _) palette tailLength
+      (Finisher.sorts_of_packed (Finisher.check_sound tailChecked).1)
   measured := by
     exact Census.measurements_append_eq (selected.prefix_length palette) prefixRequestsBound
       prefixMeasured (Finisher.check_sound tailChecked).2
+
+noncomputable def oppositeRow : Census.Row FirstPacketValid firstPacketSize requests where
+  palette := Finisher.opposite palette
+  acts := selected.acts (Finisher.opposite palette) (Finisher.mirror firstPacketSize tail)
+  counts := prefixCounts ++ tailCounts
+  checked := by
+    exact Bank.valid (b := selected) (prepared.withSelector _) (Finisher.opposite palette)
+      ((Finisher.mirror_length _ tail).trans tailLength)
+      (Finisher.Sorts.mirror (g := 0) (Finisher.sorts_of_packed (Finisher.check_sound tailChecked).1)
+        tailLength (Bank.input_opposite (b := selected) (prepared.withSelector _) palette rfl))
+  measured := by
+    exact Census.measurements_append_eq (selected.prefix_length palette) prefixRequestsBound
+      prefixMeasured ((Finisher.measurements_mirror _ tailLength (requests := tailRequests)
+        (by decide)).trans (Finisher.check_sound tailChecked).2)
 
 end {namespace}
 """))
