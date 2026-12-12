@@ -2,6 +2,7 @@ module
 
 public import Rubik.Slotnet61LookaheadGroupedTailPlanes
 public import Rubik.Slotnet61LookaheadTable
+public import Rubik.Slotnet61LookaheadFinisherCircuit
 import Mathlib.Tactic
 
 /-! The shared split determines the input to two independent eight-wire finishers. -/
@@ -78,9 +79,20 @@ private theorem replay_wire {b : Bank} (hb : b.Prepared) (j z : Fin paletteSize)
     | inl t => simp [hs] at hm
     | inr t => exact ⟨t, rfl, fun k => by simpa only [hs, Sum.elim_inr] using (ht k).symm⟩
 
+/-- Reflecting the left palette complements the left finisher input.
+The right input is independent of the left palette by definition. -/
+theorem Bank.input_opposite (b : Bank) (j : Fin paletteSize) (y : Fin secondPacketSize) :
+    readLane (n := 8) secondPacketSize y.val (b.finisherInput false (Finisher.opposite j)) =
+      Bool.not ∘ readLane secondPacketSize y.val (b.finisherInput false j) := by
+  obtain ⟨⟨z, x⟩, rfl⟩ := secondLanes.surjective y
+  rw [show secondLanes (z, x) = lane z x from rfl]
+  funext i
+  rw [Function.comp_apply, b.finisherInput_lane, b.finisherInput_lane]
+  exact Finisher.opposite_bit j _
+
 private theorem finish_side {b : Bank} (hb : b.Prepared) (j z : Fin paletteSize)
     (x : Cut) (side : Bool) (bits : List Nat)
-    (hfinish : runPacked secondPacketSize (sideFinish side) bits (b.finisherInput side j) = sideTarget) :
+    (hfinish : Finisher.Sorts secondPacketSize (sideFinish side) bits (b.finisherInput side j)) :
     let sw := chosenSwaps refinedSplit16 (laneWord b.prefix (lane z x).val)
     let q := (secondDomain (j, lane z x)).val
     let a := eval colorSwap sw q ∘ sideWire side
@@ -105,9 +117,8 @@ private theorem finish_side {b : Bank} (hb : b.Prepared) (j z : Fin paletteSize)
     rw [he]
     generalize (paletteMask (sidePalette side j z).val).getLsbD t.val = bit
     cases side <;> cases bit <;> decide
-  have hh := congrArg (readLane secondPacketSize (lane z x).val (n := 8)) hfinish
-  rw [readLane_runPacked (lane z x).isLt, hflag, eval_flags,
-    sideTarget, readLane_targetPlanes (lane z x).isLt] at hh
+  have hh := hfinish (lane z x)
+  rw [hflag, eval_flags] at hh
   change eval colorSwap u a = _
   funext i
   let k := (wirePermutation u).symm i
@@ -136,8 +147,8 @@ private theorem stages_eq :
 
 theorem Bank.valid {b : Bank} (hb : b.Prepared) (j : Fin paletteSize) {left right : List Nat}
     (hl : left.length = 7) (hr : right.length = 7)
-    (hleft : runPacked secondPacketSize (sideFinish false) left (b.finisherInput false j) = sideTarget)
-    (hright : runPacked secondPacketSize (sideFinish true) right (b.finisherInput true j) = sideTarget) :
+    (hleft : Finisher.Sorts secondPacketSize (sideFinish false) left (b.finisherInput false j))
+    (hright : Finisher.Sorts secondPacketSize (sideFinish true) right (b.finisherInput true j)) :
     SecondPacketValid j (b.acts left right) := by
   refine ⟨by simp [Bank.acts, b.prefix_length, hl, hr], ?_⟩
   intro y

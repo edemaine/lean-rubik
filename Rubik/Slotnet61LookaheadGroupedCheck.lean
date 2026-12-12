@@ -96,10 +96,27 @@ private theorem replay_parts {b : Bank} (hb : b.Prepared) (j : Fin paletteSize)
     | inl k => simp [hh] at h
     | inr k => rfl
 
+/-- When complementary palettes share a splitter, each of the first
+eight wires changes color. The other sixteen never enter the finisher. -/
+theorem Bank.input_opposite {b : Bank} (hb : b.Prepared) (j : Fin paletteSize)
+    (hs : b.prefix (Finisher.opposite j) = b.prefix j) (x : Fin firstPacketSize) :
+    readLane (n := 8) firstPacketSize x.val (b.finisherInput (Finisher.opposite j)) =
+      Bool.not ∘ readLane firstPacketSize x.val (b.finisherInput j) := by
+  rw [b.finisherInput_lane _ x referenceTail, b.finisherInput_lane j x referenceTail, hs]
+  funext i
+  have h := (replay_parts hb j x referenceTail).1 i
+  simp only [Function.comp_apply, colorSwap_word, splitInput_palette] at h ⊢
+  generalize splitInput x _ = src at h ⊢
+  cases src with
+  | inr k => simp only [Sum.elim_inr] at h; exact absurd h (by decide)
+  | inl k =>
+    simp only [Sum.elim_inl, Finisher.opposite_bit]
+    cases (paletteMask j.val).getLsbD k.val <;> decide
+
 /-- A finisher sorts the first group and leaves the rest of the split intact. -/
 theorem Bank.valid {b : Bank} (hb : b.Prepared) (j : Fin paletteSize) {tail : List Nat}
     (hlen : tail.length = 7)
-    (hfinish : runPacked firstPacketSize (finish 0) tail (b.finisherInput j) = finisherTarget) :
+    (hfinish : Finisher.Sorts firstPacketSize (finish 0) tail (b.finisherInput j)) :
     FirstPacketValid j (b.acts j tail) := by
   refine ⟨by simp [Bank.acts, b.prefix_length, hlen], ?_⟩
   intro x r
@@ -112,9 +129,8 @@ theorem Bank.valid {b : Bank} (hb : b.Prepared) (j : Fin paletteSize) {tail : Li
   let final := eval colorSwap (chosenSwaps (finish 0) back) left
   obtain ⟨head, rest⟩ := replay_parts hb j x r
   have hfinishLane : (fun c => firstCode c == 0) ∘ final = fun i => decide (i.val < 4) := by
-    have h := congrArg (readLane firstPacketSize x.val (n := 8)) hfinish
-    rw [readLane_runPacked x.isLt, b.finisherInput_lane j x r, finisherTarget,
-      readLane_targetPlanes x.isLt, eval_flags] at h
+    have h := hfinish x
+    rw [b.finisherInput_lane j x r, eval_flags] at h
     exact h
   have hfinal (i : Fin 8) : firstCode (final i) < 2 := by
     rw [show final = eval colorSwap (chosenSwaps (finish 0) back) left from rfl, colorSwap_word]
