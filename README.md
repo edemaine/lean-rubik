@@ -13,7 +13,7 @@ For $n \times n \times n$ cubes and $n \times n \times 1$ flat cubes, a leading 
 | [Original paper](https://arxiv.org/abs/2611.11018v1) | n×n×n | 30.5 | <2.37 | O(n²) |
 | [Revised paper](https://arxiv.org/abs/2611.11018v2) | n×n×n | 14.75 | <1.15 | O(n²) |
 | Lean solver ([even](Rubik/Slotnet61GeometryQuadratic.lean#L16), [odd](Rubik/Slotnet61GeometryQuadratic.lean#L36)) | n×n×n | 13.884 | ≈1.07779 | O(n²) |
-| Lean lookahead solver ([even](scripts/slotnet61/Certified.lean#L63), [odd](scripts/slotnet61/Certified.lean#L83)) | n×n×n | 13.6316 | <1.0582 | O(n²) |
+| Lean lookahead solver ([even](scripts/slotnet61/Certified.lean#L63), [odd](scripts/slotnet61/Certified.lean#L83)) | n×n×n | 13.62767 | <1.0579 | O(n²) |
 | [Original paper](https://arxiv.org/abs/2611.11018v1) | n×n×1 | 1.5 | <2.322 | — |
 | [Revised paper](https://arxiv.org/abs/2611.11018v2) | n×n×1 | 0.75 | <1.161 | — |
 | Lean solver ([even](Rubik/FlatTernaryRAMTheorem.lean#L247), [odd](Rubik/FlatTernaryRAMTheorem.lean#L267)) | n×n×1 | 413/626 ≈ 0.659744 | <1.021 | O(n²) |
@@ -25,7 +25,7 @@ The Lean word-RAM solvers start from encoded colors and fixed lookup tables. The
 ## Ideas beyond the revised paper
 
 - **Wider strips for biased stages.** In the n×n×n solver, a stage whose default choice is common can group more rows together because most columns need only a few exceptions. The solver chooses row preparations to keep the number of costly columns small. [Strip widths](Rubik/Slotnet61Widths.lean) · [Row selection](Rubik/Slotnet61RowSelection.lean)
-- **Lookahead when splitting colors.** Two routes can put the same eight stickers into a group in different orders. One order may let the finishing steps use their preferred moves more often. The solver scores each candidate split together with its finishing moves, making these preferred choices more common and allowing wider strips. The resulting routes are stored in fixed lookup tables. [Route generation](scripts/slotnet61/generate.py#L148)
+- **Lookahead when splitting colors.** Two routes can put the same eight stickers into a group in different orders. One order may let the finishing steps use their preferred moves more often. The solver scores each candidate split together with its finishing moves, making these preferred choices more common and allowing wider strips. Both phases use at most eight splitter routes per cut. The resulting routes are stored in fixed lookup tables. [Route generation](scripts/slotnet61/generate.py#L163)
 - **Three choices in the first pass for n×n×1.** A column turn can be applied directly or conjugated by either of two row turns. A weighted covering argument lets this pass use wider strips before two binary passes finish the board. [Three-choice pass](Rubik/FlatTernaryActions.lean) · [Covering argument](Rubik/FlatTernaryCover.lean)
 - **Four choices in the first pass for n×n×1.** Conjugating by both rows adds a fourth choice. The covering argument charges a base cost per row and adds surcharges for requests of mass at most nine and at most seven. Concentrating these cumulative counts gives first-pass strips of asymptotic width 1.59871 log₂ n. [Four-choice pass](Rubik/FlatFourChoiceActions.lean) · [Covering argument](Rubik/FlatFourChoiceCover.lean)
 - **Joint route selection across nine passes.** A single orbit has many routes to the solved state. The covering proof bounds how often two such routes agree on selected passes, then uses that bound to find small palettes that work for every block of rows. The solver groups columns by their palette choices using the same strip partition in all nine passes. [Orbit overlap](Rubik/FlatJointRouting.lean) · [Block palettes](Rubik/FlatJointBlocks.lean)
@@ -62,7 +62,9 @@ lake build
 
 Import `Rubik.Abstract` for the self-contained cube definitions and move-bound theorem. Lean checks the proof through [`Rubik.AbstractBridge`](Rubik/AbstractBridge.lean).
 
-For the 13.6316 bound, run `python scripts/slotnet61/verify.py` with NumPy and a C++20 compiler installed. This generates and checks the route certificates in `.lake` and builds the module `Rubik.Slotnet61LookaheadCertified` with the move and word-RAM theorems for both parities. Both phases share splitter routes across palettes. Lean stores some route and selector planes over only their active cuts, then restores the full lane order by masked shifts. In the 24-wire phase, complementary palettes share a splitter selector and its branch counts. Lean replays the splitter to recover each palette’s finisher inputs. The 16-wire splitter shares wire labels and selects the same route when either palette is complemented, so Lean reconstructs all its choices from one quarter of the palette pairs. Three Boolean circuits recover the finisher decisions from the eight incoming colors. The compiled certificate uses Lean expressions that omit runs of zeroes and share data between related packets.
+For the 13.62767 bound, run `python scripts/slotnet61/verify.py` with NumPy and a C++20 compiler installed. This generates and checks the route certificates in `.lake` and builds the module `Rubik.Slotnet61LookaheadCertified` with the move and word-RAM theorems for both parities.
+
+The certificate checks 35 of the 70 palettes directly in each phase. [Complementing a palette](Rubik/Slotnet61LookaheadFinisherCircuit.lean#L102) flips just the last two switches of its eight-wire finisher. Neither affects the branch counts used to set strip widths, so Lean derives the other 35 cases with the same counts. The 16-wire splitter also shares its selector across complements of the second palette. Lean reconstructs the finisher choices from three Boolean circuits and stores sparse route data only on the cuts where it changes.
 
 ## License
 
