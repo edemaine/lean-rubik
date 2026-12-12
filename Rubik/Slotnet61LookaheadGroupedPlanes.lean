@@ -65,7 +65,7 @@ structure Bank where
 /-- The group indicator suffices to check separation for all palettes. -/
 structure Bank.Prepared (b : Bank) : Prop where
   lengths : ∀ s, (b.split s).length = 24
-  marked : ∀ s, runPacked firstPacketSize split24 (b.split s) markedInput = markedOutput
+  marked : ∀ s, runPacked firstPacketSize refinedSplit24 (b.split s) markedInput = markedOutput
 
 /-- Selector changes do not affect the shared splitter checks. -/
 theorem Bank.Prepared.withSelector {b : Bank} (h : b.Prepared)

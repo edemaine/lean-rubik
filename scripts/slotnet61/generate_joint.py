@@ -76,7 +76,7 @@ def frequencies(work, packets):
     net = network_options()
     routes = work / "first-routes.bin"
     scoring = work / "scoring.txt"
-    write_routes(routes, net["split24"])
+    write_routes(routes, net["refinedSplit24"])
     histogram = tail_histogram(packets)
     masks = np.array([mask for mask in range(1 << 16) if mask.bit_count() == 8])
     write_scoring(scoring, net["finishFirst"], histogram, masks)

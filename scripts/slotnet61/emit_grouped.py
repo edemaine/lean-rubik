@@ -79,7 +79,7 @@ noncomputable def split : List Nat := data
 
 theorem length_eq : split.length = 24 := rfl
 
-theorem marked : runPacked firstPacketSize split24 split markedInput = markedOutput := by
+theorem marked : runPacked firstPacketSize refinedSplit24 split markedInput = markedOutput := by
   rw [← runPackedStrict_eq]
   decide +kernel
 

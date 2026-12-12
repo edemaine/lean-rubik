@@ -162,30 +162,30 @@ theorem JointTable.momentWeightedCount_eq (p : JointTable) :
 
 private def zeroTail : CoarseTail := ⟨0, by decide⟩
 
-private def finishFirstPrefix (q : BalancedColoring) (f : Route split24 (firstInput q).val 255#24) :
+private def finishFirstPrefix (q : BalancedColoring) (f : Route refinedSplit24 (firstInput q).val 255#24) :
     List Bool := (preferredFinisher 0 (pairMask (by decide : (0 : Color) ≠ 1)
       ⟨firstLeft q f, (firstSplit_reorders q f).1⟩)).word
 
 private theorem finishFirstPrefix_length (q : BalancedColoring)
-    (f : Route split24 (firstInput q).val 255#24) :
+    (f : Route refinedSplit24 (firstInput q).val 255#24) :
     (f.word ++ finishFirstPrefix q f).length = 31 := by
   simp only [List.length_append, f.length_eq, finishFirstPrefix, finisher_length]
   decide
 
 private theorem finishFirstPrefix_codes (q : BalancedColoring)
-    (f : Route split24 (firstInput q).val 255#24) :
+    (f : Route refinedSplit24 (firstInput q).val 255#24) :
     firstCode ∘ eval colorSwap (chosenSwaps firstPacketStages (f.word ++ finishFirstPrefix q f)) q.val =
       firstPacketTarget := by
   let a := finishFirstPrefix q f
   let r := proposalRightInput q f
   have ha : evalOptions (colorStages (refinedFinish 0)) a (firstLeft q f) = pairTarget 0 1 :=
     preferredFinisher_sorts 0 (by decide) ⟨_, (firstSplit_reorders q f).1⟩
-  have hlf : f.word.length = (colorStages split24).length := by
+  have hlf : f.word.length = (colorStages refinedSplit24).length := by
     simpa only [colorStages, List.length_map] using f.length_eq
   have he : eval colorSwap (chosenSwaps firstPacketStages (f.word ++ a)) q.val =
       @Fin.addCases 8 16 (fun _ => Color) (pairTarget 0 1) r.val := by
     rw [← evalOptions_colorStages]
-    change evalOptions (colorStages (split24 ++ (refinedFinish 0).map (liftOptions (Fin.castAdd 16)))) _ _ = _
+    change evalOptions (colorStages (refinedSplit24 ++ (refinedFinish 0).map (liftOptions (Fin.castAdd 16)))) _ _ = _
     rw [colorStages_append, colorStages_lift_left, evalOptions_append _ _ _ _ hlf,
       Equiv.Perm.mul_apply, splitter_eval, ← (groups 8 16 Color).symm_apply_apply (f.applyColors q.val)]
     rw [evalOptions_left, show ((groups 8 16 Color) (f.applyColors q.val)).1 = firstLeft q f from rfl,
@@ -209,11 +209,11 @@ private theorem finishFirstPrefix_codes (q : BalancedColoring)
 /-- Finish the first palette of a splitter route. The word is valid on
 every right coloring with the same first key. -/
 noncomputable def FirstRoute.ofSplitter (k : FirstKey)
-    (route : Route split24 (unrankBits 24 8 k.2.val) 255#24) : FirstRoute k := by
+    (route : Route refinedSplit24 (unrankBits 24 8 k.2.val) 255#24) : FirstRoute k := by
   let q := firstDomain (k, tailReference zeroTail)
   have hq : (firstInput q).val = unrankBits 24 8 k.2.val :=
     firstGoodDomain_firstMask (k.2, zeroTail) (k.1, zeroPalette, zeroPalette)
-  let f : Route split24 (firstInput q).val 255#24 :=
+  let f : Route refinedSplit24 (firstInput q).val 255#24 :=
     ⟨route.word, route.length_eq, hq.symm ▸ route.routes⟩
   refine ⟨f.word ++ finishFirstPrefix q f, finishFirstPrefix_length q f, ?_⟩
   intro t
@@ -229,8 +229,8 @@ private theorem firstRoute_nonempty (key : FirstKey) : Nonempty (FirstRoute key)
       firstGoodDomain_firstMask (key.2, zeroTail) (key.1, zeroPalette, zeroPalette)
     rw [← hh]
     exact (firstInput q).property
-  let fallback := Route.greedy _ _ _ (firstGoodPrefix_routes x hw)
-  exact ⟨FirstRoute.ofSplitter key (firstGoodExtend x fallback)⟩
+  exact ⟨FirstRoute.ofSplitter key (Route.greedy _ _ _
+    (routes_of_binaryReachable_eq refinedSplit24_coverage hw))⟩
 
 private theorem exists_min_routeCost (second : Fin paletteSize → List Nat) (k : JointKey) :
     ∃ r : FirstRoute k.1, ∀ s, routeCost second k r ≤ routeCost second k s := by

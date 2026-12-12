@@ -14,7 +14,8 @@ namespace Rubik.Cube.Slotnet61.Lookahead
 
 open Network TwoOptionNetwork PackedChoose
 
-def proposalRightInput (q : BalancedColoring) (f : Route split24 (firstInput q).val 255#24) :
+def proposalRightInput {splitter : List (SwapOptions 24)} (q : BalancedColoring)
+    (f : Route splitter (firstInput q).val 255#24) :
     RightColoring := ⟨firstRight q f, (firstSplit_reorders q f).2⟩
 
 private theorem refinedSplit_reorders (q : RightColoring)
@@ -80,16 +81,12 @@ private def refinedTailStages : List (Bool → Equiv.Perm (Fin 16 → Color)) :=
     ((colorStages (refinedFinish 1)).map (fun t b => onLeft (m := 8) (t b)) ++
     ((colorStages (refinedFinish 2)).map (fun t b => onRight (n := 8) (t b))))
 
-private theorem proposal_stages :
-    colorStages refinedOptions = colorStages split24 ++
-      ((colorStages (refinedFinish 0)).map (fun t b => onLeft (m := 16) (t b)) ++
-        (refinedTailStages.map (fun t b => onRight (n := 8) (t b)))) := by
-  rw [packetStages_color]
-  change colorStages (split24 ++ (refinedFinish 0).map (liftOptions (Fin.castAdd 16))) ++
-    (colorStages (refinedSplit16 ++ (refinedFinish 1).map (liftOptions (Fin.castAdd 8)) ++
-      (refinedFinish 2).map (liftOptions (Fin.natAdd 8)))).map _ = _
-  simp only [refinedTailStages, colorStages_append, colorStages_lift_left,
-    colorStages_lift_right, List.append_assoc]
+/-- The two-finalist policy uses the original 24-wire splitter. Its prefix
+counts therefore stay independent of the schedule chosen by lookahead. -/
+def firstGoodStages : List (Bool → Equiv.Perm (Fin 24 → Color)) :=
+  colorStages split24 ++
+    ((colorStages (refinedFinish 0)).map (fun t b => onLeft (m := 16) (t b)) ++
+      (refinedTailStages.map (fun t b => onRight (n := 8) (t b))))
 
 private theorem splitter_eval {n : ℕ} {stages : List (SwapOptions n)} {a b : BitVec n}
     (r : Route stages a b) (q : Fin n → Color) :
@@ -99,7 +96,7 @@ private theorem splitter_eval {n : ℕ} {stages : List (SwapOptions n)} {a b : B
 
 set_option maxHeartbeats 900000 in
 theorem SplitterProposal.sorts {q : BalancedColoring} (p : SplitterProposal q) :
-    evalOptions (colorStages refinedOptions) p.word q.val = orbitTarget := by
+    evalOptions firstGoodStages p.word q.val = orbitTarget := by
   let f := p.first
   let r := proposalRightInput q f
   let s := p.second
@@ -137,7 +134,7 @@ theorem SplitterProposal.sorts {q : BalancedColoring} (p : SplitterProposal q) :
     rfl
   have hword : p.word = f.word ++ (a ++ (s.word ++ (b ++ c))) := by
     simp only [SplitterProposal.word, f, a, s, b, c, List.append_assoc]
-  rw [proposal_stages, hword, evalOptions_append _ _ _ _ hlf,
+  rw [firstGoodStages, hword, evalOptions_append _ _ _ _ hlf,
     evalOptions_append _ _ _ _ (by simpa using hla), Equiv.Perm.mul_apply, Equiv.Perm.mul_apply,
     splitter_eval, ← (groups 8 16 Color).symm_apply_apply (f.applyColors q.val)]
   rw [evalOptions_left, show ((groups 8 16 Color) (f.applyColors q.val)).1 = firstLeft q f from rfl,
@@ -147,7 +144,7 @@ theorem SplitterProposal.sorts {q : BalancedColoring} (p : SplitterProposal q) :
 /-- Try the second proposal when it meets the three preferred decisions and
 the first proposal fails at least one. On every input the chosen word sorts. -/
 def firstGoodPolicy
-    (first second : (q : BalancedColoring) → SplitterProposal q) : RoutingPolicy where
+    (first second : (q : BalancedColoring) → SplitterProposal q) : RoutingPolicy firstGoodStages where
   word q := (if !(first q).preferred && (second q).preferred then second q else first q).word
   length_eq q := by split <;> exact SplitterProposal.word_length _
   sorts q := by split <;> exact SplitterProposal.sorts _
@@ -194,7 +191,7 @@ private def finalists (q : BalancedColoring) : SplitterProposal q × SplitterPro
   | a :: b :: _ => (a, b)
 
 /-- The two-finalist policy whose rates are counted by the first-good census. -/
-def twoFinalistPolicy : RoutingPolicy :=
+def twoFinalistPolicy : RoutingPolicy firstGoodStages :=
   firstGoodPolicy (fun q => (finalists q).1) (fun q => (finalists q).2)
 
 abbrev FirstGoodKey := Fin firstPacketSize × CoarseTail
@@ -489,7 +486,8 @@ private noncomputable def liftProposals (a : (k : FirstGoodKey) → CoarsePropos
   Equiv.piCongrLeft SplitterProposal firstGoodDomain (fun p => (a p.1).lift p.1 p.2)
 
 /-- Turn two verified proposals per coarse key into a sorting policy. -/
-noncomputable def coarseFirstGoodPolicy (a b : (k : FirstGoodKey) → CoarseProposal k) : RoutingPolicy :=
+noncomputable def coarseFirstGoodPolicy (a b : (k : FirstGoodKey) → CoarseProposal k) :
+    RoutingPolicy firstGoodStages :=
   firstGoodPolicy (liftProposals a) (liftProposals b)
 
 private theorem liftProposals_apply (a : (k : FirstGoodKey) → CoarseProposal k)

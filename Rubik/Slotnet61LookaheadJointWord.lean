@@ -192,7 +192,7 @@ structure JointChoices where
   tailCost : BitVec 16 → Int
 
 def JointChoices.completeWord (c : JointChoices) (k : FirstKey) (split : Nat) : Nat :=
-  let swaps := chosenSwaps split24 (unpackWord 24 split)
+  let swaps := chosenSwaps refinedSplit24 (unpackWord 24 split)
   let first := eval colorSwap swaps (inputFirstCode k)
   let m := pack fun i : Fin 8 => first (Fin.castAdd 16 i) == 0
   split % 2 ^ 24 + 2 ^ 24 * c.finish m

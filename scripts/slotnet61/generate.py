@@ -20,15 +20,15 @@ PALETTE = np.array([i for i in range(256) if i.bit_count() == 4], dtype=np.uint1
 
 
 FIRST_WEIGHTS = [
-    58212, -15580, 30877, 5879, 4742, -6592, 2512, -2578, 2901, -1066,
-    -3767, -2874, 2198, -2930, -26, 1648, 2344, 583, -3105, 2298,
-    1628, 641, -2298, 7, 182209, 361, 83, -462, -103513, 0,
+    61085, 32040, 16459, 5949, 5051, 5077, -4474, 2659, -3939, -2462,
+    2050, -236, -818, 218, -748, -595, 217, -2869, 685, -42,
+    -962, -1252, 1319, 1627, 181541, -127, 591, -484, -104454, 0,
     0,
 ]
 SECOND_WEIGHTS = (
-    [21972, 10377, 4675, -2259, -854, -563, -150, 21, -88, -13, 32, 77, 4, -24, 46, 142],
-    [-53928, -32, -64, 81, -44, 0, 0],
-    [-54004, -45, 37, -57, -53, 0, 0],
+    [26101, 12191, -5377, 1560, 61, 216, 108, -41, -180, 2, 227, -269, 664, 46, 5, -5],
+    [-61138, -58, 29, 29, 22, 0, 0],
+    [-61075, 17, 3, 43, 2, 0, 0],
 )
 
 
@@ -46,6 +46,7 @@ def network_options():
 
     network = {name: read(definitions, name)
                for name in ('split24', 'finishFirst', 'finishSecond', 'finishThird')}
+    network['refinedSplit24'] = read(refined, 'refinedSplit24')
     network['refinedSplit16'] = read(refined, 'refinedSplit16')
     for name, length in [('finishFirst', 7), ('finishSecond', 5), ('finishThird', 5)]:
         changes = read(refined, 'refined' + name[0].upper() + name[1:])
@@ -197,7 +198,7 @@ def emit_first(output, nets, grouped=False):
     subprocess.run([os.environ.get("CXX", "g++"), "-O3", "-std=c++20",
                     str(source), "-o", str(executable)], check=True)
     inputs = []
-    for name, width in [("split24", 24), ("finishFirst", 8)]:
+    for name, width in [("refinedSplit24", 24), ("finishFirst", 8)]:
         for stage in nets[name]:
             for branch in stage:
                 sources = list(range(width))

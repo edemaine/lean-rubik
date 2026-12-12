@@ -128,17 +128,17 @@ private theorem eval_castAdd_tail {α : Type*} (s : List (Fin 8 × Fin 8))
 private theorem tailSwapCheck_append (key : FirstKey) (front back : List Bool)
     (hf : front.length = 24) (swaps : List (Fin 16 × Fin 16)) :
     tailSwapCheck key (front ++ back) swaps = tailSwapCheck key front swaps := by
-  have hn : split24.length = front.length := (by decide : split24.length = 24).trans hf.symm
+  have hn : refinedSplit24.length = front.length := (by decide : refinedSplit24.length = 24).trans hf.symm
   let finishStages := liftSwaps (Fin.castAdd 16) (refinedFinish 0)
-  have hplain : chosenSwaps firstPacketStages front = chosenSwaps split24 front := by
-    change chosenSwaps (split24 ++ finishStages) front = _
+  have hplain : chosenSwaps firstPacketStages front = chosenSwaps refinedSplit24 front := by
+    change chosenSwaps (refinedSplit24 ++ finishStages) front = _
     simpa only [List.append_nil, chosenSwaps, List.zipWith_nil_right, List.flatten_nil]
-      using chosenSwaps_append_eq split24 finishStages front [] hn
+      using chosenSwaps_append_eq refinedSplit24 finishStages front [] hn
   unfold tailSwapCheck
   rw [hplain]
   have hfull : chosenSwaps firstPacketStages (front ++ back) =
-      chosenSwaps split24 front ++ chosenSwaps finishStages back :=
-    chosenSwaps_append_eq split24 finishStages front back hn
+      chosenSwaps refinedSplit24 front ++ chosenSwaps finishStages back :=
+    chosenSwaps_append_eq refinedSplit24 finishStages front back hn
   rw [hfull, eval_append]
   simp only [Equiv.Perm.mul_apply, finishStages, chosenSwaps_lift_eq, eval_castAdd_tail]
 

@@ -26,14 +26,14 @@ def Bank.finisherInput (b : Bank) (j : Fin paletteSize) : Nat :=
   withPlanes (n := 24) (fun wire =>
     withScatterRow (fun k => (paletteMask j.val).getLsbD k) (fun _ => false) wire.val 8 24
       (fun count => count (Fin.last 8))) fun initial =>
-    withRunPlanes split24 (b.prefix j) initial fun out =>
+    withRunPlanes refinedSplit24 (b.prefix j) initial fun out =>
       encodePlanes (n := 8) firstPacketSize (fun i => out (i.castAdd 16))
 
 private theorem Bank.finisherInput_lane (b : Bank) (j : Fin paletteSize)
     (x : Fin firstPacketSize) (r : RightColoring) :
     readLane firstPacketSize x.val (b.finisherInput j) =
       (fun c => firstCode c == 0) ∘
-        eval colorSwap (chosenSwaps split24 (laneWord (b.prefix j) x.val))
+        eval colorSwap (chosenSwaps refinedSplit24 (laneWord (b.prefix j) x.val))
           (firstDomain ((j, x), r)).val ∘ Fin.castAdd 16 := by
   simp only [Bank.finisherInput, withPlanes_eq, withScatterRow_eq, withRunPlanes_eq,
     readLane_encodePlanes x.isLt, Fin.val_last]
@@ -48,7 +48,7 @@ private theorem Bank.finisherInput_lane (b : Bank) (j : Fin paletteSize)
     simpa only [firstInitial, readLane_encodePlanes x.isLt, Prod.fst, Prod.snd, flags, Function.comp_def,
       show ((2 : Fin 3) == 0) = false from rfl, initial] using
       readLane_firstInitial (j, x) r (· == 0)
-  have replay := testBit_runPlanes split24 (b.prefix j) initial x.val
+  have replay := testBit_runPlanes refinedSplit24 (b.prefix j) initial x.val
   rw [h, eval_flags] at replay
   exact congrArg (· ∘ Fin.castAdd 16) replay
 
@@ -58,12 +58,12 @@ private theorem marker_target (i : Fin 24) :
 
 private theorem replay_parts {b : Bank} (hb : b.Prepared) (j : Fin paletteSize)
     (x : Fin firstPacketSize) (r : RightColoring) :
-    let swaps := chosenSwaps split24 (laneWord (b.prefix j) x.val)
+    let swaps := chosenSwaps refinedSplit24 (laneWord (b.prefix j) x.val)
     let out := eval colorSwap swaps (firstDomain ((j, x), r)).val
     (∀ i : Fin 8, firstCode (out (i.castAdd 16)) < 2) ∧
       (∀ i : Fin 16, firstCode (out (i.natAdd 8)) = 2) := by
   let s := b.choose j x
-  let swaps := chosenSwaps split24 (laneWord (b.split s) x.val)
+  let swaps := chosenSwaps refinedSplit24 (laneWord (b.split s) x.val)
   let source := (wirePermutation swaps).symm
   rw [b.laneWord_prefix hb j x]
   simp only [colorSwap_word]
@@ -123,7 +123,7 @@ theorem Bank.valid {b : Bank} (hb : b.Prepared) (j : Fin paletteSize) {tail : Li
   let front := laneWord (b.prefix j) x.val
   let back := laneWord tail x.val
   let q := (firstDomain ((j, x), r)).val
-  let out := eval colorSwap (chosenSwaps split24 front) q
+  let out := eval colorSwap (chosenSwaps refinedSplit24 front) q
   let left := out ∘ Fin.castAdd 16
   let right : Fin 16 → Color := out ∘ Fin.natAdd 8
   let final := eval colorSwap (chosenSwaps (refinedFinish 0) back) left
@@ -139,17 +139,17 @@ theorem Bank.valid {b : Bank} (hb : b.Prepared) (j : Fin paletteSize) {tail : Li
       eval colorSwap (chosenSwaps firstPacketStages (front ++ back)) q =
         (groups 8 16 Color).symm (final, right) := by
     rw [← evalOptions_colorStages]
-    change evalOptions (colorStages (split24 ++ liftSwaps (Fin.castAdd 16) (refinedFinish 0)))
+    change evalOptions (colorStages (refinedSplit24 ++ liftSwaps (Fin.castAdd 16) (refinedFinish 0)))
       (front ++ back) q = _
-    rw [show colorStages (split24 ++ liftSwaps (Fin.castAdd 16) (refinedFinish 0)) =
-      colorStages split24 ++ colorStages ((refinedFinish 0).map (liftOptions (Fin.castAdd 16))) from
+    rw [show colorStages (refinedSplit24 ++ liftSwaps (Fin.castAdd 16) (refinedFinish 0)) =
+      colorStages refinedSplit24 ++ colorStages ((refinedFinish 0).map (liftOptions (Fin.castAdd 16))) from
       List.map_append,
-      evalOptions_append, Equiv.Perm.mul_apply, evalOptions_colorStages split24 front,
+      evalOptions_append, Equiv.Perm.mul_apply, evalOptions_colorStages refinedSplit24 front,
       colorStages_lift_left]
     · change evalOptions _ back out = _
       rw [show out = (groups 8 16 Color).symm (left, right) from
         ((groups 8 16 Color).symm_apply_apply out).symm, evalOptions_left, evalOptions_colorStages]
-    · rw [show (colorStages split24).length = 24 by decide]
+    · rw [show (colorStages refinedSplit24).length = 24 by decide]
       simp [front, laneWord, b.prefix_length]
   rw [show laneWord (b.acts j tail) x.val = front ++ back from List.map_append, hword]
   funext i

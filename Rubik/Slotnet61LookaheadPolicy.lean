@@ -33,13 +33,16 @@ private theorem flag_eq_of_pack {n : ℕ} (f g : Fin n → Bool) (h : pack f = p
   funext i
   simpa only [getLsbD_pack] using congrArg (fun x : BitVec n => x.getLsbD i.val) h
 
-def firstLeft (q : BalancedColoring) (r : Route split24 (firstInput q).val 255#24) : Fin 8 → Color :=
+def firstLeft {splitter : List (SwapOptions 24)} (q : BalancedColoring)
+    (r : Route splitter (firstInput q).val 255#24) : Fin 8 → Color :=
   r.applyColors q.val ∘ Fin.castAdd 16
 
-def firstRight (q : BalancedColoring) (r : Route split24 (firstInput q).val 255#24) : Fin 16 → Color :=
+def firstRight {splitter : List (SwapOptions 24)} (q : BalancedColoring)
+    (r : Route splitter (firstInput q).val 255#24) : Fin 16 → Color :=
   r.applyColors q.val ∘ Fin.natAdd 8
 
-theorem firstSplit_reorders (q : BalancedColoring) (r : Route split24 (firstInput q).val 255#24) :
+theorem firstSplit_reorders {splitter : List (SwapOptions 24)} (q : BalancedColoring)
+    (r : Route splitter (firstInput q).val 255#24) :
     Reorders (pairTarget 0 1) (firstLeft q r) ∧ Reorders tailTarget (firstRight q r) := by
   apply (r.applyColors_reorders q.property).restrict firstFlag
   · intro i
