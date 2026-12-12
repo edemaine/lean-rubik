@@ -1,4 +1,4 @@
-// Emit the 24-wire packets by minimizing the fixed weighted score over all splitter routes.
+// Select and pack 24-wire splitters shared by complementary palettes.
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -19,6 +19,8 @@ using Positions = std::array<std::uint8_t, 8>;
 constexpr U programs = 1 << 24;
 constexpr int population = 735471;
 constexpr int paletteSize = 70;
+constexpr int halfPalette = paletteSize / 2;
+constexpr std::size_t bankSlots = 8;
 std::array<std::array<std::array<std::uint8_t, 24>, 2>, 24> split;
 std::array<std::array<std::array<std::uint8_t, 8>, 2>, 7> finish;
 std::vector<U> mask(programs), group(programs);
@@ -107,6 +109,51 @@ void prepare() {
     assert(std::adjacent_find(offset.begin(), offset.end()) == offset.end());
 }
 
+// Retain at most eight shared routes for the cut. A discarded route
+// affects the generator's score only. Lean checks every emitted choice.
+template <class Price>
+void limit_routes(std::array<U, halfPalette> &selected, Price cost) {
+    std::vector<U> unique;
+    for (U word : selected)
+        if (std::find(unique.begin(), unique.end(), word) == unique.end())
+            unique.push_back(word);
+    if (unique.size() <= bankSlots) return;
+    std::vector<std::array<int, halfPalette>> totals;
+    for (U word : unique) {
+        std::array<int, halfPalette> costs;
+        for (int p = 0; p < halfPalette; ++p)
+            costs[p] = cost(word, p);
+        totals.push_back(costs);
+    }
+    while (unique.size() > bankSlots) {
+        // Charge each route the additional cost of reassigning its palettes.
+        std::vector<int> penalty(unique.size());
+        for (int p = 0; p < halfPalette; ++p) {
+            std::size_t best = 0;
+            int next = 1 << 28;
+            for (std::size_t r = 1; r < unique.size(); ++r) {
+                if (totals[r][p] < totals[best][p]) {
+                    next = totals[best][p];
+                    best = r;
+                } else {
+                    next = std::min(next, totals[r][p]);
+                }
+            }
+            penalty[best] += next - totals[best][p];
+        }
+        const auto r = std::min_element(penalty.begin(), penalty.end()) - penalty.begin();
+        unique.erase(unique.begin() + r);
+        totals.erase(totals.begin() + r);
+    }
+    for (int p = 0; p < halfPalette; ++p) {
+        std::size_t r = 0;
+        for (std::size_t i = 1; i < unique.size(); ++i)
+            if (totals[i][p] < totals[r][p])
+                r = i;
+        selected[p] = unique[r];
+    }
+}
+
 void choose_routes(const Cost &weights, std::vector<U> &witness) {
     constexpr int inf = 1 << 28;
     std::vector<int> score(programs);
@@ -132,32 +179,37 @@ void choose_routes(const Cost &weights, std::vector<U> &witness) {
     int maxTip = *std::max_element(tipScore.begin(), tipScore.end());
     assert(maxTip < inf);
     for (int x = 0; x < population; ++x) {
-        // An initial route bounds every palette case by the same finisher-cost range.
         const auto start = words.begin() + offset[x], stop = words.begin() + offset[x + 1];
         U initial = *std::min_element(start, stop, [&](U a, U b) { return score[a] < score[b]; });
         int cutoff = score[initial] + maxTip - minTip;
-        std::array<int, paletteSize> best;
-        std::array<U, paletteSize> selected;
-        for (int i = 0; i < paletteSize; ++i) {
-            auto out = image[permutation[initial]][i];
-            best[i] = score[initial] + tipScore[out];
-            selected[i] = initial | tipWord[out];
+        // Complementary palettes share the splitter but finish independently.
+        auto cost = [&](U word, int p) {
+            const auto &output = image[permutation[word]];
+            return 2 * score[word] + tipScore[output[p]] + tipScore[output[paletteSize - 1 - p]];
+        };
+        std::array<int, halfPalette> best;
+        std::array<U, halfPalette> selected;
+        for (int p = 0; p < halfPalette; ++p) {
+            best[p] = cost(initial, p);
+            selected[p] = initial;
         }
         for (auto it = start; it != stop; ++it) {
             U word = *it;
-            int cost = score[word];
-            if (word == initial || cost >= cutoff || permutation[word] == permutation[initial])
+            if (word == initial || score[word] >= cutoff || permutation[word] == permutation[initial])
                 continue;
-            for (int i = 0; i < paletteSize; ++i) {
-                auto out = image[permutation[word]][i];
-                int now = cost + tipScore[out];
-                if (now < best[i]) {
-                    best[i] = now;
-                    selected[i] = word | tipWord[out];
+            for (int p = 0; p < halfPalette; ++p) {
+                int now = cost(word, p);
+                if (now < best[p]) {
+                    best[p] = now;
+                    selected[p] = word;
                 }
             }
         }
-        std::copy(selected.begin(), selected.end(), witness.begin() + std::size_t(x) * paletteSize);
+        limit_routes(selected, cost);
+        for (int p = 0; p < paletteSize; ++p) {
+            U word = selected[std::min(p, paletteSize - 1 - p)];
+            witness[std::size_t(x) * paletteSize + p] = word | tipWord[image[permutation[word]][p]];
+        }
     }
 }
 
@@ -179,8 +231,8 @@ void write_packet(const std::filesystem::path &dir, const char *prefix, int inde
 
 void write_grouped(const std::filesystem::path &dir, const std::vector<U> &witness) {
     constexpr U splitterMask = programs - 1;
-    std::array<std::vector<std::uint8_t>, 8> splitPackets;
-    std::array<std::vector<std::uint8_t>, paletteSize> palettePackets;
+    std::array<std::vector<std::uint8_t>, bankSlots> splitPackets;
+    std::array<std::vector<std::uint8_t>, halfPalette> palettePackets;
     std::array<std::array<int, 7>, paletteSize> finisherCounts{};
     for (auto &packet : splitPackets)
         packet.resize(bytes * 24);
@@ -188,7 +240,7 @@ void write_grouped(const std::filesystem::path &dir, const std::vector<U> &witne
         packet.resize(bytes * 3);
     int slotsUsed = 0;
     for (int lane = 0; lane < population; ++lane) {
-        std::array<U, 8> routes;
+        std::array<U, bankSlots> routes;
         int count = 0;
         for (int j = 0; j < paletteSize; ++j) {
             const U word = witness[std::size_t(lane) * paletteSize + j];
@@ -198,7 +250,8 @@ void write_grouped(const std::filesystem::path &dir, const std::vector<U> &witne
                 assert(count < int(routes.size()));
                 routes[count++] = route;
             }
-            set_bitplanes(palettePackets[j], slot, 0, lane);
+            if (j < halfPalette)
+                set_bitplanes(palettePackets[j], slot, 0, lane);
             for (U tail = word >> 24; tail; tail &= tail - 1)
                 ++finisherCounts[j][std::countr_zero(tail)];
         }
@@ -211,7 +264,7 @@ void write_grouped(const std::filesystem::path &dir, const std::vector<U> &witne
     }
     for (int s = 0; s < slotsUsed; ++s)
         write_packet(dir, "24-slot-", s, splitPackets[s]);
-    for (int j = 0; j < paletteSize; ++j)
+    for (int j = 0; j < halfPalette; ++j)
         write_packet(dir, "24-palette-", j, palettePackets[j]);
     std::ofstream counts(dir / "24-finisher-counts.txt");
     for (const auto &row : finisherCounts) {

@@ -50,7 +50,7 @@ def code : Code .standard 2677 := .seq (Geometry.gridSetup.rename gridBank)
     (.seq (SelectorSetup.code.rename selectorBank)
       (.seq (RepairDescriptors.code.rename repairBank) (RankSetup.code.rename rankBank)))))
 
-def timeCoeff : ℕ := 73361 + (1586 * letters + 512400001099) + SelectorSetup.timeCoeff + 35 +
+def timeCoeff : ℕ := 73361 + (1586 * letters + 5491099) + SelectorSetup.timeCoeff + 35 +
     (5 * letters + 5) + 8
 
 structure Registers (l : Layout) (rareTable : ℕ) (x : Data 2677) : Prop where
@@ -166,7 +166,7 @@ theorem fixed_frame (l : Layout) (floor : ℕ) (policy : RoutingPolicy) (rank : 
 set_option maxHeartbeats 4000000 in
 /-- All geometry is generated in a quadratic number of native instructions. -/
 theorem exec {w m d raw floor : ℕ} (hd : d ≤ m) (hm : 488 ≤ m + 1)
-    (hu : 0 < integerWidthUnitFor 90112 (m + 1))
+    (hu : 0 < integerWidthUnitFor defaultBits (m + 1))
     (hBase : 0 < integerWidthUnit (m + 1)) (policy : RoutingPolicy) (rank : EvenWires ≃ Fin letters) (x : Data 2677)
     (hr : Registers (allocate m d raw floor) floor x)
     (hread : Tables (allocate m d raw floor) floor policy rank x.mem)
@@ -188,11 +188,8 @@ theorem exec {w m d raw floor : ℕ} (hd : d ≤ m) (hm : 488 ≤ m + 1)
   let endCache := cacheStart l.origin m + 61 * DenseCacheSetup.length m
   have hUnit : 0 < l.unit := hu
   have hW : 0 < l.width := pow_pos (Nat.mul_pos (by decide) hBase) _
-  have hU : l.unit ≤ m + 1 := by
-    have he := Lookahead.scaled_unit_le_log 90112 (m + 1)
-    have hn : (m + 1).log2 ≤ m + 1 := by rw [Nat.log2_eq_log_two]; exact Nat.log_le_self _ _
-    change integerWidthUnitFor 90112 (m + 1) ≤ m + 1
-    omega
+  have hU : defaultBits * l.unit ≤ m + 1 :=
+    (Lookahead.scaled_unit_le_log defaultBits (m + 1)).trans (Nat.log2_le_self _)
   have hAllocator := allocate_descriptor_space (raw := raw) (floor := floor) hd hu hW
   have hScratch : weightBase l + 122 * (m + 1) + 2 = l.selectorDesc := by
     change l.repairTable + RepairRAM.templateWords + letters + 61 + 427 * (m + 1) + 122 * (m + 1) + 2 =
@@ -495,7 +492,7 @@ theorem exec {w m d raw floor : ℕ} (hd : d ≤ m) (hm : 488 ≤ m + 1)
   have hRepairEnd : y.regs repairEnd = endRepair :=
     (hyReg _ (bank_frame (h := by decide) (.inl (by decide)))).trans hfEnd
   have hTime :
-      73361 * (m + 1) ^ 2 + (2 + ((1586 * letters + 512400001099) * (m + 1) ^ 2 +
+      73361 * (m + 1) ^ 2 + (2 + ((1586 * letters + 5491099) * (m + 1) ^ 2 +
         (SelectorSetup.timeCoeff * (m + 1) ^ 2 + ((35 * (m * m) + 2) + (5 * m + 5 * letters + 4))))) ≤
         timeCoeff * (m + 1) ^ 2 := by
     let sq := (m + 1) ^ 2
@@ -507,7 +504,7 @@ theorem exec {w m d raw floor : ℕ} (hd : d ≤ m) (hm : 488 ≤ m + 1)
       exact Nat.le_mul_of_pos_right _ (Nat.succ_pos _))
     have hLetters := Nat.le_mul_of_pos_right (5 * letters) hp
     have hFixed := Nat.le_mul_of_pos_right 8 hp
-    change 73361 * sq + (2 + ((1586 * letters + 512400001099) * sq +
+    change 73361 * sq + (2 + ((1586 * letters + 5491099) * sq +
       (SelectorSetup.timeCoeff * sq + ((35 * (m * m) + 2) + (5 * m + 5 * letters + 4))))) ≤ timeCoeff * sq
     unfold timeCoeff
     simp only [Nat.add_mul]

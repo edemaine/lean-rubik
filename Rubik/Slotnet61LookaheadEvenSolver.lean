@@ -22,7 +22,7 @@ def code : Code .standard 3065 := Prepend.code solveBank EvenRAM.code
 
 /-- A logarithmic word width determined from the input dimensions and fixed table sizes. -/
 def wordWidth (m n bound : ℕ) : ℕ :=
-  (RawSolverRAM.constantWords n bound + 2).log2 + Core.extraWords.log2 + 179200000267 * ((m + 1).log2 + 1) + 67
+  (RawSolverRAM.constantWords n bound + 2).log2 + Core.extraWords.log2 + 1920267 * ((m + 1).log2 + 1) + 67
 
 noncomputable def prepare {m n : ℕ} (bound : ℕ) (e : Sticker 1 ≃ Fin n)
     (policy : RoutingPolicy) (rank : EvenWires ≃ Fin letters) (q : State m) : Data 3065 :=
@@ -53,7 +53,7 @@ theorem solve_eventually {n bound : ℕ} (e : Sticker 1 ≃ Fin n) (hb : excepti
         z.regs (solveBank dest) = l.output + suffix.length ∧
         let word := decodePrefix m n bound z ++ sampleRows (EvenRAM.samples m n bound rank z) ++ suffix
         Solves word q ∧ (word.length : ℝ) ≤
-          (1363744 / 100000 + ε) * (2 * ((m : ℝ) + 1)) ^ 2 / lg (2 * ((m : ℝ) + 1)) := by
+          (moveCoefficient + ε) * (2 * ((m : ℝ) + 1)) ^ 2 / lg (2 * ((m : ℝ) + 1)) := by
   filter_upwards [EvenRAM.bounds_eventually n bound ε hε, eventually_ge_atTop (487 : ℕ)] with m hbnd hm
   intro scramble
   obtain ⟨hside, hu, hbase, htime, hw, hmoves⟩ := hbnd

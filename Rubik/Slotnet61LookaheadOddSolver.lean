@@ -28,7 +28,7 @@ def code : Code .standard 3099 := Prepend.code coreBank paddedCode
 
 /-- A logarithmic word width determined from the input dimensions and fixed table sizes. -/
 def wordWidth (m n bound : ℕ) : ℕ :=
-  (Odd.RawSolverRAM.constantWords n bound + 3).log2 + Core.extraWords.log2 + 179200000269 * ((m + 2).log2 + 1) + 75
+  (Odd.RawSolverRAM.constantWords n bound + 3).log2 + Core.extraWords.log2 + 1920269 * ((m + 2).log2 + 1) + 75
 
 private theorem core_inj : Function.Injective coreBank :=
   (Fin.natAdd_injective 410 12).comp ((Fin.natAdd_injective 273 137).comp (Fin.natAdd_injective 265 8))
@@ -77,7 +77,7 @@ theorem solve_eventually {n bound : ℕ} (e : Odd.Sticker 1 ≃ Fin n) (hb : Odd
         z.regs (solveBank dest) = l.output + suffix.length ∧
         let word := decodePrefix m n bound z ++ sampleOddRows (OddRAM.samples m n bound rank z) ++
           suffix.map Odd.collapseMove
-        Odd.execute word q = Odd.solved ∧ (word.length : ℝ) ≤ (1363744 / 100000 + ε) *
+        Odd.execute word q = Odd.solved ∧ (word.length : ℝ) ≤ (moveCoefficient + ε) *
           (2 * ((m : ℝ) + 1) + 1) ^ 2 / lg (2 * ((m : ℝ) + 1) + 1) := by
   filter_upwards [OddRAM.bounds_eventually n bound ε hε, eventually_ge_atTop (486 : ℕ)] with m hbnd hm
   intro scramble

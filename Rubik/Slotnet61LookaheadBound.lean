@@ -287,14 +287,14 @@ end
 theorem even_cube_upper_of_rates {policy : RoutingPolicy} (rates : CertifiedRates policy) (ε : ℝ) (hε : 0 < ε) :
     ∀ᶠ m : ℕ in atTop, ∀ scramble : List (Move m),
       ∃ word : List (Move m), Solves word (execute scramble solved) ∧
-        (word.length : ℝ) ≤ (1363744 / 100000 + ε) *
+        (word.length : ℝ) ≤ (moveCoefficient + ε) *
           (2 * ((m : ℝ) + 1)) ^ 2 / lg (2 * ((m : ℝ) + 1)) :=
   even_cube_upper_of_rates_for stage_width_coefficient rates ε hε
 
 theorem odd_cube_upper_of_rates {policy : RoutingPolicy} (rates : CertifiedRates policy) (ε : ℝ) (hε : 0 < ε) :
     ∀ᶠ m : ℕ in atTop, ∀ scramble : List (Odd.Move m),
       ∃ word : List (Odd.Move m), Odd.execute word (Odd.execute scramble Odd.solved) = Odd.solved ∧
-        (word.length : ℝ) ≤ (1363744 / 100000 + ε) *
+        (word.length : ℝ) ≤ (moveCoefficient + ε) *
           (2 * ((m : ℝ) + 1) + 1) ^ 2 / lg (2 * ((m : ℝ) + 1) + 1) :=
   odd_cube_upper_of_rates_for stage_width_coefficient rates ε hε
 

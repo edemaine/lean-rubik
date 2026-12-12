@@ -15,9 +15,11 @@ open Cslib.WordRAM
 
 def wordWidth (m u : ℕ) : ℕ := 128 * (exponent u + 1) + 8 * ((m + 1).log2 + 1) + 128
 
-theorem width_le {m u : ℕ} (hu : u ≤ (m + 1).log2) :
-    wordWidth m u ≤ (128 * (1400000000 + 1) + 136) * ((m + 1).log2 + 1) := by
-  unfold wordWidth exponent
+theorem width_le {m u : ℕ} (hu : defaultBits * u ≤ (m + 1).log2) :
+    wordWidth m u ≤ 1920264 * ((m + 1).log2 + 1) := by
+  have he := exponent_bound hu
+  unfold wordWidth
+  change exponent u ≤ 15000 * (m + 1).log2 at he
   omega
 
 def height (m u : ℕ) (i : Fin 61) : ℕ := min m (blockWidth i u)

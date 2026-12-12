@@ -13,7 +13,7 @@ For $n \times n \times n$ cubes and $n \times n \times 1$ flat cubes, a leading 
 | [Original paper](https://arxiv.org/abs/2611.11018v1) | n×n×n | 30.5 | <2.37 | O(n²) |
 | [Revised paper](https://arxiv.org/abs/2611.11018v2) | n×n×n | 14.75 | <1.15 | O(n²) |
 | Lean solver ([even](Rubik/Slotnet61GeometryQuadratic.lean#L16), [odd](Rubik/Slotnet61GeometryQuadratic.lean#L36)) | n×n×n | 13.884 | ≈1.07779 | O(n²) |
-| Lean lookahead solver ([even](scripts/slotnet61/Certified.lean#L38), [odd](scripts/slotnet61/Certified.lean#L58)) | n×n×n | 13.63744 | ≈1.05865 | O(n²) |
+| Lean lookahead solver ([even](scripts/slotnet61/Certified.lean#L63), [odd](scripts/slotnet61/Certified.lean#L83)) | n×n×n | 13.6316 | <1.0582 | O(n²) |
 | [Original paper](https://arxiv.org/abs/2611.11018v1) | n×n×1 | 1.5 | <2.322 | — |
 | [Revised paper](https://arxiv.org/abs/2611.11018v2) | n×n×1 | 0.75 | <1.161 | — |
 | Lean solver ([even](Rubik/FlatTernaryRAMTheorem.lean#L247), [odd](Rubik/FlatTernaryRAMTheorem.lean#L267)) | n×n×1 | 413/626 ≈ 0.659744 | <1.021 | O(n²) |
@@ -62,7 +62,7 @@ lake build
 
 Import `Rubik.Abstract` for the self-contained cube definitions and move-bound theorem. Lean checks the proof through [`Rubik.AbstractBridge`](Rubik/AbstractBridge.lean).
 
-For the 13.63744 bound, run `python scripts/slotnet61/verify.py` with NumPy and a C++20 compiler installed. This generates and checks the route certificates in `.lake` and builds the module `Rubik.Slotnet61LookaheadCertified` with the move and word-RAM theorems for both parities. Both phases share splitter routes across palettes. Lean stores some route and selector planes over only their active cuts, then restores the full lane order by masked shifts. It computes 24-wire finisher inputs by replaying the selected routes on the packed color planes. The 16-wire splitter shares wire labels and selects the same route when either palette is complemented, so Lean reconstructs all its choices from one quarter of the palette pairs. Three Boolean circuits recover the finisher decisions from the eight incoming colors. Lean reads about 37 MiB of raw packet data directly. The compiled certificate uses Lean expressions that omit runs of zeroes and share data between related packets.
+For the 13.6316 bound, run `python scripts/slotnet61/verify.py` with NumPy and a C++20 compiler installed. This generates and checks the route certificates in `.lake` and builds the module `Rubik.Slotnet61LookaheadCertified` with the move and word-RAM theorems for both parities. Both phases share splitter routes across palettes. Lean stores some route and selector planes over only their active cuts, then restores the full lane order by masked shifts. In the 24-wire phase, complementary palettes share a splitter selector and its branch counts. Lean replays the splitter to recover each palette’s finisher inputs. The 16-wire splitter shares wire labels and selects the same route when either palette is complemented, so Lean reconstructs all its choices from one quarter of the palette pairs. Three Boolean circuits recover the finisher decisions from the eight incoming colors. The compiled certificate uses Lean expressions that omit runs of zeroes and share data between related packets.
 
 ## License
 

@@ -8,7 +8,7 @@ import subprocess
 
 import numpy as np
 
-from generate import Evaluator, FIRST_WEIGHTS, INF, best_routes, finisher_table, network_options
+from generate import Evaluator, INF, best_routes, finisher_table, network_options
 
 ROOTS = 735471
 TAIL_MASKS = 12870
@@ -27,9 +27,14 @@ WEIGHTS = [
 ]
 
 
+PREFIX_WEIGHTS = [
+    55544, -16722, 31750, 4560, 2943, -8445, 1821, -1833, 1712, -724, -3161, -1759,
+    1336, -2187, 242, 1038, 1136, 423, -2610, 1530, 1222, 8, -1402, -95,
+]
+
 def write_routes(path, net):
     evaluator = Evaluator(24, 8, net)
-    costs, words, destinations = best_routes(evaluator, net, FIRST_WEIGHTS[:24], 24, OPTIONS, True)
+    costs, words, destinations = best_routes(evaluator, net, PREFIX_WEIGHTS, 24, OPTIONS, True)
     programs = np.where(costs < INF, np.stack(words, axis=1), np.uint32(0xffffffff))
     data = np.empty((ROOTS, OPTIONS, 28), dtype=np.uint8)
     data[:, :, :4] = programs.astype("<u4").copy().view(np.uint8).reshape(ROOTS, OPTIONS, 4)

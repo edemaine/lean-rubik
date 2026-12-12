@@ -18,7 +18,7 @@ widths are products of these entries and the computed width unit. -/
 def widthTable : List (ℕ × ℕ) :=
   (List.finRange 61).map fun i => (i.val, (defaultParameters i).width)
 
-def maxWidthFactor : ℕ := 15000 * 90112
+def maxWidthFactor : ℕ := rowsPerBit * defaultBits
 
 theorem widthTable_bounds :
     ∀ e ∈ widthTable, e.1 ≤ maxWidthFactor ∧ 0 < e.2 ∧ e.2 ≤ maxWidthFactor := by

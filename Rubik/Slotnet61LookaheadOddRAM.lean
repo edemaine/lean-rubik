@@ -36,7 +36,7 @@ noncomputable def samples (m n bound : ℕ) (rank : EvenWires ≃ Fin letters) (
   if h : k < letters then rank.symm ⟨k, h⟩ else 1
 
 set_option maxHeartbeats 1000000 in
-theorem exec_from {m n bound w : ℕ} (hm : 0 < m) (hu : 0 < integerWidthUnitFor 90112 (m + 2))
+theorem exec_from {m n bound w : ℕ} (hm : 0 < m) (hu : 0 < integerWidthUnitFor defaultBits (m + 2))
     (hBase : 0 < integerWidthUnit (m + 2)) {policy : RoutingPolicy}
     (rates : CertifiedRates policy)
     (e : Odd.Sticker 1 ≃ Fin n) (hb : Odd.exceptionalConstant ≤ bound) (rank : EvenWires ≃ Fin letters)
@@ -194,24 +194,24 @@ def timeCoeff (bound : ℕ) : ℕ := 29 * (Odd.PreprocessTable.commonWords bound
 
 private theorem width_add (w prior constant extra a b : ℕ)
     (hprior : prior ≤ 64 + 2 * a + constant) (hle : a ≤ b)
-    (hw : w ≤ prior + 2 * b + 8 + extra + 179200000265 * b + 3) :
-    w ≤ constant + extra + 179200000269 * b + 75 := by omega
+    (hw : w ≤ prior + 2 * b + 8 + extra + 1920265 * b + 3) :
+    w ≤ constant + extra + 1920269 * b + 75 := by omega
 
 theorem bounds_eventually (n bound : ℕ) (ε : ℝ) (hε : 0 < ε) :
     ∀ᶠ m : ℕ in atTop,
       let l := layout m n bound
-      0 < m ∧ 0 < integerWidthUnitFor 90112 (m + 2) ∧ 0 < integerWidthUnit (m + 2) ∧
+      0 < m ∧ 0 < integerWidthUnitFor defaultBits (m + 2) ∧ 0 < integerWidthUnit (m + 2) ∧
         Odd.RawSolverRAM.preprocessingTime m bound + (8 * OddPaddingRAM.count m + 2) + Core.time l (Nat.le_succ m) ≤
           timeCoeff bound * (m + 2) ^ 2 ∧
         wordWidth m n bound ≤ (Odd.RawSolverRAM.constantWords n bound + 3).log2 + Core.extraWords.log2 +
-          179200000269 * ((m + 2).log2 + 1) + 75 ∧
+          1920269 * ((m + 2).log2 + 1) + 75 ∧
         gridBudget (m + 1) l.unit l.width + ((bound : ℝ) + 12688 + oddSampleWordBound) * (m + 2) + 144 * (m + 1) * l.width ≤
-          (1363744 / 100000 + ε) *
+          (moveCoefficient + ε) *
           (2 * ((m : ℝ) + 1) + 1) ^ 2 / lg (2 * ((m : ℝ) + 1) + 1) := by
   let K : ℝ := (bound : ℝ) + 12688 + oddSampleWordBound
-  let c : ℝ := 1363744 / 100000 + ε / 2
+  let c : ℝ := moveCoefficient + ε / 2
   let δ : ℝ := (ε / 2) / c
-  have hc : 0 < c := by unfold c; positivity
+  have hc : 0 < c := by unfold c moveCoefficient; positivity
   have hδ : 0 < δ := by unfold δ; positivity
   have hx : Tendsto (fun m : ℕ => (m : ℝ) + 2) atTop atTop :=
     tendsto_atTop_mono (fun _ => le_add_of_nonneg_right (by norm_num)) tendsto_natCast_atTop_atTop
@@ -222,15 +222,15 @@ theorem bounds_eventually (n bound : ℕ) (ε : ℝ) (hε : 0 < ε) :
   filter_upwards [hx.eventually (realGridBudget_eventually (K + sampleWordBound) c
       (by dsimp [c]; linarith [stage_width_coefficient])),
     hunit.eventually integerWidthUnit_admissible, hs.eventually radix_time_eventually,
-    ((widthUnitFor_tendsto (b := 90112) (by decide)).comp hx).eventually_gt_atTop 0,
+    ((widthUnitFor_tendsto (b := defaultBits) (by decide)).comp hx).eventually_gt_atTop 0,
     Slotnet59.padding_negligible δ hδ, eventually_gt_atTop (0 : ℕ)] with m hbudget hwidth hsort hu hpadding hm
   let l := layout m n bound
   have hbase := hwidth.1
   have hW : 0 < l.width := pow_pos (Nat.mul_pos (by decide) hbase) _
   have hu' : 0 < l.unit := by
-    change 0 < widthUnitFor 90112 ((m : ℝ) + 2) at hu
+    change 0 < widthUnitFor defaultBits ((m : ℝ) + 2) at hu
     rw [show (m : ℝ) + 2 = ((m + 2 : ℕ) : ℝ) by simp] at hu
-    change 0 < integerWidthUnitFor 90112 (m + 2)
+    change 0 < integerWidthUnitFor defaultBits (m + 2)
     simpa only [widthUnitFor, Nat.floor_natCast] using hu
   have hsort' := hsort (activeDepths l.side l.active)
   have hgrid : Core.gridTime l (Nat.le_succ m) ≤ Core.gridCoeff * (m + 2) ^ 2 :=
@@ -256,7 +256,7 @@ theorem bounds_eventually (n bound : ℕ) (ε : ℝ) (hε : 0 < ε) :
   rw [show widthUnitFor BlockBudget.bits x = l.unit by rw [hX, widthUnitFor, Nat.floor_natCast]; rfl,
     show superWidth x = l.width by unfold superWidth denseWidth; rw [hX, widthUnit_natCast]; rfl] at hB
   let side : ℝ := 2 * ((m : ℝ) + 1) + 1
-  have hfactor : c * (1 + δ) = 1363744 / 100000 + ε := by
+  have hfactor : c * (1 + δ) = moveCoefficient + ε := by
     change c * (1 + (ε / 2) / c) = _
     rw [mul_add, mul_one, mul_comm c, div_mul_cancel₀ _ hc.ne']
     unfold c

@@ -34,7 +34,7 @@ noncomputable def samples (m n bound : ℕ) (rank : EvenWires ≃ Fin letters) (
   if h : k < letters then rank.symm ⟨k, h⟩ else 1
 
 set_option maxHeartbeats 1000000 in
-theorem exec_from {m n bound w : ℕ} (hm : 2 ≤ m) (hu : 0 < integerWidthUnitFor 90112 (m + 1))
+theorem exec_from {m n bound w : ℕ} (hm : 2 ≤ m) (hu : 0 < integerWidthUnitFor defaultBits (m + 1))
     (hBase : 0 < integerWidthUnit (m + 1)) {policy : RoutingPolicy}
     (rates : CertifiedRates policy)
     (e : Sticker 1 ≃ Fin n) (hb : exceptionalConstant ≤ bound) (rank : EvenWires ≃ Fin letters)
@@ -124,36 +124,36 @@ theorem exec_from {m n bound w : ℕ} (hm : 2 ≤ m) (hu : 0 < integerWidthUnitF
 def timeCoeff (bound : ℕ) : ℕ := 29 * ((PreprocessTable.prefixes bound).length + 1) + 497 + Core.timeCoeff
 
 private theorem width_add (w prior constant extra bits : ℕ)
-    (hprior : prior ≤ 64 + 2 * bits + constant) (hw : w ≤ prior + extra + 179200000265 * bits + 3) :
-    w ≤ constant + extra + 179200000267 * bits + 67 := by omega
+    (hprior : prior ≤ 64 + 2 * bits + constant) (hw : w ≤ prior + extra + 1920265 * bits + 3) :
+    w ≤ constant + extra + 1920267 * bits + 67 := by omega
 
 theorem bounds_eventually (n bound : ℕ) (ε : ℝ) (hε : 0 < ε) :
     ∀ᶠ m : ℕ in atTop,
       let l := layout m n bound
-      2 ≤ m ∧ 0 < integerWidthUnitFor 90112 (m + 1) ∧ 0 < integerWidthUnit (m + 1) ∧
+      2 ≤ m ∧ 0 < integerWidthUnitFor defaultBits (m + 1) ∧ 0 < integerWidthUnit (m + 1) ∧
         RawSolverRAM.preprocessingTime m bound + Core.time l le_rfl ≤
           timeCoeff bound * (m + 1) ^ 2 ∧
         wordWidth m n bound ≤ (RawSolverRAM.constantWords n bound + 2).log2 + Core.extraWords.log2 +
-          179200000267 * ((m + 1).log2 + 1) + 67 ∧
+          1920267 * ((m + 1).log2 + 1) + 67 ∧
         gridBudget m l.unit l.width + ((bound : ℝ) + 12688) * (m + 1) + 144 * m * l.width ≤
-          (1363744 / 100000 + ε) * (2 * ((m : ℝ) + 1)) ^ 2 / lg (2 * ((m : ℝ) + 1)) := by
+          (moveCoefficient + ε) * (2 * ((m : ℝ) + 1)) ^ 2 / lg (2 * ((m : ℝ) + 1)) := by
   let K : ℝ := (bound : ℝ) + 12688
   have hx : Tendsto (fun m : ℕ => (m : ℝ) + 1) atTop atTop :=
     tendsto_atTop_mono (fun _ => le_add_of_nonneg_right (by norm_num)) tendsto_natCast_atTop_atTop
   have hn : Tendsto (fun m : ℕ => m + 1) atTop atTop :=
     tendsto_atTop_mono (fun _ => Nat.le_succ _) tendsto_id
-  filter_upwards [hx.eventually (realGridBudget_eventually (K + sampleWordBound) (1363744 / 100000 + ε)
+  filter_upwards [hx.eventually (realGridBudget_eventually (K + sampleWordBound) (moveCoefficient + ε)
       (by linarith [stage_width_coefficient])),
     hn.eventually integerWidthUnit_admissible, radix_time_eventually,
-    ((widthUnitFor_tendsto (b := 90112) (by decide)).comp hx).eventually_gt_atTop 0,
+    ((widthUnitFor_tendsto (b := defaultBits) (by decide)).comp hx).eventually_gt_atTop 0,
     eventually_ge_atTop (2 : ℕ)] with m hbudget hunit hsort hu hm
   let l := layout m n bound
   have hbase := hunit.1
   have hW : 0 < l.width := pow_pos (Nat.mul_pos (by decide) hbase) _
   have hu' : 0 < l.unit := by
-    change 0 < widthUnitFor 90112 ((m : ℝ) + 1) at hu
+    change 0 < widthUnitFor defaultBits ((m : ℝ) + 1) at hu
     rw [show (m : ℝ) + 1 = ((m + 1 : ℕ) : ℝ) by simp] at hu
-    change 0 < integerWidthUnitFor 90112 (m + 1)
+    change 0 < integerWidthUnitFor defaultBits (m + 1)
     simpa only [widthUnitFor, Nat.floor_natCast] using hu
   have hsort' := hsort (activeDepths l.side l.active)
   have hgrid : Core.gridTime l (le_rfl : m ≤ m) ≤ Core.gridCoeff * (m + 1) ^ 2 :=

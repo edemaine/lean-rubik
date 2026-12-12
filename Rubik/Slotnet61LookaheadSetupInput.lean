@@ -243,7 +243,7 @@ theorem input_tables (m d raw floor : ℕ) (policy : RoutingPolicy) (rank : Even
     exact congrArg (GridStep.padTagFor (GridRAM.parameters l.unit)) (Fin.ext (Nat.mod_eq_of_lt i.isLt))
 
 theorem setup_width {m d raw floor prior : ℕ} (hd : d ≤ m)
-    (hu : 0 < integerWidthUnitFor 90112 (m + 1)) (hW : 0 < (176 * integerWidthUnit (m + 1)) ^ 2)
+    (hu : 0 < integerWidthUnitFor defaultBits (m + 1)) (hW : 0 < (176 * integerWidthUnit (m + 1)) ^ 2)
     (hraw : raw + 24 * (m * m) ≤ floor) :
     let l := allocate m d raw floor
     Width l (wordWidth l hd prior) := by
@@ -257,7 +257,9 @@ theorem setup_width {m d raw floor prior : ℕ} (hd : d ≤ m)
   have hSide : Fits w (m + l.width + 1) := hLim.of_le (by unfold Core.wordLimit; change m + l.width + 1 ≤ l.output + Core.gridTime l hd + 144 * (m * m) + 18 * (m + 1) + m + l.width + 246; omega)
   have hBlock : Fits w (Geometry.maxWidthFactor * l.unit) := by
     have hscore := hcore.score
-    unfold Geometry.maxWidthFactor Scores.wordWidth Scores.exponent at *
+    rw [show Geometry.maxWidthFactor * l.unit = Scores.exponent l.unit by
+      simp only [Geometry.maxWidthFactor, Scores.exponent, Nat.mul_assoc]]
+    unfold Scores.wordWidth at hscore
     exact (show _ ≤ w by omega).trans_lt Nat.lt_two_pow_self
   refine ⟨hSide, hBlock, hf, hcore.score, ?_, ?_⟩
   · intro i

@@ -4,8 +4,10 @@ public import Rubik.Slotnet61GroupedCertificate24.All
 public import Rubik.Slotnet61GroupedCertificate16.All
 public import Rubik.Slotnet61LookaheadEvenSolver
 public import Rubik.Slotnet61LookaheadOddSolver
+public import Rubik.Counting
+import Mathlib.Tactic
 
-/-! The checked lookahead tables give the asymptotic 13.63744 slice-turn bound. -/
+/-! The checked lookahead tables give the asymptotic 13.6316 slice-turn bound. -/
 
 @[expose] public section
 
@@ -20,17 +22,40 @@ noncomputable def tables : PacketTable :=
 theorem rates : CertifiedRates tables.policy :=
   tables.certifiedRates firstCounts secondCounts
 
+set_option maxRecDepth 32768 in
+set_option exponentiation.threshold 2048 in
+private theorem countingConstant_lower : (1855 / 144 : ℝ) < cubeCountingConstant := by
+  have hb : (1 : ℝ) < 2 := one_lt_two
+  have hpos : (0 : ℝ) < (2 : ℝ) ^ (1855 : ℕ) := pow_pos (zero_lt_two : (0 : ℝ) < 2) (1855 : ℕ)
+  have hn : orbitColorCount = 3246670537110000 := by decide
+  have hp : (2 : ℝ) ^ (1855 : ℕ) < (orbitColorCount : ℝ) ^ (36 : ℕ) := by
+    rw [hn, show (1855 : ℕ) = 5 * 371 by decide, pow_mul]
+    norm_num
+  have h : Real.logb 2 ((2 : ℝ) ^ (1855 : ℕ)) < Real.logb 2 ((orbitColorCount : ℝ) ^ (36 : ℕ)) :=
+    Real.logb_lt_logb hb hpos hp
+  rw [Real.logb_pow, Real.logb_pow, Real.logb_self_eq_one hb] at h
+  norm_num at h
+  unfold cubeCountingConstant lg
+  linarith only [h]
+
+/-- The leading move coefficient divided by the counting lower bound is below 1.0582. -/
+theorem move_ratio_lt : moveCoefficient / cubeCountingConstant < 10582 / 10000 := by
+  have hl := countingConstant_lower
+  apply (div_lt_iff₀ (show 0 < cubeCountingConstant by linarith)).mpr
+  unfold moveCoefficient
+  linarith
+
 theorem even_cube_upper (ε : ℝ) (hε : 0 < ε) :
     ∀ᶠ m : ℕ in atTop, ∀ scramble : List (Move m),
       ∃ word : List (Move m), Solves word (execute scramble solved) ∧
-        (word.length : ℝ) ≤ (1363744 / 100000 + ε) *
+        (word.length : ℝ) ≤ (moveCoefficient + ε) *
           (2 * ((m : ℝ) + 1)) ^ 2 / lg (2 * ((m : ℝ) + 1)) :=
   even_cube_upper_of_rates rates ε hε
 
 theorem odd_cube_upper (ε : ℝ) (hε : 0 < ε) :
     ∀ᶠ m : ℕ in atTop, ∀ scramble : List (Odd.Move m),
       ∃ word : List (Odd.Move m), Odd.execute word (Odd.execute scramble Odd.solved) = Odd.solved ∧
-        (word.length : ℝ) ≤ (1363744 / 100000 + ε) *
+        (word.length : ℝ) ≤ (moveCoefficient + ε) *
           (2 * ((m : ℝ) + 1) + 1) ^ 2 / lg (2 * ((m : ℝ) + 1) + 1) :=
   odd_cube_upper_of_rates rates ε hε
 
@@ -50,7 +75,7 @@ theorem even_ram_quadratic (ε : ℝ) (hε : 0 < ε) :
         z.regs (Rubik.Cube.Slotnet61.EvenRAM.solveBank CoreRAM.dest) = l.output + suffix.length ∧
         let word := Rubik.Cube.Slotnet61.EvenRAM.decodePrefix m n bound z ++ sampleRows (EvenRAM.samples m n bound sampleRanking z) ++ suffix
         Solves word q ∧ (word.length : ℝ) ≤
-          (1363744 / 100000 + ε) * (2 * ((m : ℝ) + 1)) ^ 2 / lg (2 * ((m : ℝ) + 1)) :=
+          (moveCoefficient + ε) * (2 * ((m : ℝ) + 1)) ^ 2 / lg (2 * ((m : ℝ) + 1)) :=
   EvenSolver.solve_eventually (bound := exceptionalConstant)
     (Fintype.equivFin (Sticker 1)) le_rfl rates sampleRanking ε hε
 
@@ -70,7 +95,7 @@ theorem odd_ram_quadratic (ε : ℝ) (hε : 0 < ε) :
         z.regs (Rubik.Cube.Slotnet61.OddRAM.solveBank CoreRAM.dest) = l.output + suffix.length ∧
         let word := Rubik.Cube.Slotnet61.OddRAM.decodePrefix m n bound z ++ sampleOddRows (OddRAM.samples m n bound sampleRanking z) ++
           suffix.map Odd.collapseMove
-        Odd.execute word q = Odd.solved ∧ (word.length : ℝ) ≤ (1363744 / 100000 + ε) *
+        Odd.execute word q = Odd.solved ∧ (word.length : ℝ) ≤ (moveCoefficient + ε) *
           (2 * ((m : ℝ) + 1) + 1) ^ 2 / lg (2 * ((m : ℝ) + 1) + 1) :=
   OddSolver.solve_eventually (bound := Odd.exceptionalConstant)
     (Fintype.equivFin (Odd.Sticker 1)) le_rfl rates sampleRanking ε hε

@@ -1,4 +1,4 @@
-"""Build the unconditional 13.63744 theorems using freshly generated witnesses."""
+"""Build the unconditional 13.6316 theorems using freshly generated witnesses."""
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -76,6 +76,7 @@ def verify(jobs):
     audit.write_text(
         "import Rubik.Slotnet61LookaheadCertified\n"
         "open Rubik.Cube.Slotnet61.Lookahead.Certified\n"
+        "#print axioms move_ratio_lt\n"
         "#print axioms even_cube_upper\n"
         "#print axioms odd_cube_upper\n"
         "#print axioms even_ram_quadratic\n"
@@ -85,7 +86,7 @@ def verify(jobs):
     result = subprocess.run(["lake", "env", "lean", str(audit)], capture_output=True, text=True, check=True)
     print(result.stdout, end="")
     expected = "depends on axioms: [propext, Classical.choice, Quot.sound]"
-    if result.stdout.count(expected) != 4:
+    if result.stdout.count(expected) != 5:
         raise RuntimeError("Unexpected axiom audit output")
 
 

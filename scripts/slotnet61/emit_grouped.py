@@ -39,10 +39,6 @@ def packet_source(inputs, phase, kind, index, width, count, module, namespace):
     path = (inputs / f"{phase}-{kind}-{index:02}.bin").as_posix()
     if kind == "slot" and index > 0:
         reference, stem = 0, "Slot00"
-    elif kind == "palette" and index >= 35:
-        # The ordinal of the complementary four-of-eight mask is 69 - index.
-        reference = 69 - index
-        stem = f"Packet{reference:02}"
     else:
         return "", f'shared_choice_packet% "{path}" {width} {count}'
     base = (inputs / f"{phase}-{kind}-{reference:02}.bin").as_posix()
@@ -138,7 +134,7 @@ noncomputable def deltas : List Nat :=
 
 
 def selector_data(inputs, source, j, middle, projections):
-    if j >= 35 or 2 not in projections:
+    if 2 not in projections:
         dependency, term = packet_source(inputs, 24, "palette", j, SIZE, 3, MODULE, NAMESPACE)
         return dependency, f"noncomputable def data : List Nat := {term}"
     support, layers, parent = projections[2]
@@ -213,30 +209,40 @@ def emit_grouped(inputs, source, stages):
     routes.extend([routes[0]] * (8 - slot_count))
     packets = []
     finisher_counts = read_counts(inputs, 24, SIZE, 7)
+    prefix_requests = block_requests(stages, 0, 24)
+    tail_requests = block_requests(stages, 24, 7)
     for j in range(70):
         name = f"Packet{j:02}"
         namespace = f"{NAMESPACE}.{name}"
-        path = inputs / f"24-palette-{j:02}.bin"
-        lo, mid, hi = planes(path, 3)
-        # Count each rare bit on the route represented by the selector planes.
-        masks = [
-            (lo if s & 1 else MASK ^ lo)
-            & (mid if s & 2 else MASK ^ mid)
-            & (hi if s & 4 else MASK ^ hi)
-            for s in range(8)
-        ]
+        if j >= 35:
+            # Complement changes the finishing input, while the splitter is shared.
+            partner = f"Packet{69 - j:02}"
+            dependency = f"public import {MODULE}.{partner}\n"
+            data = f"noncomputable def data : List Nat := {partner}.data"
+            prefix = emit_prefix_check("firstPacketSize", SIZE, prefix_requests, None,
+                                       "selected.prefix palette", f"{NAMESPACE}.{partner}")
+        else:
+            path = inputs / f"24-palette-{j:02}.bin"
+            lo, mid, hi = planes(path, 3)
+            # Count each rare bit on the route represented by the selector planes.
+            masks = [
+                (lo if s & 1 else MASK ^ lo)
+                & (mid if s & 2 else MASK ^ mid)
+                & (hi if s & 4 else MASK ^ hi)
+                for s in range(8)
+            ]
 
-        def plane(stage):
-            return sum(mask & route[stage] for mask, route in zip(masks, routes, strict=True))
+            def plane(stage):
+                return sum(mask & route[stage] for mask, route in zip(masks, routes, strict=True))
 
-        prefix = emit_prefix_check(
-            "firstPacketSize", SIZE, block_requests(stages, 0, 24), plane, "selected.prefix palette",
-        )
+            prefix = emit_prefix_check(
+                "firstPacketSize", SIZE, prefix_requests, plane, "selected.prefix palette",
+            )
+            dependency, data = selector_data(inputs, source, j, mid, projections)
         check = emit_finisher_check(
             "tail", "finisher0", "firstPacketSize", SIZE, "finish 0", "selected.finisherInput palette",
-            "finisherTarget", block_requests(stages, 24, 7), finisher_counts[j],
+            "finisherTarget", tail_requests, finisher_counts[j],
         )
-        dependency, data = selector_data(inputs, source, j, mid, projections)
         packets.append(write(source, name, f"""module
 
 {dependency}public import {MODULE}.Bank

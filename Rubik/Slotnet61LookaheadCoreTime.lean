@@ -18,9 +18,9 @@ def sortCoeff : ℕ := 183 * ((15000 + 2) * 37 + 5)
 def gridCoeff : ℕ := sortCoeff + 1525000
 
 theorem gridTime_le {m d raw floor : ℕ} (hd : d ≤ m)
-    (hu : 0 < integerWidthUnitFor 90112 (m + 1))
+    (hu : 0 < integerWidthUnitFor defaultBits (m + 1))
     (hW : 0 < (176 * integerWidthUnit (m + 1)) ^ 2)
-    (hSort : gridSortTimeFor (fun i => blockWidth i (integerWidthUnitFor 90112 (m + 1)))
+    (hSort : gridSortTimeFor (fun i => blockWidth i (integerWidthUnitFor defaultBits (m + 1)))
       ((176 * integerWidthUnit (m + 1)) ^ 2) (activeDepths m d) ≤ sortCoeff * (m + 1) ^ 2) :
     gridTime (allocate m d raw floor) hd ≤ gridCoeff * (m + 1) ^ 2 := by
   let l := allocate m d raw floor
@@ -117,10 +117,10 @@ theorem wordLimit_le {m d raw floor : ℕ} (hd : d ≤ m) (ht : gridTime (alloca
 
 theorem logarithmic_width {m d raw floor prior : ℕ} (hd : d ≤ m) (hfloor : Fits prior floor) (ht : gridTime (allocate m d raw floor) hd ≤ gridCoeff * (m + 1) ^ 2) :
     wordWidth (allocate m d raw floor) hd prior ≤
-      prior + extraWords.log2 + 179200000265 * ((m + 1).log2 + 1) + 3 := by
+      prior + extraWords.log2 + 1920265 * ((m + 1).log2 + 1) + 3 := by
   let l := allocate m d raw floor
   let bits := (m + 1).log2 + 1
-  let W := prior + extraWords.log2 + 179200000265 * bits + 3
+  let W := prior + extraWords.log2 + 1920265 * bits + 3
   change wordWidth l hd prior ≤ W
   have hsize : wordLimit l hd ≤ floor + extraWords * (m + 1) ^ 2 := wordLimit_le hd ht
   have hx : m + 1 < 2 ^ bits := (Nat.log2_lt (Nat.succ_ne_zero m)).mp (Nat.lt_succ_self _)
@@ -141,15 +141,11 @@ theorem logarithmic_width {m d raw floor prior : ℕ} (hd : d ≤ m) (hfloor : F
     omega
   have hnonzero : wordLimit l hd ≠ 0 := by unfold wordLimit; omega
   have hwLog := (Nat.log2_lt hnonzero).mpr hfit
-  have hu : l.unit ≤ (m + 1).log2 := (Nat.le_mul_of_pos_left _ (by decide : 0 < 90112)).trans
-    (Lookahead.scaled_unit_le_log 90112 (m + 1))
-  have hscore : Scores.wordWidth l.side l.unit ≤ 179200000264 * bits := by
-    unfold Scores.wordWidth Scores.exponent bits
-    change 128 * (1400000000 * l.unit + 1) + 8 * ((m + 1).log2 + 1) + 128 ≤ _
-    omega
+  have hscore : Scores.wordWidth l.side l.unit ≤ 1920264 * bits :=
+    Scores.width_le (Lookahead.scaled_unit_le_log defaultBits (m + 1))
   unfold wordWidth
   change max prior (max ((wordLimit l hd).log2 + 1) (Scores.wordWidth l.side l.unit)) ≤ W
-  have hsW : 179200000264 * bits ≤ W := by unfold W; omega
+  have hsW : 1920264 * bits ≤ W := by unfold W; omega
   exact max_le (ha.trans (Nat.sub_le ..)) (max_le (by omega) (hscore.trans hsW))
 
 end Rubik.Cube.Slotnet61.Lookahead.Core

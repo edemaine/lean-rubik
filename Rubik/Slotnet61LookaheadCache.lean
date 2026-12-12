@@ -221,26 +221,27 @@ private theorem exec_stages {w m d W u table origin : ℕ} (hd : d ≤ m) (x : D
       (stageBase m origin i) i)
     (hwidth : wordWidth m u ≤ w) (hfit : Fits w (cacheStart origin m + 61 * DenseCacheSetup.length m))
     (hcoords : Fits w (m + W)) (hgap : table + 122 * (m + 1) + 2 ≤ cacheStart origin m)
-    (hu : u ≤ m + 1)
+    (hu : defaultBits * u ≤ m + 1)
     (hdone : ∀ i ∉ is, Memory m d W u (weightBase m table i)
       (stageBase m origin i) i x.mem) :
-    ∃ y, ExecWithin w (stagesCode is) x y ((26 * letters + 8400000018) * (m + 1)^2 * is.length + 1) ∧
+    ∃ y, ExecWithin w (stagesCode is) x y ((26 * letters + 90018) * (m + 1)^2 * is.length + 1) ∧
       (∀ i, Memory m d W u (weightBase m table i) (stageBase m origin i) i y.mem) ∧
       ∀ a, (a < table ∨ table + 122 * (m + 1) ≤ a) →
         (a < cacheStart origin m ∨ cacheStart origin m + 61 * DenseCacheSetup.length m ≤ a) →
         y.mem a = x.mem a := by
   have hcost (s : Fin 61) :
-      time m u s ≤ (26 * letters + 8400000018) * (m + 1) ^ 2 := by
+      time m u s ≤ (26 * letters + 90018) * (m + 1) ^ 2 := by
     have hsq : m + 1 ≤ (m + 1) ^ 2 := by rw [pow_two]; exact Nat.le_mul_of_pos_right _ (by omega)
     have hlen : DenseCacheSetup.length m ≤ letters * (m + 1) ^ 2 := by
       have h : m ^ 2 ≤ (m + 1) ^ 2 := Nat.pow_le_pow_left (Nat.le_succ _) _
       unfold DenseCacheSetup.length
       simpa only [pow_two, Nat.mul_assoc, Nat.mul_left_comm, Nat.mul_comm] using Nat.mul_le_mul_left letters h
     have hheight := height_le m u s
-    unfold time exponent
+    have he : exponent u ≤ 15000 * (m + 1) := exponent_bound hu
+    unfold time
     calc
-      _ ≤ 26 * (letters * (m + 1) ^ 2) + 8400000000 * (m + 1) + 11 * (m + 1) + 7 := by omega
-      _ ≤ 26 * (letters * (m + 1) ^ 2) + 8400000018 * (m + 1) ^ 2 := by omega
+      _ ≤ 26 * (letters * (m + 1) ^ 2) + 90000 * (m + 1) + 11 * (m + 1) + 7 := by omega
+      _ ≤ 26 * (letters * (m + 1) ^ 2) + 90018 * (m + 1) ^ 2 := by omega
       _ = _ := by ring
   induction is generalizing x with
   | nil =>
@@ -286,8 +287,8 @@ theorem exec {w m d W u table origin : ℕ} (hd : d ≤ m) (x : Data 2379)
       (stageBase m origin i) i)
     (hwidth : wordWidth m u ≤ w) (hfit : Fits w (cacheStart origin m + 61 * DenseCacheSetup.length m))
     (hcoords : Fits w (m + W)) (hgap : table + 122 * (m + 1) + 2 ≤ cacheStart origin m)
-    (hu : u ≤ m + 1) :
-    ∃ y, ExecWithin w code x y ((1586 * letters + 512400001099) * (m + 1) ^ 2) ∧
+    (hu : defaultBits * u ≤ m + 1) :
+    ∃ y, ExecWithin w code x y ((1586 * letters + 5491099) * (m + 1) ^ 2) ∧
       (∀ s, Memory m d W u (weightBase m table s) (stageBase m origin s) s y.mem) ∧
       ∀ a, (a < table ∨ table + 122 * (m + 1) ≤ a) →
         (a < cacheStart origin m ∨ cacheStart origin m + 61 * DenseCacheSetup.length m ≤ a) →
@@ -299,8 +300,8 @@ theorem exec {w m d W u table origin : ℕ} (hd : d ≤ m) (x : Data 2379)
   · rw [List.length_finRange]
     have hs : 1 ≤ (m + 1)^2 := pow_pos (Nat.succ_pos m) _
     calc
-      _ = (1586 * letters + 512400001098) * (m + 1)^2 + 1 := by ring
-      _ ≤ (1586 * letters + 512400001098) * (m + 1)^2 + (m + 1)^2 := Nat.add_le_add_left hs _
+      _ = (1586 * letters + 5491098) * (m + 1)^2 + 1 := by ring
+      _ ≤ (1586 * letters + 5491098) * (m + 1)^2 + (m + 1)^2 := Nat.add_le_add_left hs _
       _ = _ := by ring
   · exact hm
 

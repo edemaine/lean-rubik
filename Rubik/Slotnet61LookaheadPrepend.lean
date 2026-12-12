@@ -58,7 +58,7 @@ private theorem geometry_width_mono {l : Layout} {w v : ℕ}
 
 set_option maxHeartbeats 1000000 in
 theorem exec {m d raw floor prior r w : ℕ} (hd : d ≤ m) (hm : 488 ≤ m + 1)
-    (hu : 0 < integerWidthUnitFor 90112 (m + 1)) (hBase : 0 < integerWidthUnit (m + 1)) (policy : RoutingPolicy)
+    (hu : 0 < integerWidthUnitFor defaultBits (m + 1)) (hBase : 0 < integerWidthUnit (m + 1)) (policy : RoutingPolicy)
     (rank : EvenWires ≃ Fin letters) (coreBank : Fin 265 → Fin r) (hi : Function.Injective coreBank)
     (p : Data r) (hRegs : (p.comap coreBank).regs = waitingRegs (allocate m d raw floor))
     (hRaw : raw + 24 * (m * m) ≤ floor)

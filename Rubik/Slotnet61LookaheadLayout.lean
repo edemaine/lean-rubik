@@ -17,7 +17,7 @@ open Rubik.Cube.Slotnet61.CoreRAM (Layout packets setupScratchWords)
 attribute [local irreducible] letters OrbitLookup.tableLength RepairRAM.templateWords
 
 def allocate (m d raw floor : ℕ) : Layout :=
-  let u := integerWidthUnitFor 90112 (m + 1)
+  let u := integerWidthUnitFor defaultBits (m + 1)
   let W := (176 * integerWidthUnit (m + 1)) ^ 2
   let routeTable := floor + OrbitLookup.tableLength
   let repairPointers := routeTable + OrbitLookup.tableLength
@@ -40,7 +40,7 @@ def wordWidth (l : Layout) (hd : l.active ≤ l.side) (prior : ℕ) : ℕ :=
   max prior (max ((wordLimit l hd).log2 + 1) (Scores.wordWidth l.side l.unit))
 
 theorem allocate_descriptor_space {m d raw floor : ℕ} (hd : d ≤ m)
-    (hu : 0 < integerWidthUnitFor 90112 (m + 1)) (hW : 0 < (176 * integerWidthUnit (m + 1)) ^ 2) :
+    (hu : 0 < integerWidthUnitFor defaultBits (m + 1)) (hW : 0 < (176 * integerWidthUnit (m + 1)) ^ 2) :
     let l := allocate m d raw floor
     l.repairTable + RepairRAM.templateWords ≤ l.selectorDesc ∧
       l.selectorDesc + (DepthPass.SelectorInit.indices (blocks l)).length * DepthPass.SelectorInit.registers.length ≤ l.gridDesc ∧
@@ -53,7 +53,7 @@ theorem allocate_descriptor_space {m d raw floor : ℕ} (hd : d ≤ m)
   · exact Nat.add_le_add_left (Nat.mul_le_mul_right _ (RepairRAM.items_length_le ..)) _
 
 theorem allocate_space {m d raw floor w : ℕ} (hd : d ≤ m)
-    (hu : 0 < integerWidthUnitFor 90112 (m + 1)) (hW : 0 < (176 * integerWidthUnit (m + 1)) ^ 2)
+    (hu : 0 < integerWidthUnitFor defaultBits (m + 1)) (hW : 0 < (176 * integerWidthUnit (m + 1)) ^ 2)
     (hraw : raw + 24 * (m * m) ≤ floor) :
     Space (allocate m d raw floor) floor hd (wordWidth (allocate m d raw floor) hd w) := by
   let l := allocate m d raw floor
@@ -108,7 +108,8 @@ theorem allocate_space {m d raw floor w : ℕ} (hd : d ≤ m)
     have hi := (default_width_bounds i l.unit).2
     change blockWidth i l.unit + (l.side + 1).log2 + 1 < b
     apply lt_of_lt_of_le _ hscore
-    unfold Scores.wordWidth Scores.exponent
+    change blockWidth i l.unit ≤ Scores.exponent l.unit at hi
+    unfold Scores.wordWidth
     omega
   · omega
   · omega

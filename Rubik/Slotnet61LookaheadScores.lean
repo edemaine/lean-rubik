@@ -53,16 +53,22 @@ theorem on_cast : (on : ℚ) = den * Selection.tilt := by norm_num [on, den, Sel
 
 theorem inverse_cast : (inverse : ℚ) = den / Selection.tilt := by norm_num [inverse, den, Selection.tilt]
 
-def exponent (u : ℕ) : ℕ := 1400000000 * u
+/-- A common score denominator for a strip. Its exponent is linear in
+the encoded bit budget, even when the fixed block size is increased. -/
+def exponent (u : ℕ) : ℕ := rowsPerBit * (defaultBits * u)
+
+theorem exponent_bound {u b : ℕ} (h : defaultBits * u ≤ b) :
+    exponent u ≤ rowsPerBit * b :=
+  Nat.mul_le_mul_left _ h
 
 theorem exponent_le {i : Fin 61} {h u : ℕ} (hh : h ≤ blockWidth i u) :
     h + blockLimit i u ≤ exponent u := by
   have hi := (by decide : ∀ i : Fin 61,
-    (defaultParameters i).width + (defaultParameters i).limit ≤ 1400000000) i
+    (defaultParameters i).width + (defaultParameters i).limit ≤ rowsPerBit * defaultBits) i
   calc
     _ ≤ blockWidth i u + blockLimit i u := Nat.add_le_add_right hh _
     _ = ((defaultParameters i).width + (defaultParameters i).limit) * u := (Nat.add_mul ..).symm
-    _ ≤ _ := Nat.mul_le_mul_right u hi
+    _ ≤ _ := by simpa only [exponent, Nat.mul_assoc] using Nat.mul_le_mul_right u hi
 
 def multiplier (u : ℕ) : ℕ := letters * den ^ exponent u
 
