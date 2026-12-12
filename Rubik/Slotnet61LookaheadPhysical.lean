@@ -4,6 +4,8 @@ public import Rubik.Slotnet61Layout
 public import Rubik.Slotnet61PhysicalRouting
 public import Rubik.Slotnet61Plan
 public import Rubik.Slotnet61LookaheadSplitter
+meta import Rubik.Speffz
+meta import Lean
 import Mathlib.Tactic
 
 /-! Realize the refined splitter and eight-wire finishers. The original
@@ -18,117 +20,195 @@ open Slotnet59 Network
 set_option maxHeartbeats 0
 set_option maxRecDepth 32768
 
+-- Parse the witness once. The kernel checks the resulting moves against
+-- the specified permutations, idle action and length bounds.
+local elab "rowWord% " text:str : term => do
+  let some moves := parseReferenceWord text.getString | throwError "Invalid row word"
+  letI : Lean.ToExpr Axis :=
+    ⟨fun a => Lean.mkConst (match a with | .x => ``Axis.x | .y => ``Axis.y | .z => ``Axis.z),
+      Lean.mkConst ``Axis⟩
+  letI : Lean.ToExpr Angle :=
+    ⟨fun a => Lean.mkConst (match a with
+      | .positive => ``Angle.positive | .negative => ``Angle.negative | .half => ``Angle.half),
+      Lean.mkConst ``Angle⟩
+  return Lean.toExpr moves
+
 def refined24 : OneTurnStage :=
   { (physicalStages[24]'(by rw [physicalStages_length]; decide)) with
-    baseline := appendixWord "D 2R2 D' U L D 2F' D' L' U' D 2F' D' L 2D2 L' 2B2 U' L' 2B2 L U R' 2B R U2 2L U 2L2 U R2 2U' R2 D 2R2 D' R2 B' 2U' B R2"
-    switch := appendixWord "R2 B' 2U B R2 D 2R2 D' R2 2U R2 U' 2L2 U' 2L' U2 R' 2B' R' 2U R2 U' 2B U R2 B' 2U B R2 D 2R2 D' R' 2B2 R"
-    cyclesOff := [[1, 2, 4, 3]]
-    cyclesOn := [[1, 6, 3, 2]] }
+    baseline := rowWord% "D 2R2 D' U L D 2F' D' L' U' D 2F' D' L 2D2 L' 2B2 U' L' 2B2 L U' 2L' U2 R2 2U' R2 L D 2F D' L' D 2R2 D' R2 B' 2U' B R2"
+    switch := rowWord% "R2 B' 2U B R2 D 2R2 D' L D 2F' D' L' R2 2U R2 U2 2L U2 L' D' 2B2 D L U2 2L2 U' L 2F2 L' U' R' 2B' R L' 2B' L"
+    cyclesOff := [[1, 2, 4, 5]]
+    cyclesOn := [[1, 3, 2, 6]] }
 
 def refined25 : OneTurnStage :=
   { (physicalStages[25]'(by rw [physicalStages_length]; decide)) with
-    baseline := appendixWord "L 2U' L2 2U L2 2U' L' R 2B' R' 2F U' L' D' 2F' D L U L' 2F' L 2B U 2B' U' L2 2U2 L' 2B2 L'"
-    switch := appendixWord "L 2B2 L 2U2 L2 U 2B U' 2B' L' 2F L2 2B' L' U 2B U' R D 2B' D' R' L' 2F' L 2B U 2B' U'"
-    cyclesOff := [[3, 7, 4, 6]]
-    cyclesOn := [[0, 3, 4, 1]] }
+    baseline := rowWord% "L 2U' L2 2U L2 2U' L' R 2B' R' 2F U' L' D' 2F' D L U L2 2U L2 R D 2B2 D' R' U' 2R2 U R' 2F' R L2 2U L2"
+    switch := rowWord% "L2 2U' L2 R' 2F R U' 2R2 U R D 2B2 D' R' L2 2U' L 2F' L 2B U 2B' U' L2 2U2 L2"
+    cyclesOff := [[0, 3, 1, 4]]
+    cyclesOn := [[1, 7, 4, 6]] }
+
+def refined26 : OneTurnStage :=
+  { (physicalStages[26]'(by rw [physicalStages_length]; decide)) with
+    baseline := rowWord% "L' R 2U R' F 2D F' L R' 2B' R' 2U2 R2 U 2L2 U 2L2 U 2L2 U R2 2U' R2 B' D' 2R D B R2 2U' R D' 2B' D R"
+    switch := rowWord% "R' D' 2B D R' 2U R2 B' D' 2R' D B R2 2U R2 U' 2L2 U R' 2B R B' D' 2R D B R2 2U' R2 L D 2F' D' L' R' 2B' R L' 2B' L"
+    cyclesOff := [[1, 2, 4, 3]]
+    cyclesOn := [[3, 5, 4, 6]] }
+
+def refined27 : OneTurnStage :=
+  { (physicalStages[27]'(by rw [physicalStages_length]; decide)) with
+    baseline := rowWord% "D' 2F' D U R 2B' R' 2R2 U' L2 2U L2 U 2R2 U' L2 2U L2 U' R' 2F R U"
+    switch := rowWord% "U' R' 2F' R U L2 2U' L2 U 2R2 U' L2 2U' L2 R 2B R' U' R' 2F R U2 2R2 U' L2 2U2 L2"
+    cyclesOff := [[0, 3, 4, 6]]
+    cyclesOn := [[0, 4, 3, 7]] }
+
+def refined28 : OneTurnStage :=
+  { (physicalStages[28]'(by rw [physicalStages_length]; decide)) with
+    baseline := rowWord% "L' R' 2U2 R L2 R' 2U2 R L' U 2L2 U' R2 2U2 R2 2B' U' L' 2B L U L' 2B L R' 2B' D' 2B D R"
+    switch := rowWord% "R' D' 2B' D 2B R L' 2B' L2 D 2F' D' L' R' 2B' R L' 2B' L"
+    cyclesOff := [[1, 3, 2, 6]]
+    cyclesOn := [[1, 6, 2, 5]] }
 
 def refined31 : OneTurnStage :=
   { (physicalStages[31]'(by rw [physicalStages_length]; decide)) with
-    baseline := appendixWord "R B 2U' B' R' D2 2R' D2 U' B2 2L' B2 U' F B 2L' B' F' U2 R B' 2U' B R 2U2 R 2B' R F D2 2R' D2 F' R2 2U' R2 U F 2L F' U' L 2F L' U2 2L2 U 2L2 U R2 2U' R2 L D 2F' D' L'"
-    switch := appendixWord "R D 2F' D' R' 2F R' 2U' R D2 2R 2B2 D2 R2 2U2 R D' 2B2 D R U2 2L' U2 R' 2B' R L D 2F' D' L'"
-    cyclesOff := [[8, 16, 20, 15]]
-    cyclesOn := [[8, 9, 10, 17]] }
+    baseline := rowWord% "R B 2U' B' R' D2 2R' D2 U' B2 2L' B2 U' F B 2L' B' F' U2 R B' 2U' B R 2U2 R2 U2 2L' U2 L' 2B2 L2 D 2F' D' L' R2 B' 2U B R2 D 2R2 D'"
+    switch := rowWord% "U2 2L' U2 R2 2U' R2 2B2 U' F' B 2L B' F U 2B U' 2L U L2 2D' L2 2F2 R D 2F2 D' R' L' 2B' L R' 2B' R"
+    cyclesOff := [[11, 14, 12, 21]]
+    cyclesOn := [[10, 15, 17, 20]] }
 
 def refined32 : OneTurnStage :=
   { (physicalStages[32]'(by rw [physicalStages_length]; decide)) with
-    baseline := appendixWord "U' F' 2L F 2L U R' 2B R B D2 2R D2 B' F2 R2 2U R2 F2 R2 2U R2 U' 2B U R' 2B R U2 2L U2 R D 2F' D' R' 2F R' 2U' R D2 2R 2B2 D2 L D 2F D' L2 2B' L"
-    switch := appendixWord "U' 2B' U R2 2U' R 2B R D2 2B2 2R' D2 R' 2U R 2F' R D 2F D' R B' 2U B R2 D 2R2 D'"
-    cyclesOff := [[8, 10, 20, 18]]
-    cyclesOn := [[12, 19, 21, 16]] }
+    baseline := rowWord% "U' F' 2L F 2L U R' 2B R B D2 2R D2 B' F2 R2 2U R2 F2 L 2F' L' D2 2R' D2 F' R2 2U' R2 F U' F' 2L F B' 2L' B U 2B' L' 2B2 L2 D 2F2 D' L'"
+    switch := rowWord% "L D 2F D' L' D2 2B2 2R' D2 R' 2U R 2F' R D 2F D' R' U' 2L2 U R2 2U' R 2B R"
+    cyclesOff := [[10, 16, 21, 12]]
+    cyclesOn := [[11, 20, 19, 12]] }
+
+def refined33 : OneTurnStage :=
+  { (physicalStages[33]'(by rw [physicalStages_length]; decide)) with
+    baseline := rowWord% "U F 2L2 F' U' R' 2U' R D 2F D' 2B U2 B2 2L' B2 U2 R2 2U2 R2 2F R D 2F' D' R' U' 2L2 U R2 2U' B' 2U B R2 D 2R2 D' L' 2B L' 2F2 L2 R2 B 2U' B' R2 2B' L' F 2D2 F' L D2 2R' D2"
+    switch := rowWord% "L D 2F D' L' 2B2 U' F' B 2L B' F U 2B U' 2L U L2 2D' L2 2F2 R D 2F2 D' R' L' D' 2B D L U' 2B' U R' 2B R L' 2B L"
+    cyclesOff := [[10, 12, 15, 19]]
+    cyclesOn := [[8, 16, 17, 18]] }
+
+def refined34 : OneTurnStage :=
+  { (physicalStages[34]'(by rw [physicalStages_length]; decide)) with
+    baseline := rowWord% "L' F2 2D F2 L 2B' R' 2B R F D 2R2 D' F' U2 2L U2 R2 2U R2 U 2L U' D 2R2 D' R2 B' 2U' B R2 L' 2B' L R' 2B' R D2 2B2 2R' D2 R' 2U R 2F' R D 2F D' R2 2B2 R"
+    switch := rowWord% "D2 2R D2 L' F 2D2 F' L 2B R2 B 2U B' R2 L2 2F2 L2 U' 2B' U R2 2U' R2 L' 2B' L"
+    cyclesOff := [[8, 9, 10, 16]]
+    cyclesOn := [[12, 19, 18, 21]] }
 
 def refined40 : OneTurnStage :=
   { (physicalStages[40]'(by rw [physicalStages_length]; decide)) with
-    baseline := appendixWord "2B2 U2 B' 2R B U2 R2 B' 2D B R2 U 2R2 U' L2 2U' L2 2B2 U2 B' 2R B U2 R2 B' 2D B R' 2B2 R' L2 2U L2 U 2R2 U'"
-    switch := appendixWord "U 2R2 U' L2 2U' L2 R 2B2 R B' 2D' B R2 U2 B' 2R' B U2 2B2 L2 2U L2 U 2R2 2B' U'"
+    baseline := rowWord% "2B2 U2 B' 2R B U2 R2 B' 2D B R2 U 2R2 U' L2 2U' L2 2B2 U2 B' 2R B U2 R2 B' 2D B R' 2B2 R' L2 2U L2 U 2R2 U'"
+    switch := rowWord% "U 2R2 U' L2 2U' L2 R 2B2 R B' 2D' B R2 U2 B' 2R' B U2 2B2 L2 2U L2 U 2R2 2B' U'"
     cyclesOff := [[10, 17, 16, 13]]
     cyclesOn := [[11, 17, 16, 14]] }
 
 def refined43 : OneTurnStage :=
   { (physicalStages[43]'(by rw [physicalStages_length]; decide)) with
-    baseline := appendixWord "R2 B' 2U B R2 D 2R2 D' R2 B' 2U B R2 D 2R2 D' R' 2B R D2 2B2 2R' D2 R' 2U R 2F' R D 2F D' R2 2B' R"
-    switch := appendixWord "R' 2B R U2 2L' U2 R' 2B' R D 2F' D 2R' D2 F2 R' 2U' R F2 2B' R' 2U R 2B U' 2L U L D 2F D' L2 2B L"
+    baseline := rowWord% "R2 B' 2U B R2 D 2R2 D' R2 B' 2U B R2 D 2R2 D' R' 2B R D2 2B2 2R' D2 R' 2U R 2F' R D 2F D' R2 2B' R"
+    switch := rowWord% "R2 2U R2 U' 2L2 U L' F2 2D F2 L 2B' L2 B' 2D B L2 U2 2L' U2 D 2F D' L' 2B' L U' 2L2 U R2 2U' R 2B R"
     cyclesOff := [[16, 18, 23, 21]]
-    cyclesOn := [[9, 21, 20, 16]] }
+    cyclesOn := [[9, 18, 20, 23]] }
 
 def refined44 : OneTurnStage :=
   { (physicalStages[44]'(by rw [physicalStages_length]; decide)) with
-    baseline := appendixWord "L' F2 2D F2 L 2B' L2 B' 2D B L2 U2 2L' U2 D 2F D' R' 2B' R U' 2B' U R2 2U' R 2B2 R L' 2B' L"
-    switch := appendixWord "L D 2F' D' L 2F2 L2 R2 B 2U' B' R2 2B' L' F 2D2 F' L D2 2R' D2 U' 2L2 U R2 2U' R 2B' R"
-    cyclesOff := [[11, 12, 23, 14]]
+    switch := rowWord% "L D 2F' D' L' R' 2B' R L2 2F2 L2 R2 B 2U' B' R2 2B' L' F 2D2 F' L D2 2R' D2 L' 2B L"
     cyclesOn := [[11, 15, 12, 19]] }
 
 def refined45 : OneTurnStage :=
   { (physicalStages[45]'(by rw [physicalStages_length]; decide)) with
-    baseline := appendixWord "D2 2B2 2R' D2 R' 2U R 2F' R D 2F D' R2 2B R L' 2B' D' 2B' D L U' 2L2 U R' 2B' R"
-    switch := appendixWord "L' D' 2B' D L U' 2L2 U L' 2B' L R' 2B R"
-    cyclesOff := [[12, 16, 15, 14]]
+    baseline := rowWord% "D2 2B2 2R' D2 R' 2U R 2F' R D 2F D' R' L' 2B' L"
+    switch := rowWord% "U' 2B U L' D' 2B' D L R' D' 2B2 D R' 2U2 R2"
+    cyclesOff := [[12, 16, 23, 15]]
     cyclesOn := [[15, 21, 16, 23]] }
 
 def refined46 : OneTurnStage :=
   { (physicalStages[46]'(by rw [physicalStages_length]; decide)) with
-    baseline := appendixWord "L R' 2U R L' 2B2 U B 2R2 B' U' R' 2D R U' 2F' U L 2B' L' U 2R2 U' L2 2U' L2 D2 2L2 D2 L D 2B2 D' L'"
-    switch := appendixWord "U 2B' U' L2 2U L2 R 2B R' L 2B L' R 2B' R'"
-    cyclesOff := [[10, 22, 23, 14]]
-    cyclesOn := [[10, 17, 13, 23]] }
+    baseline := rowWord% "L R' 2U R L' 2B2 U B 2R2 B' U' R' 2D R U' 2F' U R 2B R' L 2B' L 2U' L2 U 2B U' L 2B L'"
+    switch := rowWord% "L 2B' L 2U L2 U 2R2 U' R 2B' R'"
+    cyclesOff := [[10, 23, 14, 13]] }
 
 def refined47 : OneTurnStage :=
   { (physicalStages[47]'(by rw [physicalStages_length]; decide)) with
-    baseline := appendixWord "U F 2R F' U' R2 2B R' 2D2 R' F' R2 2D R2 F B' D2 2L D2 B U 2B U' L 2B' L' U 2B U'"
-    switch := appendixWord "U 2B' U' L 2B L' U 2B2 U' L2 2U2 L2"
-    cyclesOff := [[8, 14, 9, 12]]
-    cyclesOn := [[8, 9, 11, 14]] }
+    baseline := rowWord% "U F 2R F' U' R2 2B R' 2D2 R' F' R2 2D R2 F B' D2 2L D2 B U 2B U' R2 B' 2D' B R2 U2 B' 2R' B U2 2B2 U 2B U' L 2B L' R 2B' R'"
+    switch := rowWord% "R 2B R' L 2B' L' U 2B' U' 2B2 U2 B' 2R B U2 R2 B' 2D B R2 U 2B' U' L 2B' L' U 2B U' L 2B' L' U 2B U'"
+    cyclesOff := [[9, 13, 12, 10]]
+    cyclesOn := [[8, 14, 9, 11]] }
 
 def refined48 : OneTurnStage :=
   { (physicalStages[48]'(by rw [physicalStages_length]; decide)) with
-    baseline := appendixWord "R 2U' R 2F R2 F' R2 B' 2U2 B R2 F U2 2L' U2 L' 2D 2B' L U L 2F2 L' U' L' 2B L R' 2B R"
-    switch := appendixWord "R' 2B' R L' 2B' L U L 2F2 L' U' L' 2B L U' 2B' U R' D' 2B' D R L D 2F D' L' U' 2B' U R2 2U' R 2B R"
-    cyclesOff := [[9, 10, 15, 14]]
-    cyclesOn := [[8, 9, 12, 10]] }
+    baseline := rowWord% "R 2U' R 2F R2 F' R2 B' 2U2 B R2 F U2 2L' U2 L' 2D L U' 2B' U L' D' 2B2 D L D 2R2 D' R2 B' 2U' B 2U R2 U' 2L2 U"
+    switch := rowWord% "U' 2L2 U R2 2U' B' 2U B R2 D 2R2 D' L' D' 2B2 D L U' 2B U L' 2B' L U L 2F2 L' U' L' 2B L R' 2B' D' 2B D R"
+    cyclesOff := [[8, 14, 12, 10]]
+    cyclesOn := [[9, 15, 14, 10]] }
+
+def refined49 : OneTurnStage :=
+  { (physicalStages[49]'(by rw [physicalStages_length]; decide)) with
+    baseline := rowWord% "U 2R U' D2 2L D2 F' D 2L' D' F R' 2D' R 2B R D 2B' D' R' U 2B U' R' B 2D' B' R D2 2L D 2F' D U R 2B' R' 2R2 U'"
+    switch := rowWord% "U 2R2 R 2B R' U' D' 2F D' 2L' D2 R' B 2D B' R U 2B' U' R 2B D 2B2 D' R' L 2B L'"
+    cyclesOff := [[9, 12, 10, 11]]
+    cyclesOn := [[9, 13, 14, 10]] }
+
+def refined50 : OneTurnStage :=
+  { (physicalStages[50]'(by rw [physicalStages_length]; decide)) with
+    baseline := rowWord% "U' 2L' U 2B' R' 2U' R 2B F2 R' 2U R F2 D2 2R D' 2F D' L' 2D' L U2 2L U2 F' R2 B' 2U2 B R2 F R2 2F' R' 2U R' L' D' 2B D L U' 2B' U L D 2F' D' L'"
+    switch := rowWord% "L D 2F D' L' U' 2B U L' D' 2B' D L R 2U' R 2F R2 F' R2 B' 2U2 B R2 F U2 2L' U2 L' 2D 2B L R' 2B R"
+    cyclesOff := [[8, 9, 11, 14]]
+    cyclesOn := [[9, 12, 11, 10]] }
+
+def refined51 : OneTurnStage :=
+  { (physicalStages[51]'(by rw [physicalStages_length]; decide)) with
+    baseline := rowWord% "R2 B' 2D2 B R2 L 2U2 F 2U' F' L' U2 2R U2 R' 2D2 R D 2B' D' R 2B2 R' L 2B' L' U 2B' U'"
+    switch := rowWord% "U 2B U' L 2B L' R 2B2 R' U 2B' U' D2 2L' D2 R' B 2D B' R2 2B R' D2 2L D2 R 2B' R'"
+    cyclesOff := [[8, 11, 14, 9]]
+    cyclesOn := [[8, 14, 11, 13]] }
 
 def refined54 : OneTurnStage :=
   { (physicalStages[54]'(by rw [physicalStages_length]; decide)) with
-    baseline := appendixWord "L F2 2U2 F2 L' B D2 2L' D2 B' F' D 2L2 D' F L2 B 2U B' L2 2F2 U' 2R2 U L2 2U' L' 2U L' 2B' B' D 2L D' B R2 B' 2D B R' D 2B' D' R' L 2B' L'"
-    switch := appendixWord "L 2B L' R D 2B D' R B' 2D' B R2 B' D 2L' D' B 2B L 2U' L 2U L2 R 2B' R' U 2B2 U' R' B 2D' B' R D2 2L D2 R 2B R' D2 2L D2"
+    baseline := rowWord% "L F2 2U2 F2 L' B D2 2L' D2 B' F' D 2L2 D' F L2 B 2U B' L2 2F2 U' 2R2 U L2 2U' L' 2U L' 2B' B' D 2L D' B R2 B' 2D B R' D 2B' D' R' L 2B' L'"
+    switch := rowWord% "L 2B L' R D 2B D' R B' 2D' B R2 B' D 2L' D' B 2B L 2U' L 2U L2 R' B 2D' B' R2 2B' R' U 2B2 U' R 2B R'"
     cyclesOff := [[17, 22, 19, 18]]
-    cyclesOn := [[16, 17, 21, 23]] }
+    cyclesOn := [[16, 23, 21, 17]] }
 
 def refined55 : OneTurnStage :=
   { (physicalStages[55]'(by rw [physicalStages_length]; decide)) with
-    baseline := appendixWord "L2 2F L2 U' 2L2 U R B 2U' B' R' 2B' L' F' 2D2 F L U2 B 2L B' U2 L' D' 2B2 D L U' 2B U L' 2B L"
-    switch := appendixWord "L' 2B' L U' 2B' U L' D' 2B2 D 2B L R' 2B D' 2B D R"
-    cyclesOff := [[16, 19, 21, 23]]
-    cyclesOn := [[17, 21, 20, 19]] }
+    baseline := rowWord% "L2 2F L2 U' 2L2 U R B 2U' B' R' 2B' L' F' 2D2 F L U2 B 2L B' U2 L' D' 2B2 D L U' 2B U R' D' 2B2 D R' 2U2 R2"
+    switch := rowWord% "R2 2U2 R D' 2B2 D R U' 2B' U L' D' 2B2 D 2B L2 D 2F' D' L2 2B L"
+    cyclesOff := [[16, 17, 19, 20]]
+    cyclesOn := [[17, 20, 21, 23]] }
 
 def refined56 : OneTurnStage :=
   { (physicalStages[56]'(by rw [physicalStages_length]; decide)) with
-    baseline := appendixWord "2B2 L 2U' L' F D2 2L' D2 F' B' D' 2L D B R2 2D' R' D 2B D' R' U 2B' U'"
-    switch := appendixWord "U 2B U' R D 2B' D' R' L2 2U2 L2 R D 2B2 D' R' D2 2L2 D2"
-    cyclesOff := [[17, 18, 23, 22]]
-    cyclesOn := [[17, 23, 21, 19]] }
+    baseline := rowWord% "2B2 L 2U' L' F D2 2L' D2 F' B' D' 2L D B R2 2D' R2 U 2R2 U' L2 2U' L2 2B2 U2 B' 2R B U2 R2 B' 2D B R2 L2 2U L2"
+    switch := rowWord% "L2 2U' L2 R2 B' 2D' B R2 U2 B' 2R' B U2 2B2 L2 2U L2 U 2R2 U' R D 2B D' R' U 2B' U' L 2B L' R 2B' R'"
+    cyclesOff := [[16, 22, 21, 19]]
+    cyclesOn := [[17, 19, 23, 21]] }
 
 def refined57 : OneTurnStage :=
   { (physicalStages[57]'(by rw [physicalStages_length]; decide)) with
-    baseline := appendixWord "D' 2F' D R2 2D R2 2B' L F 2U2 F' L' D2 2L' D2 U 2R2 R 2B R' U' D' 2F D U 2B' U' R 2B' R'"
-    switch := appendixWord "R 2B R' U 2B U' D' 2F' D U R 2B' R' 2R2 U' L2 2U2 L' 2B L' U' R' 2F' R L' 2F' L U"
-    cyclesOff := [[17, 22], [18, 19]]
-    cyclesOn := [[18, 22], [19, 21]] }
+    baseline := rowWord% "D' 2F' D R2 2D R2 2B' L F 2U2 F' L' D2 2L' D2 U 2R2 U' L2 2U' L2 2B2 U2 B' 2R B U2 R2 B' 2D B R2 L2 2U L2 U' L' 2F' L U"
+    switch := rowWord% "U' L' 2F L U L2 2U' L2 R2 B' 2D' B R2 U2 B' 2R' B U2 2B2 L2 2U L2 U 2R2 2B U' 2B' L' 2F L U' L' 2F L U L 2B L'"
+    cyclesOff := [[16, 17], [22, 23]]
+    cyclesOn := [[17, 23], [18, 21]] }
+
+def refined58 : OneTurnStage :=
+  { (physicalStages[58]'(by rw [physicalStages_length]; decide)) with
+    baseline := rowWord% "D' 2B2 D R B' 2U' B R' 2F L F' 2D2 F L' U2 B 2L B' U2 D 2R2 D' R2 B' 2U' B R2 L' 2B' L R2 2U R2 B' D' 2R' D B R' 2B R"
+    switch := rowWord% "R' 2B' R B' D' 2R D B R2 2U' R2 L' 2B L R2 B' 2U B R2 D 2R2 D' L' D' 2B2 D L U2 2L2 U2 L' 2B' L"
+    cyclesOff := [[16, 19, 18, 23]]
+    cyclesOn := [[17, 23, 20, 21]] }
 
 /-- Reuse the original physical schedule away from the listed positions. -/
 def replacements : List (Nat × OneTurnStage) :=
   [(24, refined24),
    (25, refined25),
+   (26, refined26),
+   (27, refined27),
+   (28, refined28),
    (31, refined31),
    (32, refined32),
+   (33, refined33),
+   (34, refined34),
    (40, refined40),
    (43, refined43),
    (44, refined44),
@@ -136,10 +216,14 @@ def replacements : List (Nat × OneTurnStage) :=
    (46, refined46),
    (47, refined47),
    (48, refined48),
+   (49, refined49),
+   (50, refined50),
+   (51, refined51),
    (54, refined54),
    (55, refined55),
    (56, refined56),
-   (57, refined57)]
+   (57, refined57),
+   (58, refined58)]
 
 def refinedStageAt (i : Fin 61) : OneTurnStage :=
   ((replacements.find? (fun r => r.1 == i.val)).map Prod.snd).getD (Slotnet61.stageAt i)
@@ -157,6 +241,8 @@ private theorem refinedStageAt_property (P : OneTurnStage → Prop)
   | none => exact hold i
   | some r => exact hnew r (List.mem_of_find?_eq_some h)
 
+-- Keep the three checks from expanding the same move words concurrently.
+set_option Elab.async false in
 private theorem replacementChecks :
     replacements.all (fun r => r.2.checkReference) = true := by
   -- Keep each permutation check separate to bound the kernel's working set.
@@ -164,8 +250,12 @@ private theorem replacementChecks :
   repeat' apply And.intro
   all_goals decide +kernel
 
+set_option Elab.async false in
 private theorem replacementIdle :
-    replacements.all (fun r => checkIdle r.2) = true := by decide +kernel
+    replacements.all (fun r => checkIdle r.2) = true := by
+  simp only [replacements, List.all_cons, Bool.and_eq_true]
+  repeat' apply And.intro
+  all_goals decide +kernel
 
 private theorem refinedStages_checked (t : OneTurnStage) (ht : t ∈ refinedStages) :
     t.checkReference = true := by
@@ -249,7 +339,9 @@ theorem map_refinedStageNumber : refinedStages.map refinedStageNumber = List.fin
 
 private theorem replacementLimits :
     replacements.all (fun r => decide (r.2.baseline.length ≤ 64 ∧ r.2.switch.length ≤ 52)) = true := by
-  decide +kernel
+  simp only [replacements, List.all_cons, Bool.and_eq_true]
+  repeat' apply And.intro
+  all_goals decide +kernel
 
 theorem refinedStage_limits (i : Fin 61) :
     (refinedStageAt i).baseline.length ≤ 64 ∧ (refinedStageAt i).switch.length ≤ 52 :=
