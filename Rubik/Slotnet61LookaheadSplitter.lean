@@ -2,7 +2,7 @@ module
 
 public import Rubik.Slotnet61Routing
 
-/-! The 16-wire splitter used by the checked lookahead schedule. -/
+/-! The 16-wire splitter and eight-wire finishers of the lookahead schedule. -/
 
 @[expose] public section
 
@@ -28,10 +28,23 @@ def refinedSplit16 : List (SwapOptions 16) := [
   chooseSwaps [(3, 14), (3, 8), (3, 11)] [(1, 11), (1, 3), (1, 14)],
   chooseSwaps [(8, 10), (8, 15), (8, 13)] [(1, 10), (1, 13), (1, 12)],
   chooseSwaps [(0, 3), (0, 4), (0, 8)] [(3, 7), (3, 4), (3, 11)],
-  chooseSwaps [(1, 7), (1, 4), (1, 8)] [(1, 7), (1, 13), (1, 8)],
+  chooseSwaps [(0, 7), (0, 4), (0, 8)] [(7, 13), (7, 8), (7, 15)],
   chooseSwaps [(2, 15), (2, 5), (2, 3)] [(2, 15), (2, 5), (2, 9)]]
 
 theorem refinedSplit16_coverage :
     binaryReachable refinedSplit16 255#16 = weightBitmap 16 8 := by decide +kernel
+
+/-- Change the first switch of the last finisher. This changes which six
+palettes require the other branch, while preserving all six later stages. -/
+def refinedFinishThird : List (SwapOptions 8) :=
+  chooseSwaps [(3, 7), (3, 6), (3, 5)] [(1, 6), (1, 3), (1, 2)] :: finishThird.tail
+
+def refinedFinish (g : Fin 3) : List (SwapOptions 8) :=
+  if g = 2 then refinedFinishThird else finish g
+
+theorem refinedFinish_coverage (g : Fin 3) :
+    binaryReachable (refinedFinish g) 15#8 = weightBitmap 8 4 := by
+  revert g
+  decide +kernel
 
 end Rubik.Cube.Slotnet61.Lookahead

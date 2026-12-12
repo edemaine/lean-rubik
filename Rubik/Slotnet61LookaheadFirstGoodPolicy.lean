@@ -24,13 +24,13 @@ private theorem refinedSplit_reorders (q : RightColoring)
   apply (r.applyColors_reorders q.property).restrict secondFlag secondLeftFlag secondRightFlag
   exact pack_inj ((r.pack_applyColors secondFlag q.val rfl).trans (by decide))
 
-private def preferredFinisher (g : Fin 3) (x : FourMask) : Route (finish g) x.val 15#8 :=
-  ((rankedRoutes 15#8 1 (finish g) [if g = 0 then -1 else 1] x.val).head?).getD
-    (Route.greedy _ _ _ (routes_of_binaryReachable_eq (finishChecked g) x.property))
+private def preferredFinisher (g : Fin 3) (x : FourMask) : Route (refinedFinish g) x.val 15#8 :=
+  ((rankedRoutes 15#8 1 (refinedFinish g) [if g = 0 then -1 else 1] x.val).head?).getD
+    (Route.greedy _ _ _ (routes_of_binaryReachable_eq (refinedFinish_coverage g) x.property))
 
 private theorem preferredFinisher_sorts (g : Fin 3) {a b : Color} (hab : a ≠ b)
     (q : PairColoring a b) :
-    evalOptions (colorStages (finish g)) (preferredFinisher g (pairMask hab q)).word q.val =
+    evalOptions (colorStages (refinedFinish g)) (preferredFinisher g (pairMask hab q)).word q.val =
       pairTarget a b := by
   rw [evalOptions_colorStages]
   exact sort_pair_of_mask hab q _ (preferredFinisher g (pairMask hab q)).routes
@@ -77,8 +77,8 @@ private theorem colorStages_append {n : Nat} (a b : List (SwapOptions n)) :
 
 private def refinedTailStages : List (Bool → Equiv.Perm (Fin 16 → Color)) :=
   colorStages refinedSplit16 ++
-    ((colorStages (finish 1)).map (fun t b => onLeft (m := 8) (t b)) ++
-    ((colorStages (finish 2)).map (fun t b => onRight (n := 8) (t b))))
+    ((colorStages (refinedFinish 1)).map (fun t b => onLeft (m := 8) (t b)) ++
+    ((colorStages (refinedFinish 2)).map (fun t b => onRight (n := 8) (t b))))
 
 private theorem proposal_stages :
     colorStages refinedOptions = colorStages split24 ++
@@ -86,8 +86,8 @@ private theorem proposal_stages :
         (refinedTailStages.map (fun t b => onRight (n := 8) (t b)))) := by
   rw [packetStages_color]
   change colorStages (split24 ++ (finish 0).map (liftOptions (Fin.castAdd 16))) ++
-    (colorStages (refinedSplit16 ++ (finish 1).map (liftOptions (Fin.castAdd 8)) ++
-      (finish 2).map (liftOptions (Fin.natAdd 8)))).map _ = _
+    (colorStages (refinedSplit16 ++ (refinedFinish 1).map (liftOptions (Fin.castAdd 8)) ++
+      (refinedFinish 2).map (liftOptions (Fin.natAdd 8)))).map _ = _
   simp only [refinedTailStages, colorStages_append, colorStages_lift_left,
     colorStages_lift_right, List.append_assoc]
 
@@ -107,8 +107,8 @@ theorem SplitterProposal.sorts {q : BalancedColoring} (p : SplitterProposal q) :
   let b := leftFinisher p
   let c := rightFinisher p
   let X := colorStages (finish 0)
-  let Y := colorStages (finish 1)
-  let Z := colorStages (finish 2)
+  let Y := colorStages (refinedFinish 1)
+  let Z := colorStages (refinedFinish 2)
   have hA : evalOptions X a (firstLeft q f) = pairTarget 0 1 :=
     preferredFinisher_sorts 0 (by decide) ⟨_, (firstSplit_reorders q f).1⟩
   have hB : evalOptions Y b (s.applyColors r.val ∘ Fin.castAdd 8) = pairTarget 2 3 :=

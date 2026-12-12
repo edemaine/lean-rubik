@@ -3,7 +3,7 @@ module
 public import Rubik.Slotnet61LookaheadGroupedPlanes
 import Mathlib.Tactic
 
-/-! A bank of splitters indexed by cut alone serves all 4,900 pairs of palettes.
+/-! Eight splitter slots per cut serve all 4,900 pairs of palettes.
 The split certifies the group and ordinal of each output wire. -/
 
 @[expose] public section
@@ -31,18 +31,6 @@ theorem select8Strict_bit (a b c : Nat) (f : Fin 8 → Nat) (i : Nat) :
     (select8Strict a b c f).testBit i =
       (f (slot (a.testBit i) (b.testBit i) (c.testBit i))).testBit i := by
   simpa only [select8Strict, forceNat_eq, selectStrict_eq, select8] using select8_bit a b c f i
-
-def slot9 (a b c d : Bool) : Fin 9 :=
-  if d then 8 else (slot a b c).castSucc
-
-def select9 (a b c d : Nat) (f : Fin 9 → Nat) : Nat :=
-  selectStrict d (select8Strict a b c fun k => f k.castSucc) (f 8)
-
-theorem select9_bit (a b c d : Nat) (f : Fin 9 → Nat) (i : Nat) :
-    (select9 a b c d f).testBit i =
-      (f (slot9 (a.testBit i) (b.testBit i) (c.testBit i) (d.testBit i))).testBit i := by
-  simp only [select9, selectStrict_eq, testBit_selectPlane, select8Strict_bit, slot9]
-  cases d.testBit i <;> rfl
 
 def lane (z : Fin paletteSize) (x : Fin coarseSecondSize) : Fin secondPacketSize :=
   secondLanes (z, x)
@@ -105,9 +93,9 @@ def tagged (k : Fin 3) : Nat :=
   cutPlanes (fun i => i.testBit k.val) (fun i => i.testBit k.val)
 
 structure Bank where
-  split : Fin 9 → List Nat
-  label : Fin 9 → Fin 3 → Fin 16 → Nat
-  selector : Fin 4 → Nat
+  split : Fin 8 → List Nat
+  label : Fin 8 → Fin 3 → Fin 16 → Nat
+  selector : Fin 3 → Nat
 
 structure Bank.Prepared (b : Bank) : Prop where
   length_eq : ∀ s, (b.split s).length = 16
@@ -115,17 +103,17 @@ structure Bank.Prepared (b : Bank) : Prop where
   labels_eq : ∀ s k, runPacked coarseSecondSize refinedSplit16 (b.split s) (tagged k) =
     encodePlanes coarseSecondSize (b.label s k)
 
-theorem Bank.Prepared.withSelector {b : Bank} (h : b.Prepared) (p : Fin 4 → Nat) :
+theorem Bank.Prepared.withSelector {b : Bank} (h : b.Prepared) (p : Fin 3 → Nat) :
     ({b with selector := p} : Bank).Prepared :=
   ⟨h.length_eq, h.marked_eq, h.labels_eq⟩
 
-def Bank.choose (b : Bank) (i : Nat) : Fin 9 :=
-  slot9 ((b.selector 0).testBit i) ((b.selector 1).testBit i)
-    ((b.selector 2).testBit i) ((b.selector 3).testBit i)
+def Bank.choose (b : Bank) (i : Nat) : Fin 8 :=
+  slot ((b.selector 0).testBit i) ((b.selector 1).testBit i)
+    ((b.selector 2).testBit i)
 
 def Bank.prefix (b : Bank) : List Nat :=
   List.ofFn fun k : Fin 16 =>
-    select9 (b.selector 0) (b.selector 1) (b.selector 2) (b.selector 3)
+    select8Strict (b.selector 0) (b.selector 1) (b.selector 2)
       (fun s => broadcast ((b.split s)[k.val]?.getD 0))
 
 theorem Bank.prefix_length (b : Bank) : b.prefix.length = 16 := by simp [Bank.prefix]
@@ -137,15 +125,15 @@ theorem Bank.laneWord_prefix {b : Bank} (hb : b.Prepared) (z : Fin paletteSize) 
   · intro k hk hl
     have hh : k < (b.split (b.choose (lane z x).val)).length := by
       simpa only [laneWord, List.length_map] using hl
-    simp only [laneWord, List.getElem_map, Bank.prefix, List.getElem_ofFn, select9_bit,
+    simp only [laneWord, List.getElem_map, Bank.prefix, List.getElem_ofFn, select8Strict_bit,
       broadcast_bit]
     change ((b.split (b.choose (lane z x).val))[k]?.getD 0).testBit x.val = _
     rw [List.getElem?_eq_getElem hh, Option.getD_some]
 
 def Bank.selectedLabel (b : Bank) (side : Bool) (k : Fin 3) : Nat :=
   let w := secondPacketSize
-  select9 (repeatBlock w (b.selector 0) 8) (repeatBlock w (b.selector 1) 8)
-    (repeatBlock w (b.selector 2) 8) (repeatBlock w (b.selector 3) 8)
+  select8Strict (repeatBlock w (b.selector 0) 8) (repeatBlock w (b.selector 1) 8)
+    (repeatBlock w (b.selector 2) 8)
     (fun s => encodePlanes (n := 8) w fun i => broadcast (b.label s k (sideWire side i)))
 
 theorem Bank.selectedLabel_lane (b : Bank) (side : Bool) (k : Fin 3)
@@ -154,7 +142,7 @@ theorem Bank.selectedLabel_lane (b : Bank) (side : Bool) (k : Fin 3)
       (b.label (b.choose (lane z x).val) k (sideWire side i)).testBit x.val := by
   have h := congrFun (readLane_encodePlanes (lane z x).isLt
     (fun i : Fin 8 => broadcast (b.label (b.choose (lane z x).val) k (sideWire side i)))) i
-  simp only [Bank.selectedLabel, readLane, select9_bit, repeatBlock_testBit (lane z x).isLt,
+  simp only [Bank.selectedLabel, readLane, select8Strict_bit, repeatBlock_testBit (lane z x).isLt,
     ite_eq_left i.isLt, Bank.choose]
   exact h.trans (broadcast_bit _ z x)
 

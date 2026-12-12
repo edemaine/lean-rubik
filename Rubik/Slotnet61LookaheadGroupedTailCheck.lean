@@ -19,7 +19,7 @@ def sideColor (side bit : Bool) : Color :=
   if bit then sideFirst side else sideSecond side
 
 def sideFinish (side : Bool) : List (SwapOptions 8) :=
-  finish (if side then 2 else 1)
+  refinedFinish (if side then 2 else 1)
 
 def sideTarget : Nat :=
   targetPlanes secondPacketSize fun i : Fin 8 => decide (i.val < 4)
@@ -126,10 +126,10 @@ private theorem finish_side {b : Bank} (hb : b.Prepared) (j z : Fin paletteSize)
 private theorem stages_eq :
     colorStages secondPacketStages =
       colorStages refinedSplit16 ++
-        (colorStages (finish 1)).map (fun s bit => onLeft (m := 8) (s bit)) ++
-        (colorStages (finish 2)).map (fun s bit => onRight (n := 8) (s bit)) := by
-  change colorStages (refinedSplit16 ++ (finish 1).map (liftOptions (Fin.castAdd 8)) ++
-    (finish 2).map (liftOptions (Fin.natAdd 8))) = _
+        (colorStages (refinedFinish 1)).map (fun s bit => onLeft (m := 8) (s bit)) ++
+        (colorStages (refinedFinish 2)).map (fun s bit => onRight (n := 8) (s bit)) := by
+  change colorStages (refinedSplit16 ++ (refinedFinish 1).map (liftOptions (Fin.castAdd 8)) ++
+    (refinedFinish 2).map (liftOptions (Fin.natAdd 8))) = _
   simp only [show ∀ (a b : List (SwapOptions 16)),
     colorStages (a ++ b) = colorStages a ++ colorStages b from fun _ _ => List.map_append,
     colorStages_lift_left, colorStages_lift_right]
@@ -152,14 +152,14 @@ theorem Bank.valid {b : Bank} (hb : b.Prepared) (j : Fin paletteSize) {left righ
   let c : Fin 8 → Color := separated ∘ Fin.natAdd 8
   have ha := finish_side hb j z x false left hleft
   have hc := finish_side hb j z x true right hright
-  change eval colorSwap (chosenSwaps (finish 1) l) a = pairTarget 2 3 at ha
-  change eval colorSwap (chosenSwaps (finish 2) r) c = pairTarget 4 5 at hc
+  change eval colorSwap (chosenSwaps (refinedFinish 1) l) a = pairTarget 2 3 at ha
+  change eval colorSwap (chosenSwaps (refinedFinish 2) r) c = pairTarget 4 5 at hc
   have hp : p.length = (colorStages refinedSplit16).length := by
     rw [show (colorStages refinedSplit16).length = 16 by decide]
     simp [p, laneWord, b.prefix_length]
   have hlen : l.length =
-      ((colorStages (finish 1)).map (fun s bit => onLeft (m := 8) (s bit))).length := by
-    rw [show ((colorStages (finish 1)).map (fun s bit => onLeft (m := 8) (s bit))).length = 7 by decide]
+      ((colorStages (refinedFinish 1)).map (fun s bit => onLeft (m := 8) (s bit))).length := by
+    rw [show ((colorStages (refinedFinish 1)).map (fun s bit => onLeft (m := 8) (s bit))).length = 7 by decide]
     simp [l, laneWord, hl]
   change eval colorSwap (chosenSwaps secondPacketStages (laneWord (b.acts left right) t)) q = _
   rw [show laneWord (b.acts left right) t = p ++ l ++ r by

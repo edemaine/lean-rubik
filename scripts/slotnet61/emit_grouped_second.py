@@ -60,7 +60,7 @@ end {namespace}
 def emit_bank(source, count, stages, projection):
     names = [f"Slot{i:02}" for i in range(count)]
     imports = "\n".join(f"public import {MODULE}.{name}" for name in names)
-    names.extend([names[0]] * (9 - count))
+    names.extend([names[0]] * (8 - count))
     splits = ", ".join(f"{name}.split" for name in names)
     labels = ", ".join(f"{name}.label" for name in names)
     checks = "\n".join(
@@ -140,7 +140,7 @@ def emit_palette(inputs, source, j, prefix, left_check, right_check, high):
         high_path, width = high
         dependency = ""
         selection = f"""noncomputable def otherPlanes : List Nat :=
-  shared_choice_planes% "{path}" {SELECTOR_SIZE} 4 [0, 1, 3]
+  shared_choice_planes% "{path}" {SELECTOR_SIZE} 3 [0, 1]
 
 noncomputable def compactHigh : List Nat := shared_choice_packet% "{high_path}" {width} 1
 
@@ -148,11 +148,10 @@ noncomputable def selected : Bank :=
   {{bank with selector := ![
     reflectBlocks coarseSecondSize {HALF_PALETTE} (otherPlanes[0]?.getD 0),
     reflectBlocks coarseSecondSize {HALF_PALETTE} (otherPlanes[1]?.getD 0),
-    expandHighSelector (compactHigh[0]?.getD 0),
-    reflectBlocks coarseSecondSize {HALF_PALETTE} (otherPlanes[2]?.getD 0)]}}"""
+    expandHighSelector (compactHigh[0]?.getD 0)]}}"""
     elif j < HALF_PALETTE:
         dependency = ""
-        selection = f"""noncomputable def data : List Nat := shared_choice_packet% "{path}" {SELECTOR_SIZE} 4
+        selection = f"""noncomputable def data : List Nat := shared_choice_packet% "{path}" {SELECTOR_SIZE} 3
 
 noncomputable def selected : Bank :=
   {{bank with selector := fun k => reflectBlocks coarseSecondSize {HALF_PALETTE} (data[k.val]?.getD 0)}}"""
@@ -211,7 +210,7 @@ def reflect_selector(word):
 
 def emit_grouped_second(inputs, source, stages):
     count = int((inputs / "16-slots.txt").read_text(encoding="utf-8"))
-    if not 1 <= count <= 9:
+    if not 1 <= count <= 8:
         raise ValueError(f"Invalid number of tail splitter slots: {count}")
     slots = [emit_slot(inputs, source, s) for s in range(count)]
     mask = (1 << PACKET_SIZE) - 1
@@ -222,8 +221,7 @@ def emit_grouped_second(inputs, source, stages):
     ]
     projection = None
     if count > 4:
-        # Slot four is present exactly on the cuts with a fifth route. With
-        # the separate ninth-slot flag, choosing the high bit implies this.
+        # Only cuts with a fifth route can set the high selector bit.
         changed = 0
         for base, variant in zip(cut_routes[0], cut_routes[4], strict=True):
             changed |= base ^ variant
@@ -232,7 +230,7 @@ def emit_grouped_second(inputs, source, stages):
             projection = support, scatter_layers(support)
     bank = emit_bank(source, count, stages, projection)
     routes = [[word * copies for word in route] for route in cut_routes]
-    routes.extend([routes[0]] * (9 - count))
+    routes.extend([routes[0]] * (8 - count))
     packets = []
     finisher_counts = read_counts(inputs, 16, PACKET_SIZE, 14)
     prefix_requests = block_requests(stages, 31, 16)
@@ -242,15 +240,15 @@ def emit_grouped_second(inputs, source, stages):
         high = None
         if j < HALF_PALETTE:
             path = inputs / f"16-selector-{j:02}.bin"
-            raw = planes(path, 4, SELECTOR_SIZE)
+            raw = planes(path, 3, SELECTOR_SIZE)
             if projection is not None:
                 high = compact_high_selector(source, j, raw[2], projection)
-            lo, mid, hi, extra = [reflect_selector(word) for word in raw]
+            lo, mid, hi = [reflect_selector(word) for word in raw]
             masks = [
                 (lo if s & 1 else mask ^ lo) & (mid if s & 2 else mask ^ mid)
-                & (hi if s & 4 else mask ^ hi) & (mask ^ extra)
+                & (hi if s & 4 else mask ^ hi)
                 for s in range(8)
-            ] + [extra]
+            ]
 
             def plane(k):
                 return sum(mask & route[k] for mask, route in zip(masks, routes, strict=True))

@@ -20,31 +20,37 @@ PALETTE = np.array([i for i in range(256) if i.bit_count() == 4], dtype=np.uint1
 
 
 FIRST_WEIGHTS = [
-    57782, -15565, 30679, 5466, 4181, -7915, 2561, -2557, 2702, -687,
-    -3763, -2486, 2114, -2852, -143, 1467, 2017, 436, -3068, 2150,
-    1727, 386, -2126, 11, -179992, 102493, -144, -65, 567, -1,
-    -1,
+    57931, -15523, 30715, 5540, 4309, -7636, 2624, -2659, 2780, -740,
+    -3808, -2584, 2128, -2978, -134, 1496, 2097, 434, -3136, 2189,
+    1659, 441, -2114, -18, 180597, 102857, -195, 200, 68, 0,
+    0,
 ]
 SECOND_WEIGHTS = (
-    [19344, 10244, 2439, -3715, 1777, -2109, 182, 667, 1390, 0, -281, -1348, 61, 20, 213, 1216],
-    [-46367, 151, -99, 372, 347, 0, 0],
-    [-47882, -111, 210, -246, 168, 0, 0],
+    [19530, 10286, 2418, -3719, 1710, -2092, 167, 687, 1384, 0, -264, -1362, 72, 6, 211, 1175],
+    [-48149, -58, -26, 118, 130, 0, 0],
+    [-48178, 10, 52, -100, 84, 0, 0],
 )
+
 
 def network_options():
     definitions = Path("Rubik/Slotnet61Routing.lean").read_text(encoding='utf-8')
-    names = ('split24', 'refinedSplit16', 'finishFirst', 'finishSecond', 'finishThird')
-    network = {}
     refined = Path("Rubik/Slotnet61LookaheadSplitter.lean").read_text(encoding="utf-8")
-    for name in names:
-        source = refined if name == "refinedSplit16" else definitions
-        code = source.split(f'def {name} :', 1)[1].split('\n\ndef ', 1)[0]
-        network[name] = [
+
+    def read(source, name):
+        code = source.split(f'def {name} :', 1)[1].split('\n\n', 1)[0]
+        return [
             [[(int(a), int(b)) for a, b in re.findall(r'\((\d+),\s*(\d+)\)', branch)]
              for branch in re.findall(r'\[([^\[\]]+)\]', line)]
             for line in code.splitlines() if line.strip().startswith('chooseSwaps')
         ]
+
+    network = {name: read(definitions, name)
+               for name in ('split24', 'finishFirst', 'finishSecond', 'finishThird')}
+    network['refinedSplit16'] = read(refined, 'refinedSplit16')
+    first, = read(refined, 'refinedFinishThird')
+    network['finishThird'][0] = first
     return network
+
 
 def permute(x, swaps):
     for a, b in swaps:

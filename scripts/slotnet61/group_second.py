@@ -40,14 +40,14 @@ def write_grouped_second(output, packets, splitter):
          source[:, 8:].argsort(axis=1).argsort(axis=1)),
         axis=1,
     )
-    route_bank = np.empty((9, CUT_SIZE), dtype=np.uint16)
-    label_bank = np.empty((9, CUT_SIZE, 16), dtype=np.uint8)
+    route_bank = np.empty((8, CUT_SIZE), dtype=np.uint16)
+    label_bank = np.empty((8, CUT_SIZE, 16), dtype=np.uint8)
     slot_of = np.zeros(1 << 16, dtype=np.uint8)
     next_slot = np.zeros(CUT_SIZE, dtype=np.uint8)
     for route, cut, tags in zip(routes, cuts, labels, strict=True):
         slot = next_slot[cut]
         if slot >= len(route_bank):
-            raise ValueError("A cut uses more than nine splitter routes")
+            raise ValueError("A cut uses more than eight splitter routes")
         route_bank[slot, cut] = route
         label_bank[slot, cut] = tags
         slot_of[route] = slot
@@ -83,7 +83,7 @@ def write_grouped_second(output, packets, splitter):
             raise ValueError(f"Right-palette complement changes the splitter for palette {j}")
         if j < HALF_PALETTE:
             selectors.append(representative)
-            write_block(output / f"16-selector-{j:02}.bin", representative.ravel(), 4)
+            write_block(output / f"16-selector-{j:02}.bin", representative.ravel(), 3)
         elif not np.array_equal(representative, selectors[PALETTE_SIZE - 1 - j]):
             raise ValueError(f"Left-palette complement changes the splitter for palette {j}")
         counts.append(" ".join(str(np.count_nonzero(packet & (1 << k))) for k in range(16, 30)))

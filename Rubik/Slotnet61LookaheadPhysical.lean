@@ -6,7 +6,7 @@ public import Rubik.Slotnet61Plan
 public import Rubik.Slotnet61LookaheadSplitter
 import Mathlib.Tactic
 
-/-! Realize the refined splitter with three replacement stages. The original
+/-! Realize the refined splitter and final eight-wire finisher. The original
 column turns and word-length limits continue to hold. -/
 
 @[expose] public section
@@ -54,9 +54,32 @@ private theorem refined44_reference : refined44.checkReference = true := by
   refine ⟨⟨⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩ <;> decide +kernel
 private theorem refined44_idle : checkIdle refined44 = true := by decide +kernel
 
+def refined45 : OneTurnStage :=
+  { (physicalStages[45]'(by rw [physicalStages_length]; decide)) with
+    baseline := appendixWord "D2 2B2 2R' D2 R' 2U R 2F' R D 2F D' R2 2B R U2 2L U2 L D 2F D' L' U2 2L' U2 R' 2B' R"
+    switch := appendixWord "L' D' 2B' D L U' 2L2 U L D 2F' D' L2 2B' L R' 2B R"
+    cyclesOff := [[8, 15, 12, 16]]
+    cyclesOn := [[15, 21, 16, 23]] }
+
+private theorem refined45_reference : refined45.checkReference = true := by
+  simp only [OneTurnStage.checkReference, Bool.and_eq_true]
+  refine ⟨⟨⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩ <;> decide +kernel
+private theorem refined45_idle : checkIdle refined45 = true := by decide +kernel
+
+def refined54 : OneTurnStage :=
+  { (physicalStages[54]'(by rw [physicalStages_length]; decide)) with
+    switch := appendixWord "L 2B R' 2U R L' 2B2 U B 2R2 B' U' R' 2D R U' 2F' U"
+    cyclesOn := [[17, 22, 19, 18]] }
+
+private theorem refined54_reference : refined54.checkReference = true := by
+  simp only [OneTurnStage.checkReference, Bool.and_eq_true]
+  refine ⟨⟨⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩ <;> decide +kernel
+private theorem refined54_idle : checkIdle refined54 = true := by decide +kernel
+
 def refinedStageAt (i : Fin 61) : OneTurnStage :=
   if i = 40 then refined40 else if i = 43 then refined43 else
-    if i = 44 then refined44 else Slotnet61.stageAt i
+    if i = 44 then refined44 else if i = 45 then refined45 else
+    if i = 54 then refined54 else Slotnet61.stageAt i
 
 def refinedStages : List OneTurnStage := List.ofFn refinedStageAt
 
@@ -64,7 +87,8 @@ theorem refinedStages_length : refinedStages.length = 61 := List.length_ofFn
 
 private theorem refinedStageAt_property (P : OneTurnStage → Prop)
     (hold : ∀ i, P (Slotnet61.stageAt i))
-    (h40 : P refined40) (h43 : P refined43) (h44 : P refined44) (i : Fin 61) :
+    (h40 : P refined40) (h43 : P refined43) (h44 : P refined44)
+    (h45 : P refined45) (h54 : P refined54) (i : Fin 61) :
     P (refinedStageAt i) := by
   unfold refinedStageAt
   split
@@ -73,13 +97,17 @@ private theorem refinedStageAt_property (P : OneTurnStage → Prop)
   · exact h43
   split
   · exact h44
+  split
+  · exact h45
+  split
+  · exact h54
   · exact hold i
 
 private theorem refinedStages_checked (t : OneTurnStage) (ht : t ∈ refinedStages) :
     t.checkReference = true := by
   obtain ⟨i, rfl⟩ := List.mem_ofFn.mp ht
   exact refinedStageAt_property (fun t => t.checkReference = true) (fun i => physicalStages_checked _ (stageAt_mem i))
-    refined40_reference refined43_reference refined44_reference i
+    refined40_reference refined43_reference refined44_reference refined45_reference refined54_reference i
 
 private theorem refinedColumns :
     refinedStages.map OneTurnStage.column = physicalStages.map OneTurnStage.column := by
@@ -121,7 +149,8 @@ def refinedSchedule : OneTurnSchedule where
         eval permutation (batchWord (m := 2) [] [] t.switch) = 1)
       (fun i => physical_reference_idle _ (stageAt_mem i))
       (refined_reference_idle _ refined40_idle) (refined_reference_idle _ refined43_idle)
-      (refined_reference_idle _ refined44_idle) i
+      (refined_reference_idle _ refined44_idle) (refined_reference_idle _ refined45_idle)
+      (refined_reference_idle _ refined54_idle) i
   cancelReference := by rw [refinedColumns]; exact physical_columns_cancel
   cancelOver := by
     intro _ cols hn
@@ -158,12 +187,13 @@ theorem map_refinedStageNumber : refinedStages.map refinedStageNumber = List.fin
 
 theorem refinedStage_limits (i : Fin 61) :
     (refinedStageAt i).baseline.length ≤ 64 ∧ (refinedStageAt i).switch.length ≤ 52 :=
-  refinedStageAt_property (fun t => t.baseline.length ≤ 64 ∧ t.switch.length ≤ 52) stageWord_limits (by decide) (by decide) (by decide) i
+  refinedStageAt_property (fun t => t.baseline.length ≤ 64 ∧ t.switch.length ≤ 52) stageWord_limits
+    (by decide) (by decide) (by decide) (by decide) (by decide) i
 
 def refinedOptions : List (SwapOptions 24) :=
   split24 ++ (finish 0).map (liftOptions (Fin.castAdd 16)) ++
-    ((refinedSplit16 ++ (finish 1).map (liftOptions (Fin.castAdd 8)) ++
-      (finish 2).map (liftOptions (Fin.natAdd 8))).map (liftOptions (Fin.natAdd 8)))
+    ((refinedSplit16 ++ (refinedFinish 1).map (liftOptions (Fin.castAdd 8)) ++
+      (refinedFinish 2).map (liftOptions (Fin.natAdd 8))).map (liftOptions (Fin.natAdd 8)))
 
 theorem refinedStages_color :
     refinedStages.map (fun t b => colorOption t b) = colorStages refinedOptions := by
