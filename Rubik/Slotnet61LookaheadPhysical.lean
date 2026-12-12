@@ -6,7 +6,7 @@ public import Rubik.Slotnet61Plan
 public import Rubik.Slotnet61LookaheadSplitter
 import Mathlib.Tactic
 
-/-! Realize the refined splitter and final eight-wire finisher. The original
+/-! Realize the refined splitter and eight-wire finishers. The original
 column turns and word-length limits continue to hold. -/
 
 @[expose] public section
@@ -18,6 +18,34 @@ open Slotnet59 Network
 set_option maxHeartbeats 0
 set_option maxRecDepth 32768
 
+def refined24 : OneTurnStage :=
+  { (physicalStages[24]'(by rw [physicalStages_length]; decide)) with
+    baseline := appendixWord "D 2R2 D' U L D 2F' D' L' U' D 2F' D' L 2D2 L' 2B2 U' L' 2B2 L U R' 2B R U2 2L U 2L2 U R2 2U' R2 D 2R2 D' R2 B' 2U' B R2"
+    switch := appendixWord "R2 B' 2U B R2 D 2R2 D' R2 2U R2 U' 2L2 U' 2L' U2 R' 2B' R' 2U R2 U' 2B U R2 B' 2U B R2 D 2R2 D' R' 2B2 R"
+    cyclesOff := [[1, 2, 4, 3]]
+    cyclesOn := [[1, 6, 3, 2]] }
+
+def refined25 : OneTurnStage :=
+  { (physicalStages[25]'(by rw [physicalStages_length]; decide)) with
+    baseline := appendixWord "L 2U' L2 2U L2 2U' L' R 2B' R' 2F U' L' D' 2F' D L U L' 2F' L 2B U 2B' U' L2 2U2 L' 2B2 L'"
+    switch := appendixWord "L 2B2 L 2U2 L2 U 2B U' 2B' L' 2F L2 2B' L' U 2B U' R D 2B' D' R' L' 2F' L 2B U 2B' U'"
+    cyclesOff := [[3, 7, 4, 6]]
+    cyclesOn := [[0, 3, 4, 1]] }
+
+def refined31 : OneTurnStage :=
+  { (physicalStages[31]'(by rw [physicalStages_length]; decide)) with
+    baseline := appendixWord "R B 2U' B' R' D2 2R' D2 U' B2 2L' B2 U' F B 2L' B' F' U2 R B' 2U' B R 2U' R2 U2 2L U2 D 2F' D' U2 2L U2 L2 B' 2D' B L2 2B L' F2 2D' F2 D' 2B D L U' 2B' U L' 2B' L"
+    switch := appendixWord "L' F2 2D F2 L 2B' L2 B' 2D B L2 U2 2L' U2 D 2F D' R' 2B R L' 2B' L R2 2U R2 U' 2B U R' 2B R L' 2B L"
+    cyclesOff := [[11, 18, 19, 20]]
+    cyclesOn := [[8, 10, 15, 16]] }
+
+def refined32 : OneTurnStage :=
+  { (physicalStages[32]'(by rw [physicalStages_length]; decide)) with
+    baseline := appendixWord "U' F' 2L F 2L U R' 2B R B D2 2R D2 B' F2 R2 2U R2 F2 R D 2F' D' R' 2F R' 2U' R D2 2R 2B2 D2 R' 2B R U' 2L2 U R2 2U' R2 L' 2B2 L"
+    switch := appendixWord "R2 2U R2 U' 2B U 2B R' 2U R U2 F' B' 2L' B F 2L U2 D 2F D' L 2F' L' U' 2L2 U L' D' 2B D L R' 2B R"
+    cyclesOff := [[8, 20, 19, 11]]
+    cyclesOn := [[8, 18, 17, 21]] }
+
 def refined40 : OneTurnStage :=
   { (physicalStages[40]'(by rw [physicalStages_length]; decide)) with
     baseline := appendixWord "2B2 U2 B' 2R B U2 R2 B' 2D B R2 U 2R2 U' L2 2U' L2 2B2 U2 B' 2R B U2 R2 B' 2D B R' 2B2 R' L2 2U L2 U 2R2 U'"
@@ -25,61 +53,54 @@ def refined40 : OneTurnStage :=
     cyclesOff := [[10, 17, 16, 13]]
     cyclesOn := [[11, 17, 16, 14]] }
 
-private theorem refined40_reference : refined40.checkReference = true := by
-  simp only [OneTurnStage.checkReference, Bool.and_eq_true]
-  refine ⟨⟨⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩ <;> decide +kernel
-private theorem refined40_idle : checkIdle refined40 = true := by decide +kernel
-
 def refined43 : OneTurnStage :=
   { (physicalStages[43]'(by rw [physicalStages_length]; decide)) with
     baseline := appendixWord "R2 B' 2U B R2 D 2R2 D' R2 B' 2U B R2 D 2R2 D' R' 2B R D2 2B2 2R' D2 R' 2U R 2F' R D 2F D' R2 2B' R"
-    switch := appendixWord "R' 2B R2 D 2F' D' R' 2F R' 2U' R D2 2R 2B2 D2 R' 2B' R D 2R2 D' R2 B' 2U' B R2 L' D' 2B' D L U' 2L2 U"
+    switch := appendixWord "R' 2B R U2 2L' U2 R' 2B' R D 2F' D 2R' D2 F2 R' 2U' R F2 2B' R' 2U R 2B U' 2L U L D 2F D' L2 2B L"
     cyclesOff := [[16, 18, 23, 21]]
-    cyclesOn := [[9, 18, 21, 20]] }
-
-private theorem refined43_reference : refined43.checkReference = true := by
-  simp only [OneTurnStage.checkReference, Bool.and_eq_true]
-  refine ⟨⟨⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩ <;> decide +kernel
-private theorem refined43_idle : checkIdle refined43 = true := by decide +kernel
+    cyclesOn := [[9, 21, 20, 16]] }
 
 def refined44 : OneTurnStage :=
   { (physicalStages[44]'(by rw [physicalStages_length]; decide)) with
-    baseline := appendixWord "L' F2 2D F2 L 2B' L2 B' 2D B L2 U2 2L' U2 D 2F D'"
-    switch := appendixWord "L D 2F' D' L' R' 2B' R L2 2F2 L2 R2 B 2U' B' R2 2B' L' F 2D2 F' L D2 2R' D2 L' 2B L"
-    cyclesOff := [[8, 11, 12, 16]]
+    baseline := appendixWord "L' F2 2D F2 L 2B' L2 B' 2D B L2 U2 2L' U2 D 2F D' R' 2B' R U' 2B' U R2 2U' R 2B2 R L' 2B' L"
+    switch := appendixWord "L D 2F' D' L 2F2 L2 R2 B 2U' B' R2 2B' L' F 2D2 F' L D2 2R' D2 U' 2L2 U R2 2U' R 2B' R"
+    cyclesOff := [[11, 12, 23, 14]]
     cyclesOn := [[11, 15, 12, 19]] }
-
-private theorem refined44_reference : refined44.checkReference = true := by
-  simp only [OneTurnStage.checkReference, Bool.and_eq_true]
-  refine ⟨⟨⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩ <;> decide +kernel
-private theorem refined44_idle : checkIdle refined44 = true := by decide +kernel
 
 def refined45 : OneTurnStage :=
   { (physicalStages[45]'(by rw [physicalStages_length]; decide)) with
-    baseline := appendixWord "D2 2B2 2R' D2 R' 2U R 2F' R D 2F D' R2 2B R U2 2L U2 L D 2F D' L' U2 2L' U2 R' 2B' R"
-    switch := appendixWord "L' D' 2B' D L U' 2L2 U L D 2F' D' L2 2B' L R' 2B R"
-    cyclesOff := [[8, 15, 12, 16]]
+    baseline := appendixWord "D2 2B2 2R' D2 R' 2U R 2F' R D 2F D' R2 2B R L' 2B' D' 2B' D L U' 2L2 U R' 2B' R"
+    switch := appendixWord "L' D' 2B' D L U' 2L2 U L' 2B' L R' 2B R"
+    cyclesOff := [[12, 16, 15, 14]]
     cyclesOn := [[15, 21, 16, 23]] }
 
-private theorem refined45_reference : refined45.checkReference = true := by
-  simp only [OneTurnStage.checkReference, Bool.and_eq_true]
-  refine ⟨⟨⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩ <;> decide +kernel
-private theorem refined45_idle : checkIdle refined45 = true := by decide +kernel
+def refined46 : OneTurnStage :=
+  { (physicalStages[46]'(by rw [physicalStages_length]; decide)) with
+    baseline := appendixWord "L R' 2U R L' 2B2 U B 2R2 B' U' R' 2D R U' 2F' U L 2B' L' U 2R2 U' L2 2U' L2 D2 2L2 D2 L D 2B2 D' L'"
+    switch := appendixWord "U 2B' U' L2 2U L2 R 2B R' L 2B L' R 2B' R'"
+    cyclesOff := [[10, 22, 23, 14]]
+    cyclesOn := [[10, 17, 13, 23]] }
 
 def refined54 : OneTurnStage :=
   { (physicalStages[54]'(by rw [physicalStages_length]; decide)) with
     switch := appendixWord "L 2B R' 2U R L' 2B2 U B 2R2 B' U' R' 2D R U' 2F' U"
     cyclesOn := [[17, 22, 19, 18]] }
 
-private theorem refined54_reference : refined54.checkReference = true := by
-  simp only [OneTurnStage.checkReference, Bool.and_eq_true]
-  refine ⟨⟨⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩ <;> decide +kernel
-private theorem refined54_idle : checkIdle refined54 = true := by decide +kernel
+/-- Reuse the original physical schedule away from the listed positions. -/
+def replacements : List (Nat × OneTurnStage) :=
+  [(24, refined24),
+   (25, refined25),
+   (31, refined31),
+   (32, refined32),
+   (40, refined40),
+   (43, refined43),
+   (44, refined44),
+   (45, refined45),
+   (46, refined46),
+   (54, refined54)]
 
 def refinedStageAt (i : Fin 61) : OneTurnStage :=
-  if i = 40 then refined40 else if i = 43 then refined43 else
-    if i = 44 then refined44 else if i = 45 then refined45 else
-    if i = 54 then refined54 else Slotnet61.stageAt i
+  ((replacements.find? (fun r => r.1 == i.val)).map Prod.snd).getD (Slotnet61.stageAt i)
 
 def refinedStages : List OneTurnStage := List.ofFn refinedStageAt
 
@@ -87,27 +108,28 @@ theorem refinedStages_length : refinedStages.length = 61 := List.length_ofFn
 
 private theorem refinedStageAt_property (P : OneTurnStage → Prop)
     (hold : ∀ i, P (Slotnet61.stageAt i))
-    (h40 : P refined40) (h43 : P refined43) (h44 : P refined44)
-    (h45 : P refined45) (h54 : P refined54) (i : Fin 61) :
+    (hnew : ∀ r ∈ replacements, P r.2) (i : Fin 61) :
     P (refinedStageAt i) := by
   unfold refinedStageAt
-  split
-  · exact h40
-  split
-  · exact h43
-  split
-  · exact h44
-  split
-  · exact h45
-  split
-  · exact h54
-  · exact hold i
+  cases h : replacements.find? (fun r => r.1 == i.val) with
+  | none => exact hold i
+  | some r => exact hnew r (List.mem_of_find?_eq_some h)
+
+private theorem replacementChecks :
+    replacements.all (fun r => r.2.checkReference) = true := by
+  -- Keep each permutation check separate to bound the kernel's working set.
+  simp only [replacements, List.all_cons, OneTurnStage.checkReference, Bool.and_eq_true]
+  repeat' apply And.intro
+  all_goals decide +kernel
+
+private theorem replacementIdle :
+    replacements.all (fun r => checkIdle r.2) = true := by decide +kernel
 
 private theorem refinedStages_checked (t : OneTurnStage) (ht : t ∈ refinedStages) :
     t.checkReference = true := by
   obtain ⟨i, rfl⟩ := List.mem_ofFn.mp ht
-  exact refinedStageAt_property (fun t => t.checkReference = true) (fun i => physicalStages_checked _ (stageAt_mem i))
-    refined40_reference refined43_reference refined44_reference refined45_reference refined54_reference i
+  exact refinedStageAt_property (fun t => t.checkReference = true)
+    (fun i => physicalStages_checked _ (stageAt_mem i)) (List.all_eq_true.mp replacementChecks) i
 
 private theorem refinedColumns :
     refinedStages.map OneTurnStage.column = physicalStages.map OneTurnStage.column := by
@@ -148,9 +170,7 @@ def refinedSchedule : OneTurnSchedule where
       eval permutation (batchWord (m := 2) [] [] t.baseline) = 1 ∧
         eval permutation (batchWord (m := 2) [] [] t.switch) = 1)
       (fun i => physical_reference_idle _ (stageAt_mem i))
-      (refined_reference_idle _ refined40_idle) (refined_reference_idle _ refined43_idle)
-      (refined_reference_idle _ refined44_idle) (refined_reference_idle _ refined45_idle)
-      (refined_reference_idle _ refined54_idle) i
+      (fun r hr => refined_reference_idle _ (List.all_eq_true.mp replacementIdle r hr)) i
   cancelReference := by rw [refinedColumns]; exact physical_columns_cancel
   cancelOver := by
     intro _ cols hn
@@ -185,13 +205,17 @@ theorem map_refinedStageNumber : refinedStages.map refinedStageNumber = List.fin
   simp only [refinedStages, List.map_ofFn, Function.comp_def, refinedStageNumber_refinedStageAt]
   rfl
 
+private theorem replacementLimits :
+    replacements.all (fun r => decide (r.2.baseline.length ≤ 64 ∧ r.2.switch.length ≤ 52)) = true := by
+  decide +kernel
+
 theorem refinedStage_limits (i : Fin 61) :
     (refinedStageAt i).baseline.length ≤ 64 ∧ (refinedStageAt i).switch.length ≤ 52 :=
-  refinedStageAt_property (fun t => t.baseline.length ≤ 64 ∧ t.switch.length ≤ 52) stageWord_limits
-    (by decide) (by decide) (by decide) (by decide) (by decide) i
+  refinedStageAt_property (fun t => t.baseline.length ≤ 64 ∧ t.switch.length ≤ 52)
+    stageWord_limits (fun r hr => of_decide_eq_true (List.all_eq_true.mp replacementLimits r hr)) i
 
 def refinedOptions : List (SwapOptions 24) :=
-  split24 ++ (finish 0).map (liftOptions (Fin.castAdd 16)) ++
+  split24 ++ (refinedFinish 0).map (liftOptions (Fin.castAdd 16)) ++
     ((refinedSplit16 ++ (refinedFinish 1).map (liftOptions (Fin.castAdd 8)) ++
       (refinedFinish 2).map (liftOptions (Fin.natAdd 8))).map (liftOptions (Fin.natAdd 8)))
 

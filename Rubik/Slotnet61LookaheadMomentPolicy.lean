@@ -178,14 +178,14 @@ private theorem finishFirstPrefix_codes (q : BalancedColoring)
       firstPacketTarget := by
   let a := finishFirstPrefix q f
   let r := proposalRightInput q f
-  have ha : evalOptions (colorStages (finish 0)) a (firstLeft q f) = pairTarget 0 1 :=
+  have ha : evalOptions (colorStages (refinedFinish 0)) a (firstLeft q f) = pairTarget 0 1 :=
     preferredFinisher_sorts 0 (by decide) ⟨_, (firstSplit_reorders q f).1⟩
   have hlf : f.word.length = (colorStages split24).length := by
     simpa only [colorStages, List.length_map] using f.length_eq
   have he : eval colorSwap (chosenSwaps firstPacketStages (f.word ++ a)) q.val =
       @Fin.addCases 8 16 (fun _ => Color) (pairTarget 0 1) r.val := by
     rw [← evalOptions_colorStages]
-    change evalOptions (colorStages (split24 ++ (finish 0).map (liftOptions (Fin.castAdd 16)))) _ _ = _
+    change evalOptions (colorStages (split24 ++ (refinedFinish 0).map (liftOptions (Fin.castAdd 16)))) _ _ = _
     rw [colorStages_append, colorStages_lift_left, evalOptions_append _ _ _ _ hlf,
       Equiv.Perm.mul_apply, splitter_eval, ← (groups 8 16 Color).symm_apply_apply (f.applyColors q.val)]
     rw [evalOptions_left, show ((groups 8 16 Color) (f.applyColors q.val)).1 = firstLeft q f from rfl,

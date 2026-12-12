@@ -232,7 +232,7 @@ def emit_grouped(inputs, source, stages):
         )
         dependency, data = selector_data(inputs, source, j, mid, projections)
         check = emit_finisher_check(
-            "tail", "finisher0", "firstPacketSize", SIZE, "finish 0", "selected.finisherInput palette",
+            "tail", "finisher0", "firstPacketSize", SIZE, "refinedFinish 0", "selected.finisherInput palette",
             "finisherTarget", tail_requests, finisher_counts[j],
         )
         packets.append(write(source, name, f"""module

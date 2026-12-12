@@ -82,10 +82,10 @@ private def refinedTailStages : List (Bool → Equiv.Perm (Fin 16 → Color)) :=
 
 private theorem proposal_stages :
     colorStages refinedOptions = colorStages split24 ++
-      ((colorStages (finish 0)).map (fun t b => onLeft (m := 16) (t b)) ++
+      ((colorStages (refinedFinish 0)).map (fun t b => onLeft (m := 16) (t b)) ++
         (refinedTailStages.map (fun t b => onRight (n := 8) (t b)))) := by
   rw [packetStages_color]
-  change colorStages (split24 ++ (finish 0).map (liftOptions (Fin.castAdd 16))) ++
+  change colorStages (split24 ++ (refinedFinish 0).map (liftOptions (Fin.castAdd 16))) ++
     (colorStages (refinedSplit16 ++ (refinedFinish 1).map (liftOptions (Fin.castAdd 8)) ++
       (refinedFinish 2).map (liftOptions (Fin.natAdd 8)))).map _ = _
   simp only [refinedTailStages, colorStages_append, colorStages_lift_left,
@@ -106,7 +106,7 @@ theorem SplitterProposal.sorts {q : BalancedColoring} (p : SplitterProposal q) :
   let a := firstFinisher p
   let b := leftFinisher p
   let c := rightFinisher p
-  let X := colorStages (finish 0)
+  let X := colorStages (refinedFinish 0)
   let Y := colorStages (refinedFinish 1)
   let Z := colorStages (refinedFinish 2)
   have hA : evalOptions X a (firstLeft q f) = pairTarget 0 1 :=

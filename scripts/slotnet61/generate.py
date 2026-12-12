@@ -20,15 +20,15 @@ PALETTE = np.array([i for i in range(256) if i.bit_count() == 4], dtype=np.uint1
 
 
 FIRST_WEIGHTS = [
-    57931, -15523, 30715, 5540, 4309, -7636, 2624, -2659, 2780, -740,
-    -3808, -2584, 2128, -2978, -134, 1496, 2097, 434, -3136, 2189,
-    1659, 441, -2114, -18, 180597, 102857, -195, 200, 68, 0,
+    58033, -15529, 30781, 5569, 4405, -7444, 2639, -2665, 2819, -809,
+    -3816, -2638, 2141, -2969, -136, 1560, 2085, 466, -3174, 2166,
+    1648, 481, -2168, 8, 181700, 102933, -131, 90, 201, 0,
     0,
 ]
 SECOND_WEIGHTS = (
-    [19530, 10286, 2418, -3719, 1710, -2092, 167, 687, 1384, 0, -264, -1362, 72, 6, 211, 1175],
-    [-48149, -58, -26, 118, 130, 0, 0],
-    [-48178, 10, 52, -100, 84, 0, 0],
+    [19969, 10066, 2306, -3073, 1513, -2974, 305, 1216, 2073, 0, -581, -2007, 68, 21, -522, 1040],
+    [-49912, -38, -28, 51, 126, 0, 0],
+    [-49764, 7, 91, -19, 4, 0, 0],
 )
 
 
@@ -47,8 +47,11 @@ def network_options():
     network = {name: read(definitions, name)
                for name in ('split24', 'finishFirst', 'finishSecond', 'finishThird')}
     network['refinedSplit16'] = read(refined, 'refinedSplit16')
-    first, = read(refined, 'refinedFinishThird')
-    network['finishThird'][0] = first
+    for name, length in [('finishFirst', 2), ('finishThird', 1)]:
+        changes = read(refined, 'refined' + name[0].upper() + name[1:])
+        if len(changes) != length:
+            raise ValueError(f"Expected {length} replacement stages in {name}")
+        network[name][:length] = changes
     return network
 
 

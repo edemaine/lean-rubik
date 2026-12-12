@@ -116,7 +116,7 @@ theorem Bank.input_opposite {b : Bank} (hb : b.Prepared) (j : Fin paletteSize)
 /-- A finisher sorts the first group and leaves the rest of the split intact. -/
 theorem Bank.valid {b : Bank} (hb : b.Prepared) (j : Fin paletteSize) {tail : List Nat}
     (hlen : tail.length = 7)
-    (hfinish : Finisher.Sorts firstPacketSize (finish 0) tail (b.finisherInput j)) :
+    (hfinish : Finisher.Sorts firstPacketSize (refinedFinish 0) tail (b.finisherInput j)) :
     FirstPacketValid j (b.acts j tail) := by
   refine ⟨by simp [Bank.acts, b.prefix_length, hlen], ?_⟩
   intro x r
@@ -126,23 +126,23 @@ theorem Bank.valid {b : Bank} (hb : b.Prepared) (j : Fin paletteSize) {tail : Li
   let out := eval colorSwap (chosenSwaps split24 front) q
   let left := out ∘ Fin.castAdd 16
   let right : Fin 16 → Color := out ∘ Fin.natAdd 8
-  let final := eval colorSwap (chosenSwaps (finish 0) back) left
+  let final := eval colorSwap (chosenSwaps (refinedFinish 0) back) left
   obtain ⟨head, rest⟩ := replay_parts hb j x r
   have hfinishLane : (fun c => firstCode c == 0) ∘ final = fun i => decide (i.val < 4) := by
     have h := hfinish x
     rw [b.finisherInput_lane j x r, eval_flags] at h
     exact h
   have hfinal (i : Fin 8) : firstCode (final i) < 2 := by
-    rw [show final = eval colorSwap (chosenSwaps (finish 0) back) left from rfl, colorSwap_word]
+    rw [show final = eval colorSwap (chosenSwaps (refinedFinish 0) back) left from rfl, colorSwap_word]
     exact head _
   have hword :
       eval colorSwap (chosenSwaps firstPacketStages (front ++ back)) q =
         (groups 8 16 Color).symm (final, right) := by
     rw [← evalOptions_colorStages]
-    change evalOptions (colorStages (split24 ++ liftSwaps (Fin.castAdd 16) (finish 0)))
+    change evalOptions (colorStages (split24 ++ liftSwaps (Fin.castAdd 16) (refinedFinish 0)))
       (front ++ back) q = _
-    rw [show colorStages (split24 ++ liftSwaps (Fin.castAdd 16) (finish 0)) =
-      colorStages split24 ++ colorStages ((finish 0).map (liftOptions (Fin.castAdd 16))) from
+    rw [show colorStages (split24 ++ liftSwaps (Fin.castAdd 16) (refinedFinish 0)) =
+      colorStages split24 ++ colorStages ((refinedFinish 0).map (liftOptions (Fin.castAdd 16))) from
       List.map_append,
       evalOptions_append, Equiv.Perm.mul_apply, evalOptions_colorStages split24 front,
       colorStages_lift_left]

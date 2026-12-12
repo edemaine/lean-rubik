@@ -129,7 +129,7 @@ private theorem tailSwapCheck_append (key : FirstKey) (front back : List Bool)
     (hf : front.length = 24) (swaps : List (Fin 16 × Fin 16)) :
     tailSwapCheck key (front ++ back) swaps = tailSwapCheck key front swaps := by
   have hn : split24.length = front.length := (by decide : split24.length = 24).trans hf.symm
-  let finishStages := liftSwaps (Fin.castAdd 16) (finish 0)
+  let finishStages := liftSwaps (Fin.castAdd 16) (refinedFinish 0)
   have hplain : chosenSwaps firstPacketStages front = chosenSwaps split24 front := by
     change chosenSwaps (split24 ++ finishStages) front = _
     simpa only [List.append_nil, chosenSwaps, List.zipWith_nil_right, List.flatten_nil]

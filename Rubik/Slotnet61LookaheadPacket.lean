@@ -84,7 +84,7 @@ def liftSwaps {n m : Nat} (embed : Fin n → Fin m) (ss : List (SwapOptions n)) 
   ss.map fun stage active => (stage active).map fun (a, b) => (embed a, embed b)
 
 def firstPacketStages : List (SwapOptions 24) :=
-  split24 ++ liftSwaps (Fin.castAdd 16) (finish 0)
+  split24 ++ liftSwaps (Fin.castAdd 16) (refinedFinish 0)
 
 def secondPacketStages : List (SwapOptions 16) :=
   refinedSplit16 ++ liftSwaps (Fin.castAdd 8) (refinedFinish 1) ++ liftSwaps (Fin.natAdd 8) (refinedFinish 2)

@@ -136,7 +136,7 @@ theorem fallback_first_finisher_card (a b d f : Finset (Fin 70))
 other two. With that decision fixed, exactly sixty-four palettes are sortable. -/
 theorem preferred_finisher_count (g : Fin 3) :
     ((BitVec.ofNat 256 (TwoOptionNetwork.binaryReachable
-      ((fun _ => ((finish g).headD (fun _ => [])) (g == 0)) :: (finish g).tail)
+      ((fun _ => ((refinedFinish g).headD (fun _ => [])) (g == 0)) :: (refinedFinish g).tail)
       15#8)).cpop).toNat = 64 := by
   fin_cases g <;> decide +kernel
 
