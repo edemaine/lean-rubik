@@ -553,7 +553,7 @@ theorem coarseFirstGoodPolicy_count (a b : (k : FirstGoodKey) → CoarseProposal
 /-- One of the two complementary bad palettes for each failed bipartition. -/
 def badPaletteRepresentatives (g : Fin 3) : List Nat :=
   if g = 0 then [23, 86, 106] else
-  if g = 1 then [102, 106, 114] else [39, 45, 78]
+  if g = 1 then [53, 54, 60] else [101, 108, 114]
 
 def badPaletteMasks (g : Fin 3) : List Nat :=
   let reps := badPaletteRepresentatives g

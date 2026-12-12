@@ -18,8 +18,8 @@ The last 16 switches select four wires from each of two groups of twelve.
 Each group realizes 256 distinct choices, so all 2¹⁶ settings give different
 cuts. The first eight switches extend these to all eight-element subsets. -/
 def refinedSplit24 : List (SwapOptions 24) := [
-  chooseSwaps [(2, 6), (2, 8), (2, 16)] [(4, 9), (4, 23), (4, 10)],
-  chooseSwaps [(7, 12), (7, 13), (7, 8)] [(1, 21), (1, 14), (1, 19)],
+  chooseSwaps [(5, 8), (5, 20), (5, 17)] [(4, 9), (4, 23), (4, 10)],
+  chooseSwaps [(6, 8), (6, 12), (6, 18)] [(1, 21), (1, 14), (1, 19)],
   chooseSwaps [(4, 16), (4, 8), (4, 6)] [(2, 17), (2, 15), (2, 19)],
   chooseSwaps [(4, 13), (4, 23), (4, 10)] [(7, 12), (7, 22), (7, 11)],
   chooseSwaps [(3, 21), (3, 4), (3, 23)] [(1, 2), (1, 10), (1, 20)],
@@ -73,26 +73,26 @@ theorem refinedSplit16_coverage :
 /-- Flipping the final two choices complements the palette at the input.
 Thus one splitter route can serve both palettes. -/
 def refinedFinishFirst : List (SwapOptions 8) := [
-  chooseSwaps [(2, 3), (2, 5), (2, 6)] [(2, 5), (2, 6), (2, 4)],
-  chooseSwaps [(0, 1), (0, 3), (0, 4)] [(0, 3), (0, 6), (0, 7)],
-  chooseSwaps [(1, 4), (1, 3), (1, 2)] [(2, 3), (2, 6), (2, 4)],
-  chooseSwaps [(0, 6), (0, 3), (0, 1)] [(0, 3), (0, 7), (0, 4)],
-  chooseSwaps [(1, 6), (1, 5), (1, 3)] [(3, 5), (3, 4), (3, 6)],
-  chooseSwaps [(0, 3), (0, 6), (0, 1)] [(0, 3), (0, 1), (0, 7)],
+  chooseSwaps [(1, 4), (1, 2), (1, 6)] [(1, 3), (1, 2), (1, 4)],
+  chooseSwaps [(0, 1), (0, 7), (0, 6)] [(0, 3), (0, 4), (0, 7)],
+  chooseSwaps [(1, 3), (1, 4), (1, 6)] [(2, 3), (2, 6), (2, 5)],
+  chooseSwaps [(0, 1), (0, 4), (0, 3)] [(0, 6), (0, 1), (0, 7)],
+  chooseSwaps [(1, 2), (1, 5), (1, 4)] [(1, 6), (1, 5), (1, 2)],
+  chooseSwaps [(0, 3), (0, 1), (0, 6)] [(0, 3), (0, 6), (0, 7)],
   chooseSwaps [(1, 2), (1, 3), (1, 4)] [(1, 2), (1, 5), (1, 3)]]
 
 def refinedFinishSecond : List (SwapOptions 8) :=
-  chooseSwaps [(1, 2), (1, 5), (1, 6)] [(0, 1), (0, 2), (0, 4)] ::
-  chooseSwaps [(0, 6), (0, 1), (0, 7)] [(3, 4), (3, 6), (3, 7)] ::
-  chooseSwaps [(1, 4), (1, 6), (1, 5)] [(2, 4), (2, 5), (2, 3)] ::
-  chooseSwaps [(0, 7), (0, 4), (0, 2)] [(1, 6), (1, 3), (1, 7)] ::
+  chooseSwaps [(0, 5), (0, 1), (0, 3)] [(1, 3), (1, 6), (1, 2)] ::
+  chooseSwaps [(0, 2), (0, 1), (0, 6)] [(2, 6), (2, 7), (2, 3)] ::
+  chooseSwaps [(0, 5), (0, 6), (0, 4)] [(0, 2), (0, 5), (0, 3)] ::
+  chooseSwaps [(1, 4), (1, 2), (1, 6)] [(0, 2), (0, 3), (0, 7)] ::
   chooseSwaps [(0, 3), (0, 1), (0, 5)] [(2, 6), (2, 4), (2, 5)] ::
   finishSecond.drop 5
 
 def refinedFinishThird : List (SwapOptions 8) :=
-  chooseSwaps [(1, 7), (1, 5), (1, 6)] [(0, 7), (0, 6), (0, 5)] ::
-  chooseSwaps [(1, 4), (1, 5), (1, 7)] [(2, 3), (2, 4), (2, 7)] ::
-  chooseSwaps [(0, 3), (0, 7), (0, 1)] [(0, 7), (0, 2), (0, 5)] ::
+  chooseSwaps [(0, 5), (0, 2), (0, 7)] [(1, 6), (1, 2), (1, 7)] ::
+  chooseSwaps [(0, 4), (0, 7), (0, 5)] [(1, 7), (1, 3), (1, 4)] ::
+  chooseSwaps [(2, 3), (2, 7), (2, 5)] [(0, 1), (0, 2), (0, 7)] ::
   chooseSwaps [(0, 6), (2, 5)] [(1, 3), (2, 6)] ::
   chooseSwaps [(0, 1), (0, 7), (0, 2)] [(0, 3), (0, 2), (0, 4)] ::
   finishThird.drop 5
