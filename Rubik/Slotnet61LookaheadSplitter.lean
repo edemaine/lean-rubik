@@ -14,8 +14,8 @@ set_option maxRecDepth 32768
 set_option maxHeartbeats 0
 
 def refinedSplit16 : List (SwapOptions 16) := [
-  chooseSwaps [(3, 10), (3, 11), (3, 12)] [(0, 2), (0, 7), (0, 8)],
-  chooseSwaps [(0, 12), (0, 11), (0, 3)] [(0, 10), (0, 9), (0, 13)],
+  chooseSwaps [(0, 8), (0, 12), (0, 7)] [(0, 1), (0, 2), (0, 9)],
+  chooseSwaps [(0, 2), (0, 12), (0, 10)] [(4, 11), (4, 13), (4, 8)],
   chooseSwaps [(0, 8), (0, 13), (0, 7)] [(1, 4), (1, 8), (1, 3)],
   chooseSwaps [(8, 13), (8, 9), (8, 10)] [(1, 11), (1, 10), (1, 9)],
   chooseSwaps [(0, 3), (0, 2), (0, 12)] [(3, 7), (3, 8), (3, 4)],
@@ -34,19 +34,27 @@ def refinedSplit16 : List (SwapOptions 16) := [
 theorem refinedSplit16_coverage :
     binaryReachable refinedSplit16 255#16 = weightBitmap 16 8 := by decide +kernel
 
-/-- The first two switches favor the same pair of decisions for more
-of the palettes produced by the splitter. The last five are unchanged. -/
+/-- Change the initial switches of each finisher and reuse its remaining stages,
+including the final two switches used to recover complementary palettes. -/
 def refinedFinishFirst : List (SwapOptions 8) :=
   chooseSwaps [(1, 2), (1, 4), (1, 3)] [(1, 6), (1, 3), (1, 2)] ::
   chooseSwaps [(3, 7), (3, 4), (3, 6)] [(0, 3), (0, 4), (0, 1)] ::
   finishFirst.drop 2
 
-/-- Change the on branch of the third finisher's first switch. -/
+def refinedFinishSecond : List (SwapOptions 8) :=
+  chooseSwaps [(0, 6), (0, 1), (0, 4)] [(0, 1), (0, 3), (0, 6)] ::
+  chooseSwaps [(1, 2), (1, 7), (1, 6)] [(0, 1), (0, 4), (0, 2)] ::
+  finishSecond.drop 2
+
 def refinedFinishThird : List (SwapOptions 8) :=
-  chooseSwaps [(3, 7), (3, 6), (3, 5)] [(1, 6), (1, 3), (1, 2)] :: finishThird.tail
+  chooseSwaps [(1, 6), (1, 3), (1, 2)] [(0, 1), (0, 5), (0, 7)] ::
+  chooseSwaps [(0, 3), (0, 5), (0, 7)] [(1, 5), (1, 4), (1, 3)] ::
+  chooseSwaps [(1, 2), (1, 7), (1, 6)] [(1, 7), (1, 5), (1, 3)] ::
+  chooseSwaps [(1, 6), (2, 3)] [(2, 6), (3, 5)] ::
+  finishThird.drop 4
 
 def refinedFinish (g : Fin 3) : List (SwapOptions 8) :=
-  if g = 0 then refinedFinishFirst else if g = 2 then refinedFinishThird else finishSecond
+  if g = 0 then refinedFinishFirst else if g = 2 then refinedFinishThird else refinedFinishSecond
 
 theorem refinedFinish_coverage (g : Fin 3) :
     binaryReachable (refinedFinish g) 15#8 = weightBitmap 8 4 := by
