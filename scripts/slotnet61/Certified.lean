@@ -7,7 +7,7 @@ public import Rubik.Slotnet61LookaheadOddSolver
 public import Rubik.Counting
 import Mathlib.Tactic
 
-/-! The checked lookahead tables give the asymptotic 13.49133 slice-turn bound. -/
+/-! The checked lookahead tables give the asymptotic 13.49102 slice-turn bound. -/
 
 @[expose] public section
 
@@ -22,24 +22,22 @@ noncomputable def tables : PacketTable :=
 theorem rates : CertifiedRates tables.policy :=
   tables.certifiedRates firstCounts secondCounts
 
-set_option maxRecDepth 32768 in
-set_option exponentiation.threshold 2048 in
-private theorem countingConstant_lower : (1855 / 144 : ℝ) < cubeCountingConstant := by
-  have hb : (1 : ℝ) < 2 := one_lt_two
-  have hpos : (0 : ℝ) < (2 : ℝ) ^ (1855 : ℕ) := pow_pos (zero_lt_two : (0 : ℝ) < 2) (1855 : ℕ)
-  have hn : orbitColorCount = 3246670537110000 := by decide
-  have hp : (2 : ℝ) ^ (1855 : ℕ) < (orbitColorCount : ℝ) ^ (36 : ℕ) := by
-    rw [hn, show (1855 : ℕ) = 5 * 371 by decide, pow_mul]
-    norm_num
-  have h : Real.logb 2 ((2 : ℝ) ^ (1855 : ℕ)) < Real.logb 2 ((orbitColorCount : ℝ) ^ (36 : ℕ)) :=
-    Real.logb_lt_logb hb hpos hp
-  rw [Real.logb_pow, Real.logb_pow, Real.logb_self_eq_one hb] at h
+private theorem countingConstant_lower : (13861 / 1076 : ℝ) < cubeCountingConstant := by
+  have log_bound (a b : ℕ) (h : 2 ^ a < orbitColorCount ^ b) :
+      (a : ℝ) < b * Real.logb 2 orbitColorCount := by
+    have hr : (2 : ℝ) ^ a < (orbitColorCount : ℝ) ^ b := by exact_mod_cast h
+    have hl := Real.logb_lt_logb (show (1 : ℝ) < 2 by norm_num)
+      (pow_pos (show (0 : ℝ) < 2 by norm_num) a) hr
+    simpa only [Real.logb_pow, Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2), mul_one] using hl
+  have h := log_bound 13861 269 (by
+    rw [show orbitColorCount = 3246670537110000 by decide]
+    decide +kernel)
   norm_num at h
   unfold cubeCountingConstant lg
   linarith only [h]
 
-/-- The leading move coefficient divided by the counting lower bound is below 1.04731. -/
-theorem move_ratio_lt : moveCoefficient / cubeCountingConstant < 104731 / 100000 := by
+/-- The leading move coefficient divided by the counting lower bound is below 1.04728. -/
+theorem move_ratio_lt : moveCoefficient / cubeCountingConstant < 104728 / 100000 := by
   have hl := countingConstant_lower
   apply (div_lt_iff₀ (show 0 < cubeCountingConstant by linarith)).mpr
   unfold moveCoefficient
@@ -119,5 +117,17 @@ theorem first_bank_uses_four (s : Fin 8) :
   · refine ⟨0, by decide, ?_⟩
     have hs : s = 4 ∨ s = 5 ∨ s = 6 ∨ s = 7 := by omega
     rcases hs with rfl | rfl | rfl | rfl <;> rfl
+
+/-- At the input of the final seven splitter stages, each indicated quartet
+has a common membership bit. Reordering its wires preserves the cut. -/
+theorem tail_quartet_membership (word : BitVec 7) :
+    let swaps := chosenSwaps (refinedSplit16.drop 9)
+      (List.ofFn fun i : Fin 7 => word.getLsbD i.val)
+    let cut := (Rubik.eval Network.bitSwap swaps).symm 255#16
+    let together (i j : ℕ) := cut.getLsbD i = cut.getLsbD j
+    together 0 6 ∧ together 0 12 ∧ together 0 13 ∧
+      together 2 7 ∧ together 2 8 ∧ together 2 15 := by
+  revert word
+  decide +kernel
 
 end Rubik.Cube.Slotnet61.Lookahead.Certified
