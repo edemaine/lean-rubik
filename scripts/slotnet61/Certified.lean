@@ -7,7 +7,7 @@ public import Rubik.Slotnet61LookaheadOddSolver
 public import Rubik.Counting
 import Mathlib.Tactic
 
-/-! The checked lookahead tables give the asymptotic 13.49102 slice-turn bound. -/
+/-! The checked lookahead tables give the asymptotic 13.49098 slice-turn bound. -/
 
 @[expose] public section
 
@@ -36,8 +36,8 @@ private theorem countingConstant_lower : (13861 / 1076 : ℝ) < cubeCountingCons
   unfold cubeCountingConstant lg
   linarith only [h]
 
-/-- The leading move coefficient divided by the counting lower bound is below 1.04728. -/
-theorem move_ratio_lt : moveCoefficient / cubeCountingConstant < 104728 / 100000 := by
+/-- The leading move coefficient divided by the counting lower bound is below 1.047277. -/
+theorem move_ratio_lt : moveCoefficient / cubeCountingConstant < 1047277 / 1000000 := by
   have hl := countingConstant_lower
   apply (div_lt_iff₀ (show 0 < cubeCountingConstant by linarith)).mpr
   unfold moveCoefficient
@@ -117,6 +117,25 @@ theorem first_bank_uses_four (s : Fin 8) :
   · refine ⟨0, by decide, ?_⟩
     have hs : s = 4 ∨ s = 5 ∨ s = 6 ∨ s = 7 := by omega
     rcases hs with rfl | rfl | rfl | rfl <;> rfl
+
+/-- Every local coloring uses the off branch of the first finisher. Thus only
+60 of the 61 physical stages require a binary choice. -/
+theorem first_finisher_always_off (q : BalancedColoring) :
+    bitAt tables.policy q (refinedStageAt 24) = false := by
+  have hn := rates (24 : Fin 61) (by decide +kernel)
+  have hz : rate (24 : Fin 61) = 0 := by
+    have hzero : (parameters (24 : Fin 61)).numerator = 0 := by decide +kernel
+    simp [rate, hzero]
+  rw [hz, zero_mul] at hn
+  cases hb : bitAt tables.policy q (refinedStageAt 24) with
+  | false => rfl
+  | true =>
+    have hq : rareEvent tables.policy 24 q = true := by
+      change bitAt tables.policy q (refinedStageAt 24) ^^ false = true
+      simp [hb]
+    have hp : 0 < (Finset.univ.filter fun r : BalancedColoring => rareEvent tables.policy 24 r).card :=
+      Finset.card_pos.mpr ⟨q, Finset.mem_filter.mpr ⟨Finset.mem_univ q, hq⟩⟩
+    exact False.elim ((not_lt_of_ge hn) (by exact_mod_cast hp))
 
 /-- At the input of the final seven splitter stages, each indicated quartet
 has a common membership bit. Reordering its wires preserves the cut. -/

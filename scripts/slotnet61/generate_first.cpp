@@ -10,17 +10,19 @@
 #include <iostream>
 #include <numeric>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
 using U = std::uint32_t;
-using Cost = std::array<int, 31>;
+using Cost = std::array<int, 24>;
 using Positions = std::array<std::uint8_t, 8>;
 constexpr U programs = 1 << 24;
 constexpr int population = 735471;
 constexpr int paletteSize = 70;
 constexpr int halfPalette = paletteSize / 2;
-constexpr std::size_t bankSlots = 8;
+// One primary route and one alternative per exceptional palette pair.
+constexpr std::size_t bankSlots = 4;
 std::array<std::array<std::array<std::uint8_t, 24>, 2>, 24> split;
 std::array<std::array<std::array<std::uint8_t, 8>, 2>, 7> finish;
 std::vector<U> mask(programs), group(programs);
@@ -109,118 +111,45 @@ void prepare() {
     assert(std::adjacent_find(offset.begin(), offset.end()) == offset.end());
 }
 
-// Retain at most eight shared routes for the cut. A discarded route
-// affects the generator's score only. Lean checks every emitted choice.
-template <class Price>
-void limit_routes(std::array<U, halfPalette> &selected, Price cost) {
-    std::vector<U> unique;
-    for (U word : selected)
-        if (std::find(unique.begin(), unique.end(), word) == unique.end())
-            unique.push_back(word);
-    if (unique.size() <= bankSlots) return;
-    std::vector<std::array<int, halfPalette>> totals;
-    for (U word : unique) {
-        std::array<int, halfPalette> costs;
-        for (int p = 0; p < halfPalette; ++p)
-            costs[p] = cost(word, p);
-        totals.push_back(costs);
-    }
-    while (unique.size() > bankSlots) {
-        // Charge each route the additional cost of reassigning its palettes.
-        std::vector<int> penalty(unique.size());
-        for (int p = 0; p < halfPalette; ++p) {
-            std::size_t best = 0;
-            int next = 1 << 28;
-            for (std::size_t r = 1; r < unique.size(); ++r) {
-                if (totals[r][p] < totals[best][p]) {
-                    next = totals[best][p];
-                    best = r;
-                } else {
-                    next = std::min(next, totals[r][p]);
-                }
-            }
-            penalty[best] += next - totals[best][p];
-        }
-        const auto r = std::min_element(penalty.begin(), penalty.end()) - penalty.begin();
-        unique.erase(unique.begin() + r);
-        totals.erase(totals.begin() + r);
-    }
-    for (int p = 0; p < halfPalette; ++p) {
-        std::size_t r = 0;
-        for (std::size_t i = 1; i < unique.size(); ++i)
-            if (totals[i][p] < totals[r][p])
-                r = i;
-        selected[p] = unique[r];
-    }
-}
-
 void choose_routes(const Cost &weights, std::vector<U> &witness) {
-    constexpr int inf = 1 << 28;
     std::vector<int> score(programs);
     for (int s = 0; s < 24; ++s) {
         for (U i = 0; i < (1u << s); ++i)
             score[(1u << s) + i] = score[i] + weights[s];
     }
-    std::array<int, paletteSize> tipScore;
-    tipScore.fill(inf);
-    std::array<U, paletteSize> tipWord;
-    for (U word = 0; word < 128; ++word) {
-        int c = 0;
-        for (int i = 0; i < 7; ++i)
-            if (word & (1u << i))
-                c += weights[24 + i];
-        U idx = endMask[word];
-        if (c < tipScore[idx]) {
-            tipScore[idx] = c;
-            tipWord[idx] = word << 24;
-        }
+    // The 64 words with the first finisher bit off reach 64 distinct palettes.
+    // The six missing palettes form three complementary pairs.
+    constexpr U missing = 128;
+    std::array<U, paletteSize> finisher;
+    finisher.fill(missing);
+    for (U word = 0; word < 128; word += 2) {
+        assert(finisher[endMask[word]] == missing);
+        finisher[endMask[word]] = word;
     }
-    int minTip = *std::min_element(tipScore.begin(), tipScore.end());
-    int maxTip = *std::max_element(tipScore.begin(), tipScore.end());
-    assert(maxTip < inf);
-    std::array<int, paletteSize> pairCost;
-    for (int p = 0; p < paletteSize; ++p)
-        pairCost[p] = tipScore[p] + tipScore[paletteSize - 1 - p];
-    const int minPair = *std::min_element(pairCost.begin(), pairCost.end());
+    for (int p = 0; p < halfPalette; ++p)
+        assert((finisher[p] == missing) == (finisher[paletteSize - 1 - p] == missing));
+
     for (int x = 0; x < population; ++x) {
         const auto start = words.begin() + offset[x], stop = words.begin() + offset[x + 1];
-        U initial = *std::min_element(start, stop, [&](U a, U b) { return score[a] < score[b]; });
-        int cutoff = score[initial] + maxTip - minTip;
-        // Complementary palettes share the splitter but finish independently.
-        auto cost = [&](U word, int p) {
-            const auto &output = image[permutation[word]];
-            return 2 * score[word] + pairCost[output[p]];
-        };
-        std::array<int, halfPalette> best;
-        std::array<U, halfPalette> selected;
-        // A cheapest splitter with minimum finishing cost is already optimal.
-        // With just the first finisher switch priced, only three pairs can improve.
-        std::array<int, halfPalette> exceptions;
-        int exceptionCount = 0;
+        auto cheaper = [&](U a, U b) { return score[a] < score[b]; };
+        U initial = *std::min_element(start, stop, cheaper);
         for (int p = 0; p < halfPalette; ++p) {
-            best[p] = cost(initial, p);
-            selected[p] = initial;
-            if (pairCost[image[permutation[initial]][p]] > minPair)
-                exceptions[exceptionCount++] = p;
-        }
-        for (auto it = start; it != stop; ++it) {
-            U word = *it;
-            if (word == initial || score[word] >= cutoff || permutation[word] == permutation[initial])
-                continue;
-            for (int j = 0; j < exceptionCount; ++j) {
-                int p = exceptions[j];
-                int now = cost(word, p);
-                if (now < best[p]) {
-                    best[p] = now;
-                    selected[p] = word;
+            U route = initial;
+            if (finisher[image[permutation[initial]][p]] == missing) {
+                auto best = stop;
+                for (auto it = start; it != stop; ++it) {
+                    if (finisher[image[permutation[*it]][p]] != missing &&
+                        (best == stop || cheaper(*it, *best)))
+                        best = it;
                 }
+                if (best == stop)
+                    throw std::runtime_error("No splitter reaches an accepted finisher palette");
+                route = *best;
             }
-        }
-        if (1 + exceptionCount > int(bankSlots))
-            limit_routes(selected, cost);
-        for (int p = 0; p < paletteSize; ++p) {
-            U word = selected[std::min(p, paletteSize - 1 - p)];
-            witness[std::size_t(x) * paletteSize + p] = word | tipWord[image[permutation[word]][p]];
+            for (int input : {p, paletteSize - 1 - p}) {
+                U tail = finisher[image[permutation[route]][input]];
+                witness[std::size_t(x) * paletteSize + input] = route | (tail << 24);
+            }
         }
     }
 }
@@ -259,7 +188,8 @@ void write_grouped(const std::filesystem::path &dir, const std::vector<U> &witne
             const U route = word & splitterMask;
             const int slot = std::find(routes.begin(), routes.begin() + count, route) - routes.begin();
             if (slot == count) {
-                assert(count < int(routes.size()));
+                if (count == int(routes.size()))
+                    throw std::logic_error("More than four splitter routes for one cut");
                 routes[count++] = route;
             }
             if (j < halfPalette)

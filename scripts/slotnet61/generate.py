@@ -19,13 +19,11 @@ INF = 1 << 28
 PALETTE = np.array([i for i in range(256) if i.bit_count() == 4], dtype=np.uint16)
 
 
-# Price only the first switch of the first finisher. Its preferred branch
-# handles 32 of the 35 complementary palette pairs on the cheapest splitter route.
-FIRST_WEIGHTS = [
-    -118703, -69748, -37152, 19213, -9677, 4005, 6446, -1661,
-    755, -364, 30, 197, 67, 203, 169, -198,
-    1360, 233, -249, -106, -212, -916, 220, -402,
-    206131, 0, 0, 0, 0, 0, 0,
+# The opening switch makes every palette reachable with the first finisher bit off.
+FIRST_SPLITTER_WEIGHTS = [
+    -115148, -69867, -37185, 19216, -9727, 3972, 6419, -1623,
+    736, -346, 18, 178, 70, 194, 140, -186,
+    1346, 231, -251, -109, -187, -875, 230, -396,
 ]
 SECOND_WEIGHTS = (
     [26662, 12180, 5457, 1548, 8, -63, 238, 108, -31, 2, -127, 154, 19, 20, -2, -6],
@@ -207,7 +205,7 @@ def emit_first(output, nets, grouped=False):
                 for a, b in branch:
                     sources[a], sources[b] = sources[b], sources[a]
                 inputs.extend(sources)
-    inputs.extend(FIRST_WEIGHTS)
+    inputs.extend(FIRST_SPLITTER_WEIGHTS)
     command = [str(executable), str(output.resolve())]
     if grouped:
         command.append("--grouped")

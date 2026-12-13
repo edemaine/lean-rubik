@@ -21,8 +21,8 @@ switches can also exchange wires between blocks. Undoing the exchanges
 using the quartet labels recovers the two local choices. Two switches reorder the marked wires
 within their cuts to reduce the cost of the eight-wire finisher. -/
 def refinedSplit24 : List (SwapOptions 24) := [
-  chooseSwaps [(2, 4), (2, 10), (2, 18)] [(6, 15), (6, 11), (6, 20)],
-  chooseSwaps [(7, 16), (7, 18), (7, 17)] [(1, 10), (1, 12), (1, 9)],
+  chooseSwaps [(2, 4), (2, 17), (2, 5)] [(1, 18), (1, 12), (1, 3)],
+  chooseSwaps [(0, 16), (0, 7), (0, 21)] [(6, 17), (6, 18), (6, 10)],
   chooseSwaps [(1, 19), (1, 6), (1, 17)] [(4, 14), (4, 5), (4, 23)],
   chooseSwaps [(4, 17), (4, 7), (4, 22)] [(13, 19), (13, 21), (13, 16)],
   chooseSwaps [(3, 18), (3, 6), (3, 4)] [(9, 17), (9, 12), (9, 10)],

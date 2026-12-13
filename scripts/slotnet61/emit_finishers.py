@@ -3,7 +3,7 @@
 from itertools import product
 from pathlib import Path
 
-from generate import FIRST_WEIGHTS, PALETTE, SECOND_WEIGHTS, finisher_table, network_options
+from generate import PALETTE, SECOND_WEIGHTS, finisher_table, network_options
 
 MODULE = "Rubik.Slotnet61FinisherTables"
 SOURCE = Path("Rubik/Slotnet61FinisherTables.lean")
@@ -37,7 +37,7 @@ def rules():
     all_masks = (1 << len(PALETTE)) - 1
     for i, (net, weights) in enumerate(zip(
         ("finishFirst", "finishSecond", "finishThird"),
-        (FIRST_WEIGHTS[24:], *SECOND_WEIGHTS[1:]),
+        ([1, 0, 0, 0, 0, 0, 0], *SECOND_WEIGHTS[1:]),
         strict=True,
     )):
         _, route = finisher_table(nets[net], weights, numeric_order=i == 0)
