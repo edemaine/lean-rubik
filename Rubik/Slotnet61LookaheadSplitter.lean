@@ -13,37 +13,37 @@ open Network TwoOptionNetwork
 set_option maxRecDepth 32768
 set_option maxHeartbeats 0
 
-/-- Read backwards after relabeling wires so that each off branch is the identity.
-Each of two twelve-wire blocks has four wires labeled by two-bit vectors and
-eight by three-bit vectors. Three switches choose an orbit representative and
-five XOR translations give its 32 images. These are exactly the four-wire
-subsets meeting the first four wires in an odd number of places. The first
-eight switches extend the product of these families to every eight-wire cut. -/
+/-- Read backwards with the off branches relabeled to the identity. In each
+twelve-wire block, three switches choose a representative and three translate
+its eight-wire part. Two remaining switches translate a quartet. The unique
+marked or missing wire in that quartet identifies the translation. These
+switches can also exchange wires between blocks. Undoing the exchanges
+using the quartet labels recovers the two local choices. -/
 def refinedSplit24 : List (SwapOptions 24) := [
-  chooseSwaps [(4, 12), (4, 17), (4, 8)] [(6, 14), (6, 21), (6, 13)],
-  chooseSwaps [(2, 6), (2, 16), (2, 17)] [(5, 14), (5, 11), (5, 19)],
-  chooseSwaps [(8, 10), (8, 21), (8, 11)] [(3, 19), (3, 17), (3, 4)],
-  chooseSwaps [(1, 5), (1, 6), (1, 9)] [(11, 12), (11, 20), (11, 18)],
-  chooseSwaps [(0, 10), (0, 6), (0, 9)] [(7, 23), (7, 19), (7, 21)],
-  chooseSwaps [(1, 20), (1, 8), (1, 12)] [(3, 15), (3, 16), (3, 17)],
-  chooseSwaps [(3, 7), (3, 22), (3, 4)] [(17, 23), (17, 21), (17, 18)],
-  chooseSwaps [(6, 10), (6, 12), (6, 8)] [(13, 14), (13, 23), (13, 18)],
-  chooseSwaps [(3, 20), (3, 18), (3, 10)] [(10, 20), (10, 23), (10, 18)],
-  chooseSwaps [(0, 16), (17, 22)] [(1, 6), (13, 19)],
-  chooseSwaps [(3, 18), (20, 23)] [(3, 20), (18, 23)],
-  chooseSwaps [(0, 17), (1, 19)] [(6, 13), (16, 22)],
-  chooseSwaps [(1, 17), (6, 22)] [(0, 19), (13, 16)],
-  chooseSwaps [(1, 16), (1, 6), (1, 18)] [(0, 3), (0, 17), (0, 22)],
-  chooseSwaps [(1, 16), (1, 23), (1, 6)] [(3, 17), (3, 18), (3, 20)],
-  chooseSwaps [(3, 18), (3, 6), (3, 16)] [(0, 6), (0, 13), (0, 17)],
-  chooseSwaps [(5, 11), (14, 21)] [(2, 4), (12, 15)],
-  chooseSwaps [(4, 8), (4, 7), (4, 10)] [(4, 8), (4, 10), (4, 9)],
-  chooseSwaps [(5, 12), (11, 15)] [(2, 14), (8, 21)],
-  chooseSwaps [(5, 21), (11, 14)] [(2, 15), (8, 12)],
-  chooseSwaps [(4, 10), (4, 8), (4, 7)] [(4, 8), (4, 7), (4, 9)],
-  chooseSwaps [(9, 12), (14, 21)] [(2, 8), (10, 15)],
-  chooseSwaps [(4, 11), (4, 12), (4, 9)] [(7, 14), (7, 21), (7, 10)],
-  chooseSwaps [(4, 12), (4, 11), (4, 10)] [(2, 8), (2, 5), (2, 14)]]
+  chooseSwaps [(2, 4), (2, 10), (2, 18)] [(6, 15), (6, 11), (6, 20)],
+  chooseSwaps [(7, 16), (7, 18), (7, 17)] [(1, 10), (1, 12), (1, 9)],
+  chooseSwaps [(1, 19), (1, 6), (1, 17)] [(4, 14), (4, 5), (4, 23)],
+  chooseSwaps [(4, 17), (4, 7), (4, 22)] [(13, 19), (13, 21), (13, 16)],
+  chooseSwaps [(3, 18), (3, 6), (3, 4)] [(9, 17), (9, 12), (9, 10)],
+  chooseSwaps [(3, 21), (3, 16), (3, 5)] [(14, 23), (14, 20), (14, 15)],
+  chooseSwaps [(9, 12), (9, 23), (9, 17)] [(3, 10), (3, 7), (3, 16)],
+  chooseSwaps [(4, 17), (4, 10), (4, 14)] [(1, 6), (1, 13), (1, 19)],
+  chooseSwaps [(1, 13), (1, 10), (1, 14)] [(1, 14), (1, 10), (1, 13)],
+  chooseSwaps [(2, 18), (8, 11)] [(3, 16), (12, 17)],
+  chooseSwaps [(3, 12), (15, 21)] [(6, 20), (16, 17)],
+  chooseSwaps [(0, 8), (1, 14)] [(10, 13), (11, 22)],
+  chooseSwaps [(6, 22), (18, 19)] [(0, 23), (7, 21)],
+  chooseSwaps [(0, 19), (18, 23)] [(6, 21), (7, 22)],
+  chooseSwaps [(6, 18), (21, 23)] [(0, 7), (19, 22)],
+  chooseSwaps [(5, 9), (8, 11)] [(2, 4), (15, 20)],
+  chooseSwaps [(4, 20), (5, 8)] [(2, 15), (9, 11)],
+  chooseSwaps [(2, 5), (8, 15)] [(4, 9), (11, 20)],
+  chooseSwaps [(7, 12), (7, 16), (7, 18)] [(0, 23), (0, 21), (0, 17)],
+  chooseSwaps [(0, 22), (0, 12), (0, 21)] [(6, 7), (6, 19), (6, 23)],
+  chooseSwaps [(0, 19), (0, 22), (0, 23)] [(6, 7), (6, 21), (6, 12)],
+  chooseSwaps [(4, 8), (4, 14), (4, 9)] [(5, 10), (5, 11), (5, 9)],
+  chooseSwaps [(2, 20), (5, 14)] [(4, 8), (11, 15)],
+  chooseSwaps [(4, 5), (4, 15), (4, 8)] [(2, 14), (2, 15), (2, 11)]]
 
 theorem refinedSplit24_coverage :
     binaryReachable refinedSplit24 255#24 = weightBitmap 24 8 := by decide +kernel
