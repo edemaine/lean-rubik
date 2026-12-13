@@ -7,7 +7,7 @@ public import Rubik.Slotnet61LookaheadOddSolver
 public import Rubik.Counting
 import Mathlib.Tactic
 
-/-! The checked lookahead tables give the asymptotic 13.50744 slice-turn bound. -/
+/-! The checked lookahead tables give the asymptotic 13.49133 slice-turn bound. -/
 
 @[expose] public section
 
@@ -38,8 +38,8 @@ private theorem countingConstant_lower : (1855 / 144 : ℝ) < cubeCountingConsta
   unfold cubeCountingConstant lg
   linarith only [h]
 
-/-- The leading move coefficient divided by the counting lower bound is below 1.04856. -/
-theorem move_ratio_lt : moveCoefficient / cubeCountingConstant < 104856 / 100000 := by
+/-- The leading move coefficient divided by the counting lower bound is below 1.04731. -/
+theorem move_ratio_lt : moveCoefficient / cubeCountingConstant < 104731 / 100000 := by
   have hl := countingConstant_lower
   apply (div_lt_iff₀ (show 0 < cubeCountingConstant by linarith)).mpr
   unfold moveCoefficient
@@ -99,5 +99,25 @@ theorem odd_ram_quadratic (ε : ℝ) (hε : 0 < ε) :
           (2 * ((m : ℝ) + 1) + 1) ^ 2 / lg (2 * ((m : ℝ) + 1) + 1) :=
   OddSolver.solve_eventually (bound := Odd.exceptionalConstant)
     (Fintype.equivFin (Odd.Sticker 1)) le_rfl rates sampleRanking ε hε
+
+/-- With its first switch off, the first finisher accepts every four-of-eight
+palette except three complementary pairs. The numbers encode the marked wires as bits. -/
+theorem first_finisher_off_iff (x : BitVec 8) (hx : x.cpop.toNat = 4) :
+    let off := (fun _ : Bool => refinedFinishFirst[0] false) :: refinedFinishFirst.tail
+    TwoOptionNetwork.Routes (off.map fun options b => Rubik.eval Network.bitSwap (options b)) x 15#8 ↔
+      min x.toNat (255 - x.toNat) ∉ ([60, 75, 78] : List Nat) := by
+  dsimp only
+  rw [← TwoOptionNetwork.binaryReachable_testBit]
+  revert x
+  decide +kernel
+
+/-- The checked 24-wire routing table uses at most four splitter words at each cut. -/
+theorem first_bank_uses_four (s : Fin 8) :
+    ∃ t : Fin 8, t.val < 4 ∧ Certificate24.bank.split s = Certificate24.bank.split t := by
+  by_cases h : s.val < 4
+  · exact ⟨s, h, rfl⟩
+  · refine ⟨0, by decide, ?_⟩
+    have hs : s = 4 ∨ s = 5 ∨ s = 6 ∨ s = 7 := by omega
+    rcases hs with rfl | rfl | rfl | rfl <;> rfl
 
 end Rubik.Cube.Slotnet61.Lookahead.Certified

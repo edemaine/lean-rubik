@@ -178,6 +178,10 @@ void choose_routes(const Cost &weights, std::vector<U> &witness) {
     int minTip = *std::min_element(tipScore.begin(), tipScore.end());
     int maxTip = *std::max_element(tipScore.begin(), tipScore.end());
     assert(maxTip < inf);
+    std::array<int, paletteSize> pairCost;
+    for (int p = 0; p < paletteSize; ++p)
+        pairCost[p] = tipScore[p] + tipScore[paletteSize - 1 - p];
+    const int minPair = *std::min_element(pairCost.begin(), pairCost.end());
     for (int x = 0; x < population; ++x) {
         const auto start = words.begin() + offset[x], stop = words.begin() + offset[x + 1];
         U initial = *std::min_element(start, stop, [&](U a, U b) { return score[a] < score[b]; });
@@ -185,19 +189,26 @@ void choose_routes(const Cost &weights, std::vector<U> &witness) {
         // Complementary palettes share the splitter but finish independently.
         auto cost = [&](U word, int p) {
             const auto &output = image[permutation[word]];
-            return 2 * score[word] + tipScore[output[p]] + tipScore[output[paletteSize - 1 - p]];
+            return 2 * score[word] + pairCost[output[p]];
         };
         std::array<int, halfPalette> best;
         std::array<U, halfPalette> selected;
+        // A cheapest splitter with minimum finishing cost is already optimal.
+        // With just the first finisher switch priced, only three pairs can improve.
+        std::array<int, halfPalette> exceptions;
+        int exceptionCount = 0;
         for (int p = 0; p < halfPalette; ++p) {
             best[p] = cost(initial, p);
             selected[p] = initial;
+            if (pairCost[image[permutation[initial]][p]] > minPair)
+                exceptions[exceptionCount++] = p;
         }
         for (auto it = start; it != stop; ++it) {
             U word = *it;
             if (word == initial || score[word] >= cutoff || permutation[word] == permutation[initial])
                 continue;
-            for (int p = 0; p < halfPalette; ++p) {
+            for (int j = 0; j < exceptionCount; ++j) {
+                int p = exceptions[j];
                 int now = cost(word, p);
                 if (now < best[p]) {
                     best[p] = now;
@@ -205,7 +216,8 @@ void choose_routes(const Cost &weights, std::vector<U> &witness) {
                 }
             }
         }
-        limit_routes(selected, cost);
+        if (1 + exceptionCount > int(bankSlots))
+            limit_routes(selected, cost);
         for (int p = 0; p < paletteSize; ++p) {
             U word = selected[std::min(p, paletteSize - 1 - p)];
             witness[std::size_t(x) * paletteSize + p] = word | tipWord[image[permutation[word]][p]];

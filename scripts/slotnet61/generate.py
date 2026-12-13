@@ -19,11 +19,13 @@ INF = 1 << 28
 PALETTE = np.array([i for i in range(256) if i.bit_count() == 4], dtype=np.uint16)
 
 
+# Price only the first switch of the first finisher. Its preferred branch
+# handles 32 of the 35 complementary palette pairs on the cheapest splitter route.
 FIRST_WEIGHTS = [
-    66948, -35593, -18453, 9430, -5020, 4387, 2848, 1500, 823, -162,
-    -386, 108, 69, 212, 152, -107, 1439, 223, -416, -387,
-    -314, -1238, 427, -571, 206871, 220, 233, 44, -109243, 0,
-    0,
+    -118703, -69748, -37152, 19213, -9677, 4005, 6446, -1661,
+    755, -364, 30, 197, 67, 203, 169, -198,
+    1360, 233, -249, -106, -212, -916, 220, -402,
+    206131, 0, 0, 0, 0, 0, 0,
 ]
 SECOND_WEIGHTS = (
     [26662, 12180, 5457, 1548, 8, -63, 238, 108, -31, 2, -127, 154, 19, 20, -2, -6],
