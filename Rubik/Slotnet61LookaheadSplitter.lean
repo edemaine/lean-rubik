@@ -21,12 +21,12 @@ switches can also exchange wires between blocks. Undoing the exchanges
 using the quartet labels recovers the two local choices. Four of the six
 representative switches reorder wires within cuts to help the finisher. -/
 def refinedSplit24 : List (SwapOptions 24) := [
-  chooseSwaps [(4, 18), (4, 19), (4, 17)] [(2, 5), (2, 20), (2, 3)],
-  chooseSwaps [(3, 22), (3, 6), (3, 16)] [(4, 13), (4, 14), (4, 23)],
-  chooseSwaps [(1, 9), (1, 16), (1, 4)] [(3, 6), (3, 20), (3, 5)],
-  chooseSwaps [(0, 23), (0, 22), (0, 10)] [(7, 13), (7, 17), (7, 14)],
-  chooseSwaps [(1, 4), (1, 23), (1, 19)] [(3, 21), (3, 12), (3, 15)],
-  chooseSwaps [(6, 14), (6, 9), (6, 20)] [(1, 19), (1, 17), (1, 5)],
+  chooseSwaps [(10, 15), (10, 19), (10, 18)] [(1, 11), (1, 3), (1, 2)],
+  chooseSwaps [(8, 11), (8, 22), (8, 13)] [(6, 14), (6, 17), (6, 18)],
+  chooseSwaps [(14, 19), (14, 16), (14, 20)] [(1, 3), (1, 4), (1, 9)],
+  chooseSwaps [(0, 23), (0, 22), (0, 10)] [(7, 13), (7, 17), (7, 9)],
+  chooseSwaps [(4, 23), (4, 19), (4, 14)] [(3, 21), (3, 12), (3, 15)],
+  chooseSwaps [(6, 16), (6, 9), (6, 14)] [(1, 19), (1, 17), (1, 5)],
   chooseSwaps [(6, 12), (6, 21), (6, 16)] [(3, 10), (3, 13), (3, 23)],
   chooseSwaps [(13, 17), (13, 14), (13, 23)] [(1, 3), (1, 10), (1, 9)],
   chooseSwaps [(1, 10), (1, 14), (1, 13)] [(3, 9), (3, 17), (3, 23)],

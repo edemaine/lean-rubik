@@ -13,7 +13,7 @@ For $n \times n \times n$ cubes and $n \times n \times 1$ flat cubes, a leading 
 | [Original paper](https://arxiv.org/abs/2611.11018v1) | n×n×n | 30.5 | <2.37 | O(n²) |
 | [Revised paper](https://arxiv.org/abs/2611.11018v2) | n×n×n | 14.75 | <1.15 | O(n²) |
 | Lean solver ([even](Rubik/Slotnet61GeometryQuadratic.lean#L16), [odd](Rubik/Slotnet61GeometryQuadratic.lean#L36)) | n×n×n | 13.884 | ≈1.07779 | O(n²) |
-| Lean lookahead solver ([even](scripts/slotnet61/Certified.lean#L61), [odd](scripts/slotnet61/Certified.lean#L81)) | n×n×n | 13.47441 | <1.046 | O(n²) |
+| Lean lookahead solver ([even](scripts/slotnet61/Certified.lean#L61), [odd](scripts/slotnet61/Certified.lean#L81)) | n×n×n | 13.47325 | <1.0459 | O(n²) |
 | [Original paper](https://arxiv.org/abs/2611.11018v1) | n×n×1 | 1.5 | <2.322 | — |
 | [Revised paper](https://arxiv.org/abs/2611.11018v2) | n×n×1 | 0.75 | <1.161 | — |
 | Lean solver ([even](Rubik/FlatTernaryRAMTheorem.lean#L247), [odd](Rubik/FlatTernaryRAMTheorem.lean#L267)) | n×n×1 | 413/626 ≈ 0.659744 | <1.021 | O(n²) |
@@ -64,7 +64,7 @@ lake build
 
 Import `Rubik.Abstract` for the self-contained cube definitions and move-bound theorem. Lean checks the proof through [`Rubik.AbstractBridge`](Rubik/AbstractBridge.lean).
 
-For the 13.47441 bound, run `python scripts/slotnet61/verify.py` with NumPy and a C++20 compiler installed. This generates and checks the route certificates in `.lake` and builds the module `Rubik.Slotnet61LookaheadCertified` with the move and word-RAM theorems for both parities.
+For the 13.47325 bound, run `python scripts/slotnet61/verify.py` with NumPy and a C++20 compiler installed. This generates and checks the route certificates in `.lake` and builds the module `Rubik.Slotnet61LookaheadCertified` with the move and word-RAM theorems for both parities.
 
 The certificate checks 35 of the 70 palettes directly in each phase. [Complementing a palette](Rubik/Slotnet61LookaheadFinisherCircuit.lean#L102) flips just the last two switches of its eight-wire finisher. Neither affects the branch counts used to set strip widths, so Lean derives the other 35 cases with the same counts. The 16-wire splitter also shares its selector across complements of the second palette. Lean reconstructs the finisher choices from three Boolean circuits and stores sparse route data only on the cuts where it changes.
 

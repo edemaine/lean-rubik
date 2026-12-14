@@ -24,9 +24,9 @@ PALETTE = np.array([i for i in range(256) if i.bit_count() == 4], dtype=np.uint1
 # particular palette. The weights approximate log2(off count / on count)
 # in units of 1/10000 bit. Only the resulting words enter the proof.
 FIRST_SPLITTER_WEIGHTS = [
-    -119463, -73783, -39557, 20319, -10520, 3088, 4965, -148,
-    -136, -432, 257, 138, 156, 92, -49, -135,
-    864, 61, -382, 19, -217, -406, -68, -289,
+    -121314, -73588, -39894, 20394, -10521, 2852, 4899, 1,
+    -281, -282, 171, 120, -43, 46, -166, 166,
+    819, 38, -294, 88, -150, -278, 59, -310,
 ]
 SECOND_WEIGHTS = (
     [26662, 12180, 5457, 1548, 8, -63, 238, 108, -31, 2, -127, 154, 19, 20, -2, -6],
