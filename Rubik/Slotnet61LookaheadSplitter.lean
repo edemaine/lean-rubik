@@ -18,13 +18,13 @@ twelve-wire block, three switches choose a representative and three translate
 its eight-wire part. Two remaining switches translate a quartet. The unique
 marked or missing wire in that quartet identifies the translation. These
 switches can also exchange wires between blocks. Undoing the exchanges
-using the quartet labels recovers the two local choices. Two switches reorder the marked wires
-within their cuts to reduce the cost of the eight-wire finisher. -/
+using the quartet labels recovers the two local choices. Four of the six
+representative switches reorder wires within cuts to help the finisher. -/
 def refinedSplit24 : List (SwapOptions 24) := [
-  chooseSwaps [(2, 4), (2, 17), (2, 5)] [(1, 18), (1, 12), (1, 3)],
-  chooseSwaps [(0, 16), (0, 7), (0, 21)] [(6, 17), (6, 18), (6, 10)],
-  chooseSwaps [(1, 19), (1, 6), (1, 17)] [(4, 14), (4, 5), (4, 23)],
-  chooseSwaps [(4, 17), (4, 7), (4, 22)] [(13, 19), (13, 21), (13, 16)],
+  chooseSwaps [(8, 14), (8, 18), (8, 11)] [(6, 23), (6, 15), (6, 12)],
+  chooseSwaps [(6, 9), (6, 10), (6, 13)] [(0, 19), (0, 22), (0, 21)],
+  chooseSwaps [(5, 19), (5, 14), (5, 12)] [(1, 4), (1, 17), (1, 16)],
+  chooseSwaps [(1, 19), (1, 21), (1, 4)] [(7, 23), (7, 16), (7, 18)],
   chooseSwaps [(3, 18), (3, 6), (3, 4)] [(9, 17), (9, 12), (9, 10)],
   chooseSwaps [(3, 21), (3, 16), (3, 5)] [(14, 23), (14, 20), (14, 15)],
   chooseSwaps [(9, 12), (9, 23), (9, 17)] [(3, 10), (3, 7), (3, 16)],
@@ -39,12 +39,12 @@ def refinedSplit24 : List (SwapOptions 24) := [
   chooseSwaps [(5, 9), (8, 11)] [(2, 4), (15, 20)],
   chooseSwaps [(4, 20), (5, 8)] [(2, 15), (9, 11)],
   chooseSwaps [(2, 5), (8, 15)] [(4, 9), (11, 20)],
-  chooseSwaps [(7, 12), (7, 16), (7, 18)] [(0, 23), (0, 21), (0, 17)],
-  chooseSwaps [(0, 22), (0, 12), (0, 21)] [(6, 7), (6, 19), (6, 23)],
-  chooseSwaps [(0, 23), (0, 1), (0, 3)] [(1, 7), (1, 12), (1, 6)],
+  chooseSwaps [(0, 12), (0, 18), (0, 7)] [(0, 23), (0, 21), (0, 17)],
+  chooseSwaps [(0, 21), (0, 12), (0, 22)] [(6, 7), (6, 19), (6, 23)],
+  chooseSwaps [(0, 23), (0, 7), (0, 3)] [(1, 7), (1, 23), (1, 12)],
   chooseSwaps [(4, 8), (4, 14), (4, 9)] [(5, 10), (5, 11), (5, 9)],
   chooseSwaps [(2, 20), (5, 14)] [(4, 8), (11, 15)],
-  chooseSwaps [(1, 3), (1, 5), (1, 8)] [(2, 11), (2, 6), (2, 5)]]
+  chooseSwaps [(1, 5), (1, 8), (1, 3)] [(2, 11), (2, 3), (2, 5)]]
 
 theorem refinedSplit24_coverage :
     binaryReachable refinedSplit24 255#24 = weightBitmap 24 8 := by decide +kernel

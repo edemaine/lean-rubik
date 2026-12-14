@@ -19,11 +19,14 @@ INF = 1 << 28
 PALETTE = np.array([i for i in range(256) if i.bit_count() == 4], dtype=np.uint16)
 
 
-# The opening switch makes every palette reachable with the first finisher bit off.
+# We score the four opening switches together with the suffix. A cut that
+# has several suffix routes can still need a costly opening choice for a
+# particular palette. The weights approximate log2(off count / on count)
+# in units of 1/10000 bit. Only the resulting words enter the proof.
 FIRST_SPLITTER_WEIGHTS = [
-    -115148, -69867, -37185, 19216, -9727, 3972, 6419, -1623,
-    736, -346, 18, 178, 70, 194, 140, -186,
-    1346, 231, -251, -109, -187, -875, 230, -396,
+    -123888, -70108, -37780, 19025, -9706, 3913, 6468, -1780,
+    782, -167, 175, 89, -38, 154, 101, -61,
+    1489, 177, -203, 4, -178, -978, 54, -313,
 ]
 SECOND_WEIGHTS = (
     [26662, 12180, 5457, 1548, 8, -63, 238, 108, -31, 2, -127, 154, 19, 20, -2, -6],
