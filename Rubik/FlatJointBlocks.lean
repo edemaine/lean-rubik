@@ -16,8 +16,8 @@ open scoped Topology
 abbrev ValidOrbit := {q : Orbit // valid q = true}
 abbrev Request (B : ℕ) := Fin B → ValidOrbit
 
-def blockRows (t : ℕ) : ℕ := 2624 * t
-def blockBits (t : ℕ) : ℕ := 399 * t
+def blockRows (t : ℕ) : ℕ := 39864 * t
+def blockBits (t : ℕ) : ℕ := 4907 * t
 
 structure Portfolio (t : ℕ) where
   palettes : Bool → JointCover.Pass → Finset (Fin (blockRows t) → Bool)
@@ -26,33 +26,33 @@ structure Portfolio (t : ℕ) where
   solves : ∀ p q i, run p (bitCode (route p q i)) (q i).val = solved
   uses : ∀ p q k, (fun i => route p q i k) ∈ palettes p k
 
-private theorem mass_width : (5848 / 5263 : ℝ) ^ 2624 < 2 ^ 399 := by
+private theorem mass_width : (278822 / 256019 : ℝ) ^ 39864 < 2 ^ 4907 := by
   rw [div_pow, div_lt_iff₀ (by positivity)]
   exact_mod_cast overlap_rate_width
 
-set_option exponentiation.threshold 2624 in
+set_option exponentiation.threshold 39864 in
 private theorem overhead_eventually :
     ∀ᶠ t : ℕ in atTop,
-      (262146 : ℝ) * (4 * (blockRows t : ℝ) + 1) * (5848 / 5263) ^ blockRows t ≤
+      (4194306 : ℝ) * (4 * (blockRows t : ℝ) + 1) * (278822 / 256019) ^ blockRows t ≤
         2 ^ blockBits t := by
-  let z : ℝ := (5848 / 5263) ^ 2624 / 2 ^ 399
+  let z : ℝ := (278822 / 256019) ^ 39864 / 2 ^ 4907
   have hz : 0 ≤ z := by unfold z; positivity
   have hz' : z < 1 := (div_lt_one (by positivity)).mpr mass_width
-  have hlim : Tendsto (fun t : ℕ => (262146 * (4 * 2624 * (t : ℝ) + 1)) * z ^ t)
+  have hlim : Tendsto (fun t : ℕ => (4194306 * (4 * 39864 * (t : ℝ) + 1)) * z ^ t)
       atTop (𝓝 0) := by
-    convert ((tendsto_self_mul_const_pow_of_lt_one hz hz').const_mul (262146 * (4 * 2624))).add
-      ((tendsto_pow_atTop_nhds_zero_of_lt_one hz hz').const_mul 262146) using 1
+    convert ((tendsto_self_mul_const_pow_of_lt_one hz hz').const_mul (4194306 * (4 * 39864))).add
+      ((tendsto_pow_atTop_nhds_zero_of_lt_one hz hz').const_mul 4194306) using 1
     · funext t; ring
     · simp
   filter_upwards [(tendsto_order.mp hlim).2 1 (by norm_num)] with t ht
   rw [blockRows, blockBits, pow_mul, pow_mul, Nat.cast_mul, Nat.cast_ofNat]
   apply (div_le_one (by positivity)).mp
   rw [mul_div_assoc, ← div_pow]
-  rw [← mul_assoc (4 : ℝ) 2624 (t : ℝ)]
+  rw [← mul_assoc (4 : ℝ) 39864 (t : ℝ)]
   exact ht.le
 
 private theorem exists_palette {t : ℕ} (ht :
-    (262146 : ℝ) * (4 * (blockRows t : ℝ) + 1) * (5848 / 5263) ^ blockRows t ≤ 2 ^ blockBits t)
+    (4194306 : ℝ) * (4 * (blockRows t : ℝ) + 1) * (278822 / 256019) ^ blockRows t ≤ 2 ^ blockBits t)
     (p : Bool) :
     ∃ palettes : JointCover.Pass → Finset (Fin (blockRows t) → Bool),
       (∀ k, (palettes k).card ≤ 2 ^ blockBits t) ∧
@@ -61,26 +61,26 @@ private theorem exists_palette {t : ℕ} (ht :
         ∀ k, (fun i => route i k) ∈ palettes k := by
   classical
   let B := blockRows t
-  let l := ⌈131072 * rate ^ B⌉₊
+  let l := ⌈2097152 * rate ^ B⌉₊
   have hl : 0 < l := by
     rw [Nat.pos_iff_ne_zero, ne_eq, Nat.ceil_eq_zero]
-    exact not_le_of_gt (show 0 < 131072 * rate ^ B by unfold rate; positivity)
+    exact not_le_of_gt (show 0 < 2097152 * rate ^ B by unfold rate; positivity)
   have hrate : (1 : ℚ) ≤ rate := by norm_num [rate]
-  have hceil : (l : ℚ) ≤ 131073 * rate ^ B := by
+  have hceil : (l : ℚ) ≤ 2097153 * rate ^ B := by
     calc
-      _ ≤ (⌊131072 * rate ^ B⌋₊ : ℚ) + 1 := by exact_mod_cast Nat.ceil_le_floor_add_one _
-      _ ≤ 131072 * rate ^ B + 1 := by
+      _ ≤ (⌊2097152 * rate ^ B⌋₊ : ℚ) + 1 := by exact_mod_cast Nat.ceil_le_floor_add_one _
+      _ ≤ 2097152 * rate ^ B + 1 := by
         gcongr
         exact Nat.floor_le (by unfold rate; positivity)
       _ ≤ _ := by linarith only [one_le_pow₀ hrate (n := B)]
   have hlcap : 2 * (4 * B + 1) * l ≤ 2 ^ blockBits t := by
-    have hceil' : (l : ℝ) ≤ 131073 * (5848 / 5263 : ℝ) ^ B := by
-      have hcast : ((l : ℚ) : ℝ) ≤ ((131073 * rate ^ B : ℚ) : ℝ) := by exact_mod_cast hceil
+    have hceil' : (l : ℝ) ≤ 2097153 * (278822 / 256019 : ℝ) ^ B := by
+      have hcast : ((l : ℚ) : ℝ) ≤ ((2097153 * rate ^ B : ℚ) : ℝ) := by exact_mod_cast hceil
       simpa [rate] using hcast
     have he : (2 * (4 * (B : ℝ) + 1)) * (l : ℝ) ≤ 2 ^ blockBits t := by
       calc
-        _ ≤ (2 * (4 * (B : ℝ) + 1)) * (131073 * (5848 / 5263 : ℝ) ^ B) := by gcongr
-        _ = 262146 * (4 * (B : ℝ) + 1) * (5848 / 5263 : ℝ) ^ B := by ring
+        _ ≤ (2 * (4 * (B : ℝ) + 1)) * (2097153 * (278822 / 256019 : ℝ) ^ B) := by gcongr
+        _ = 4194306 * (4 * (B : ℝ) + 1) * (278822 / 256019 : ℝ) ^ B := by ring
         _ ≤ _ := ht
     exact_mod_cast he
   have hreq : (univ : Finset (Request B)).card ≤ 2 ^ (4 * B) := by
@@ -92,7 +92,7 @@ private theorem exists_palette {t : ℕ} (ht :
     exact Nat.pow_le_pow_left hs _
   obtain ⟨palettes, hp, hq⟩ := JointCover.exists_palettes (univ : Finset (Request B))
     (fun q i => good p (q i).val) hl hreq (r := rate) (by unfold rate; positivity)
-    (by simpa only [Fintype.card_fin] using Nat.le_ceil (131072 * rate ^ B))
+    (by simpa only [Fintype.card_fin] using Nat.le_ceil (2097152 * rate ^ B))
     (fun q _ i => good_nonempty p _ (q i).property)
     (fun q _ i s => rate_bound p _ (q i).property s)
   refine ⟨palettes, fun k => (hp k).trans hlcap, ?_⟩

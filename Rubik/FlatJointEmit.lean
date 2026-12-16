@@ -43,25 +43,25 @@ theorem execute_afterWord {m : ℕ} (w k : ℕ) (b : Bool) (q : Board (Fin m) (F
   simpa [afterWord, rowWord, rowMoves, List.map_map, Function.comp_def] using hp
 
 noncomputable def phase {m : ℕ} (hm : 0 < m) {w : ℕ} (hw : 0 < w) (k : ℕ)
-    (code : Fin m → Fin m → Fin 131072) : Sparse.Word m :=
+    (code : Fin m → Fin m → Fin 2097152) : Sparse.Word m :=
   StageRAM.stageMoves hm hw (symbols w k code) false ++
     afterWord m w k false ++ afterWord m w k true
 
 theorem execute_phase {m : ℕ} (hm : 0 < m) {w : ℕ} (hw : 0 < w) (k : ℕ)
-    (code : Fin m → Fin m → Fin 131072) (q : Board (Fin m) (Fin m)) :
+    (code : Fin m → Fin m → Fin 2097152) (q : Board (Fin m) (Fin m)) :
     execute (phase hm hw k code) q = execute (phaseWord w k code) q := by
   simp only [phase, phaseWord, execute_append, execute_afterWord, StageRAM.execute_stageMoves]
   rfl
 
 noncomputable def route {m : ℕ} (hm : 0 < m) {w : ℕ} (hw : 0 < w)
-    (code : Fin m → Fin m → Fin 131072) : Sparse.Word m :=
-  (List.range 17).flatMap fun k => phase hm hw k code
+    (code : Fin m → Fin m → Fin 2097152) : Sparse.Word m :=
+  (List.range 21).flatMap fun k => phase hm hw k code
 
 theorem execute_route {m : ℕ} (hm : 0 < m) {w : ℕ} (hw : 0 < w)
-    (code : Fin m → Fin m → Fin 131072) (q : Board (Fin m) (Fin m)) :
+    (code : Fin m → Fin m → Fin 2097152) (q : Board (Fin m) (Fin m)) :
     execute (route hm hw code) q = execute (routeWord w code) q := by
   unfold route routeWord
-  generalize List.range 17 = ks
+  generalize List.range 21 = ks
   induction ks generalizing q with
   | nil => rfl
   | cons k ks ih => simp only [List.flatMap_cons, execute_append, execute_phase, ih]
@@ -107,7 +107,7 @@ theorem route_length {m t u : ℕ} (p : Portfolio t) (ht : 0 < t) (hu : 0 < u)
     (route hm (w := width t u) (by unfold width blockRows; positivity) (codes p ht u q)).length ≤
       moveBudget m t u := by
   have hw : 0 < width t u := by unfold width blockRows; positivity
-  have hphase (k : ℕ) (hk : k < 17) :
+  have hphase (k : ℕ) (hk : k < 21) :
       (phase hm hw k (codes p ht u q)).length ≤
         (m / width t u + 2) * (m + 4 * width t u * patternCap t u) + 2 * m := by
     have h := stage_length hm hw (symbols (width t u) k (codes p ht u q))
@@ -118,7 +118,7 @@ theorem route_length {m t u : ℕ} (p : Portfolio t) (ht : 0 < t) (hu : 0 < u)
     omega
   unfold route moveBudget
   rw [List.length_flatMap]
-  have hsum := List.sum_le_length_nsmul ((List.range 17).map fun k =>
+  have hsum := List.sum_le_length_nsmul ((List.range 21).map fun k =>
     (phase hm hw k (codes p ht u q)).length) _ (by
     intro a ha
     obtain ⟨k, hk, rfl⟩ := List.mem_map.mp ha

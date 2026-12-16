@@ -150,7 +150,7 @@ theorem startup_exec {t m : ℕ} (ht : 0 < t) (x : Data R) (hd : x.regs inputDim
 
 
 def coreCode : Code .standard R :=
-  .seq paddingCode (.seq geometryCode (bodyCode (List.finRange 17)))
+  .seq paddingCode (.seq geometryCode (bodyCode (List.finRange 21)))
 
 def evenCode (t : ℕ) : Code .standard R := .seq (startup t) coreCode
 
@@ -158,11 +158,11 @@ def coreTime (t : ℕ) : ℕ :=
   (5 * blockRows t + 400) +
     (RAMRegisterInit.cost (setupTasks (by decide : 74 ≤ 127) none geometryArgs) +
       (recordCost FourChoice.StageGeometryRAM.expressions + 3) + 2) +
-    17 * (18 * blockRows t + 20000) + 1
+    21 * (18 * blockRows t + 20000) + 1
 
 def timeConstant (t : ℕ) : ℕ := 160 + coreTime t
 
-/-- Run the seventeen passes on the prepared interior, appending to existing moves. -/
+/-- Run the twenty-one passes on the prepared interior, appending to existing moves. -/
 theorem core_exec {t m : ℕ} (p : Portfolio t) (ht : 0 < t)
     (hm : 0 < m) (hw : 0 < wFor t m) (hw' : wFor t m ≤ m)
     (hb : m.log2 + 1 ≤ 2 * wFor t m) (q : Input m) (x : Data R)
@@ -191,18 +191,18 @@ theorem core_exec {t m : ℕ} (p : Portfolio t) (ht : 0 < t)
       rw [hcf _ (.inl (hh.trans_le (base_mono t m (by decide)))),
         hbf _ (.inl (by omega))]
       exact hT i hi
-  have hroom : n + (List.finRange 17).length * phaseRoom m ≤ limit t m := by
+  have hroom : n + (List.finRange 21).length * phaseRoom m ≤ limit t m := by
     rw [List.length_finRange]
     have hh := span_poly (t := t) (m := m) (s := 9)
-      (a := 7 * m + 1 + 17 * phaseRoom m) (by unfold phaseRoom; nlinarith)
-    change out t m + (7 * m + 1 + 17 * phaseRoom m) ≤ limit t m at hh
+      (a := 7 * m + 1 + 21 * phaseRoom m) (by unfold phaseRoom; nlinarith)
+    change out t m + (7 * m + 1 + 21 * phaseRoom m) ≤ limit t m at hh
     omega
-  obtain ⟨y, hy, _, hyd, hyw, hyf⟩ := body_exec p ht q hm hw hw' hb (List.finRange 17)
+  obtain ⟨y, hy, _, hyd, hyw, hyf⟩ := body_exec p ht q hm hw hw' hb (List.finRange 21)
     c hcr n (hcd.trans (hbd.trans hn)) hlo hroom hI
-  have he : (List.finRange 17).flatMap (fun k => Emit.phase hm hw k.val (codes p ht (unitFor t m) q)) =
+  have he : (List.finRange 21).flatMap (fun k => Emit.phase hm hw k.val (codes p ht (unitFor t m) q)) =
       Emit.route hm hw (codes p ht (unitFor t m) q) := by
     unfold Emit.route
-    have hf : (List.finRange 17).map Fin.val = List.range 17 := by
+    have hf : (List.finRange 21).map Fin.val = List.range 21 := by
       apply List.ext_getElem
       · simp
       · intro i _ _
@@ -222,14 +222,14 @@ theorem core_exec {t m : ℕ} (p : Portfolio t) (ht : 0 < t)
       have h2 : 2 ≤ 2 * S := Nat.le_mul_of_pos_right _ (by omega)
       simpa only [Nat.add_mul] using Nat.add_le_add (Nat.add_le_add hG hC) h2
     change (5 * blockRows t + 400) * S +
-      (G + C * (m + 2) + 2 + (17 * ((18 * blockRows t + 20000) * S) + 1)) ≤
+      (G + C * (m + 2) + 2 + (21 * ((18 * blockRows t + 20000) * S) + 1)) ≤
       coreTime t * S
     calc
       _ ≤ (5 * blockRows t + 400) * S +
-          ((G + C + 2) * S + (17 * ((18 * blockRows t + 20000) * S) + S)) :=
+          ((G + C + 2) * S + (21 * ((18 * blockRows t + 20000) * S) + S)) :=
         Nat.add_le_add_left (Nat.add_le_add hg (Nat.add_le_add_left hS _)) _
       _ = _ := by
-        change _ = ((5 * blockRows t + 400) + (G + C + 2) + 17 * (18 * blockRows t + 20000) + 1) * S
+        change _ = ((5 * blockRows t + 400) + (G + C + 2) + 21 * (18 * blockRows t + 20000) + 1) * S
         ring
   · intro i hi hin
     have hbelow : base t m 4 ≤ i := (base_mono t m (show 4 ≤ 9 by decide)).trans hi

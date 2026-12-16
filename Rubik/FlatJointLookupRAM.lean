@@ -110,7 +110,7 @@ structure Bounds (W : ℕ) (l : Layout) : Prop where
   tableEnd : Fits W (l.table + Lookup.tableEnd l.t)
   block : Fits W (blockRows l.t)
   key : Fits W (16 ^ blockRows l.t)
-  constant : Fits W 34
+  constant : Fits W 42
 
 structure Registers (l : Layout) (x : Data 33) : Prop where
   count : x.regs stop = l.cells
@@ -124,7 +124,7 @@ structure Registers (l : Layout) (x : Data 33) : Prop where
   pass : x.regs stage = l.stage.val
   unit : x.regs one = 1
   pair : x.regs two = 2
-  size : x.regs fields = 34
+  size : x.regs fields = 42
 
 private theorem registers_congr {l : Layout} {x y : Data 33} (h : Registers l x)
     (he : ∀ i : Fin 33, 1 ≤ i.val → i.val ≤ 12 → y.regs i = x.regs i) : Registers l y := by
@@ -175,7 +175,7 @@ private theorem prepare_exec {W cursorValue : ℕ} (l : Layout) (x : Data 33)
   have hvJ : Fits W j := hmBound.of_le hj.le
   have hvB : Fits W b := hvI.of_le hb
   have hvQ : Fits W (i / B) := hvI.of_le (Nat.div_le_self _ _)
-  have hvSide : Fits W (r % 2) := hf.constant.of_le (show r % 2 ≤ 34 from by omega)
+  have hvSide : Fits W (r % 2) := hf.constant.of_le (show r % 2 ≤ 42 from by omega)
   have hprod : l.m * l.m ≤ (l.m + blockRows l.t) * l.m :=
     Nat.mul_le_mul_right _ (Nat.le_add_right ..)
   have hvStart : Fits W start := hf.inputEnd.of_le (by unfold start; omega)
@@ -233,7 +233,7 @@ private theorem tableIndex_lt (l : Layout) (p : Bool) {v i j : ℕ}
     have h := Nat.mul_le_mul_right (blockRows l.t) (Nat.succ_le_of_lt hk)
     rw [Nat.succ_mul] at h
     omega
-  have h := Nat.mul_le_mul_right 34 (Nat.succ_le_of_lt hk')
+  have h := Nat.mul_le_mul_right 42 (Nat.succ_le_of_lt hk')
   rw [Nat.succ_mul] at h
   have := l.stage.isLt
   unfold tableIndex tableEnd
@@ -266,7 +266,7 @@ private theorem finish_exec {W n i sideValue v : ℕ} (l : Layout) (x : Data 33)
   have hoff : off < B := Nat.mod_lt _ hB
   have hint : index < tableEnd l.t := tableIndex_lt l p hvr hoff hs₂
   have hif : Fits W index := hf.tableEnd.of_le (hint.le.trans (Nat.le_add_left _ _))
-  have hbf : Fits W (base * 34) := hif.of_le (by unfold index tableIndex base q; omega)
+  have hbf : Fits W (base * 42) := hif.of_le (by unfold index tableIndex base q; omega)
   have hbase : Fits W base := hbf.of_le (Nat.le_mul_of_pos_right _ (by decide))
   have hm : Fits W (q * B) := hbase.of_le (by unfold base; omega)
   have hqf : Fits W q := hm.of_le (Nat.le_mul_of_pos_right _ hB)
@@ -280,10 +280,10 @@ private theorem finish_exec {W n i sideValue v : ℕ} (l : Layout) (x : Data 33)
   have hread : Fits W read := hf.tableEnd.of_le (by unfold read; omega)
   have hwrite : Fits W write := hf.outputEnd.of_le (by unfold write; omega)
   have hnext : Fits W (n + 1) := hf.outputEnd.of_le (by omega)
-  have heq : base * 34 + digit = index := by simp [base, q, digit, index, tableIndex, Nat.mul_comm l.stage.val 2]
+  have heq : base * 42 + digit = index := by simp [base, q, digit, index, tableIndex, Nat.mul_comm l.stage.val 2]
   have hb : (i / l.w) % 2 = p.toNat := (parity_toNat _).symm
   let y := x.set key (i / l.w) |>.set key p.toNat |>.set key (p.toNat * 16 ^ B) |>.set key q
-    |>.set key (q * B) |>.set offset off |>.set key base |>.set key (base * 34)
+    |>.set key (q * B) |>.set offset off |>.set key base |>.set key (base * 42)
     |>.set offset (l.stage.val * 2) |>.set offset digit |>.set key index |>.set addr read
     |>.set result bit |>.set addr write |>.write write bit |>.set cursor (n + 1)
   have he : ExecWithin W finish x y 16 := by

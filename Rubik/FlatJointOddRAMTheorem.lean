@@ -5,7 +5,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec
 import Mathlib.Tactic
 
 /-! The odd solver reads the middle sticker, emits the cross correction,
-and appends the output of the 17-pass interior solver. -/
+and appends the output of the 21-pass interior solver. -/
 
 @[expose] public section
 

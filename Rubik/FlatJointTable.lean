@@ -39,19 +39,19 @@ def requestAt (B key : ℕ) : Request B := fun i =>
   simp [requestAt, h, (q i).property]
 
 def tableIndex (B : ℕ) (p : Bool) (key row stage side : ℕ) : ℕ :=
-  ((p.toNat * 16 ^ B + key) * B + row) * 34 + (2 * stage + side)
+  ((p.toNat * 16 ^ B + key) * B + row) * 42 + (2 * stage + side)
 
 def word {t : ℕ} (p : Portfolio t) (n : ℕ) : ℕ :=
   let B := blockRows t
-  let a := n / 34 / B
-  let phase := (n % 34) / 2
+  let a := n / 42 / B
+  let phase := (n % 42) / 2
   let side := n % 2
   let pn := decide (a / 16 ^ B = 1)
   let req := requestAt B (a % 16 ^ B)
-  if h : n / 34 % B < B then
+  if h : n / 42 % B < B then
     let sel := stepAt pn phase
-    let sym := if p.route pn req ⟨n / 34 % B, h⟩ ⟨phase, by
-          have hn : n % 34 < 34 := Nat.mod_lt _ (by decide)
+    let sym := if p.route pn req ⟨n / 42 % B, h⟩ ⟨phase, by
+          have hn : n % 42 < 42 := Nat.mod_lt _ (by decide)
           omega⟩ then sel.highChoice else sel.lowChoice
     (sym.val.testBit side).toNat
   else 0
@@ -70,17 +70,17 @@ theorem word_at {t : ℕ} (p : Portfolio t) (b : Bool) (q : Request (blockRows t
   let B := blockRows t
   let index := tableIndex B b (requestKey q) a.val k.val s.val
   let key := b.toNat * 16 ^ B + requestKey q
-  have hs : 2 * k.val + s.val < 34 := by have := k.isLt; have := s.isLt; omega
-  have hr : index / 34 = key * B + a.val := by
+  have hs : 2 * k.val + s.val < 42 := by have := k.isLt; have := s.isLt; omega
+  have hr : index / 42 = key * B + a.val := by
     unfold index tableIndex
-    rw [Nat.mul_comm _ 34, Nat.mul_add_div (by decide), Nat.div_eq_of_lt hs, add_zero]
-  have hn : index % 34 = 2 * k.val + s.val := by
+    rw [Nat.mul_comm _ 42, Nat.mul_add_div (by decide), Nat.div_eq_of_lt hs, add_zero]
+  have hn : index % 42 = 2 * k.val + s.val := by
     unfold index tableIndex
-    rw [Nat.mul_comm _ 34, Nat.mul_add_mod, Nat.mod_eq_of_lt hs]
-  have hdiv : index / 34 / B = key := by
+    rw [Nat.mul_comm _ 42, Nat.mul_add_mod, Nat.mod_eq_of_lt hs]
+  have hdiv : index / 42 / B = key := by
     rw [hr, Nat.mul_comm _ B, Nat.mul_add_div (Nat.zero_lt_of_lt a.isLt),
       Nat.div_eq_of_lt a.isLt, add_zero]
-  have hrow : index / 34 % B = a.val := by
+  have hrow : index / 42 % B = a.val := by
     rw [hr, Nat.mul_comm _ B, Nat.mul_add_mod, Nat.mod_eq_of_lt a.isLt]
   have hkey : key % 16 ^ B = requestKey q := by
     unfold key
@@ -90,15 +90,15 @@ theorem word_at {t : ℕ} (p : Portfolio t) (b : Bool) (q : Request (blockRows t
     rw [Nat.mul_comm _ (16 ^ B), Nat.mul_add_div (by positivity),
       Nat.div_eq_of_lt (requestKey_lt _), add_zero]
     cases b <;> rfl
-  have hk : index % 34 / 2 = k.val := by rw [hn]; omega
+  have hk : index % 42 / 2 = k.val := by rw [hn]; omega
   have hc : index % 2 = s.val := by
     calc
-      _ = index % 34 % 2 := by omega
+      _ = index % 42 % 2 := by omega
       _ = _ := by rw [hn]; omega
   change word p index = _
   simp [word, hdiv, hrow, hkey, hp, hk, hc, a.isLt, B]
 
-def tableEnd (t : ℕ) : ℕ := 2 * 16 ^ blockRows t * blockRows t * 34
+def tableEnd (t : ℕ) : ℕ := 2 * 16 ^ blockRows t * blockRows t * 42
 
 def Padded {m : ℕ} (t src : ℕ) (q : Input m) (mem : ℕ → ℕ) : Prop :=
   ∀ i < m + blockRows t, ∀ j : Fin m,

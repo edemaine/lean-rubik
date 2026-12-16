@@ -204,7 +204,7 @@ def lookupLayout (t m : ℕ) (k : JointCover.Pass) : LookupRAM.Layout :=
 
 def lookupArgs (k : JointCover.Pass) (i : Fin 33) : E :=
   ([0, 2 * dim * dim, dim, exprWidth, block, radix, exprBase 0, exprBase 1, 0,
-    .constant k.val, 1, 2, 34] : List E)[i.val]?.getD 0
+    .constant k.val, 1, 2, 42] : List E)[i.val]?.getD 0
 
 set_option maxHeartbeats 3500000 in
 theorem lookup_good (k : JointCover.Pass) (i : Fin 33) : Good (lookupArgs k i) := by
@@ -237,7 +237,7 @@ theorem lookup_exec {t m : ℕ} (k : JointCover.Pass) (p : Portfolio t) (ht : 0 
       fits_addr ((Nat.le_add_right (planes t m + 2 * m * m) m).trans
         ((plane_end t m).trans (base_mono t m (by decide)))),
       fits_addr (by simpa [l, lookupLayout] using htab),
-      fits_addr hb, fits_addr hkey, fits_addr ((by decide : 34 ≤ 1024).trans (limit_large t m))⟩
+      fits_addr hb, fits_addr hkey, fits_addr ((by decide : 42 ≤ 1024).trans (limit_large t m))⟩
   obtain ⟨y, hy, hyRead, ⟨hyPlane, hyMem⟩, hyDest⟩ := call_exec
     (n := 33) (time := (9 * blockRows t + 37) * (2 * m * m) + 2)
     (by decide) none (lookupArgs k) (Good.sized (lookup_good k)) LookupRAM.code x hr

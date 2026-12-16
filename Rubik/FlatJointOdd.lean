@@ -6,7 +6,7 @@ import all Rubik.FlatFourChoiceOdd
 import all Rubik.FlatOdd
 import Mathlib.Tactic
 
-/-! The seventeen passes turn each low column seventeen times on the middle row.
+/-! The twenty-one passes turn each low column twenty-one times on the middle row.
 The fixed inter-pass row turns give a known correction on the middle column. -/
 
 @[expose] public section
@@ -22,13 +22,13 @@ noncomputable def jointShift {m : ℕ} (w : ℕ) : Sparse.Word m :=
   rowWord false (univ.filter fun i : Fin m => parity (i.val / w)) ++
     rowWord true univ ++ colWord false univ
 
-private theorem row_phase {m : ℕ} (w k : ℕ) (codes : Fin m → Fin m → Fin 131072)
+private theorem row_phase {m : ℕ} (w k : ℕ) (codes : Fin m → Fin m → Fin 2097152)
     (q : State m) (j : Coord m) :
     execute ((JointRouting.phaseWord w k codes).map liftMove) q none j =
       if ∃ c : Fin m, j = some (c, false) then !(q none j) else q none j := by
   simp [JointRouting.phaseWord, List.map_append, execute_append, lift_rowWord, four_choice_phase_centralRow]
 
-private theorem col_phase {m : ℕ} (w k : ℕ) (codes : Fin m → Fin m → Fin 131072)
+private theorem col_phase {m : ℕ} (w k : ℕ) (codes : Fin m → Fin m → Fin 2097152)
     (q : State m) (i : Fin m) (b : Bool) :
     execute ((JointRouting.phaseWord w k codes).map liftMove) q (some (i, b)) none =
       if (JointRouting.stepAt (parity (i.val / w)) k).after.val.testBit b.toNat
@@ -36,7 +36,7 @@ private theorem col_phase {m : ℕ} (w k : ℕ) (codes : Fin m → Fin m → Fin
   cases b <;> simp [JointRouting.phaseWord, List.map_append, execute_append, lift_rowWord,
     four_choice_phase_centralCol, reflect_none]
 
-private theorem row_route {m : ℕ} (w : ℕ) (codes : Fin m → Fin m → Fin 131072)
+private theorem row_route {m : ℕ} (w : ℕ) (codes : Fin m → Fin m → Fin 2097152)
     (q : State m) (j : Coord m) :
     execute ((JointRouting.routeWord w codes).map liftMove) q none j =
       if ∃ c : Fin m, j = some (c, false) then !(q none j) else q none j := by
@@ -52,7 +52,7 @@ private theorem row_route {m : ℕ} (w : ℕ) (codes : Fin m → Fin m → Fin 1
   | cons k l ih =>
     simp [List.flatMap_cons, execute_append, ih, row_phase, turn]
 
-private theorem col_route {m : ℕ} (w : ℕ) (codes : Fin m → Fin m → Fin 131072)
+private theorem col_route {m : ℕ} (w : ℕ) (codes : Fin m → Fin m → Fin 2097152)
     (q : State m) (i : Fin m) (b : Bool) :
     execute ((JointRouting.routeWord w codes).map liftMove) q (some (i, b)) none =
       if b || parity (i.val / w) then !(q (some (i, b)) none) else q (some (i, b)) none := by
@@ -74,7 +74,7 @@ private theorem col_route {m : ℕ} (w : ℕ) (codes : Fin m → Fin m → Fin 1
   | cons k l ih =>
     simp [List.flatMap_cons, execute_append, ih, col_phase, turn, p]
 
-private theorem joint_cross {m : ℕ} (w : ℕ) (codes : Fin m → Fin m → Fin 131072)
+private theorem joint_cross {m : ℕ} (w : ℕ) (codes : Fin m → Fin m → Fin 2097152)
     (q : State m) (i j : Coord m) (h : i = none ∨ j = none) :
     execute ((JointRouting.routeWord w codes).map liftMove)
       (execute ((jointShift w).map liftMove) q) i j = q i j := by
@@ -116,7 +116,7 @@ theorem jointLift_length_le {m : ℕ} (q : State m) (w : ℕ) (body : Sparse.Wor
     length_toList, card_univ, Fintype.card_fin]
   omega
 
-theorem execute_jointLift {m : ℕ} (q : State m) (w : ℕ) (codes : Fin m → Fin m → Fin 131072)
+theorem execute_jointLift {m : ℕ} (q : State m) (w : ℕ) (codes : Fin m → Fin m → Fin 2097152)
     (h : Flat.execute (JointRouting.routeWord w codes) (jointInput q w) = fun _ _ => solved) :
     execute (jointLift q w (JointRouting.routeWord w codes)) q = fun _ _ => false := by
   rw [jointLift, execute_append, execute_append]

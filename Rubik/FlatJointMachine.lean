@@ -3,7 +3,7 @@ module
 public import Rubik.FlatJointMachineEmit
 import Mathlib.Tactic
 
-/-! Compose the seventeen verified passes, keeping the input and the geometry
+/-! Compose the twenty-one verified passes, keeping the input and the geometry
 descriptors immutable and appending to a single move stream. -/
 
 @[expose] public section
@@ -107,7 +107,7 @@ private theorem stage_room {t m : ℕ} (hm : 0 < m) (hw : 0 < wFor t m)
 
 
 private theorem phase_length_room {t m : ℕ} (hm : 0 < m) (hw : 0 < wFor t m)
-    (hwm : wFor t m ≤ m) (k : JointCover.Pass) (routes : Fin m → Fin m → Fin 131072) :
+    (hwm : wFor t m ≤ m) (k : JointCover.Pass) (routes : Fin m → Fin m → Fin 2097152) :
     (Emit.phase hm hw k.val routes).length ≤ phaseRoom m := by
   have hs := stage_room hm hw hwm (symbols (wFor t m) k.val routes)
   have h₀ := Emit.afterWord_length m (wFor t m) k.val false

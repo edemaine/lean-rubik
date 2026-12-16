@@ -76,7 +76,7 @@ theorem fits_strip {t m : ℕ} (i : ℕ) (hm : 0 < m) (hb : m.log2 + 1 ≤ 2 * w
     have h := plane_end t m
     rw [Nat.add_mul, Nat.one_mul]
     omega
-  have hbits : l.keyBits ≤ 16 * (m.log2 + 1) := by
+  have hbits : l.keyBits ≤ 20 * (m.log2 + 1) := by
     have h := width_le_log t m
     change height m w i * 2 + (m.log2 + 1) ≤ _
     change w ≤ _ at h
