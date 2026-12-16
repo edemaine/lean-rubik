@@ -15,26 +15,26 @@ set_option maxHeartbeats 0
 
 /-- Read backwards with the off branches relabeled to the identity. In each
 twelve-wire block, three switches choose a representative and three translate
-its eight-wire part. Two switches act on each quartet. One quartet
-uses a four-cycle and its square. The other uses two XOR translations.
-Read the unique marked or missing wire in the first quartet and undo the
-last pair of exchanges before reading the second quartet. This recovers
-both labels even though the switches also mix the two blocks.
+its eight-wire part. Two consecutive switches translate one
+quartet by XOR. The next two apply a four-cycle and its square to the
+other quartet. Its unique marked or missing wire identifies both choices.
+Undo their exchanges with the first quartet to read its translation.
+Thus the two blocks can mix while keeping all 65,536 cuts distinct.
 Four of the six representative switches reorder wires within cuts to help
 the finisher. -/
 def refinedSplit24 : List (SwapOptions 24) := [
-  chooseSwaps [(5, 19), (5, 6), (5, 10)] [(3, 17), (3, 8), (3, 20)],
-  chooseSwaps [(4, 7), (4, 17), (4, 23)] [(10, 12), (10, 18), (10, 21)],
-  chooseSwaps [(3, 8), (3, 5), (3, 12)] [(1, 16), (1, 18), (1, 10)],
-  chooseSwaps [(3, 14), (3, 19), (3, 12)] [(7, 10), (7, 13), (7, 9)],
-  chooseSwaps [(6, 15), (6, 23), (6, 14)] [(2, 18), (2, 4), (2, 17)],
-  chooseSwaps [(14, 15), (14, 21), (14, 18)] [(1, 20), (1, 23), (1, 6)],
-  chooseSwaps [(4, 17), (4, 8), (4, 16)] [(12, 22), (12, 19), (12, 13)],
-  chooseSwaps [(1, 21), (1, 10), (1, 3)] [(12, 14), (12, 23), (12, 13)],
-  chooseSwaps [(12, 23), (13, 14)] [(1, 10), (3, 21)],
-  chooseSwaps [(2, 4), (12, 17)] [(3, 16), (19, 21)],
-  chooseSwaps [(2, 21), (3, 12)] [(8, 19), (16, 17)],
-  chooseSwaps [(1, 14), (1, 10), (1, 13)] [(0, 11), (0, 18), (0, 7)],
+  chooseSwaps [(6, 20), (6, 11), (6, 9)] [(5, 21), (5, 16), (5, 12)],
+  chooseSwaps [(1, 16), (1, 18), (1, 8)] [(10, 19), (10, 17), (10, 12)],
+  chooseSwaps [(9, 10), (9, 14), (9, 17)] [(3, 12), (3, 4), (3, 15)],
+  chooseSwaps [(7, 13), (7, 12), (7, 16)] [(0, 22), (0, 23), (0, 11)],
+  chooseSwaps [(8, 17), (8, 12), (8, 19)] [(1, 18), (1, 20), (1, 23)],
+  chooseSwaps [(4, 17), (4, 8), (4, 16)] [(0, 13), (0, 21), (0, 19)],
+  chooseSwaps [(2, 3), (2, 18), (2, 9)] [(5, 10), (5, 23), (5, 14)],
+  chooseSwaps [(1, 12), (1, 10), (1, 9)] [(0, 14), (0, 3), (0, 13)],
+  chooseSwaps [(1, 10), (13, 14)] [(0, 3), (9, 12)],
+  chooseSwaps [(1, 14), (1, 10), (1, 13)] [(6, 22), (6, 11), (6, 7)],
+  chooseSwaps [(2, 9), (16, 17)] [(3, 12), (4, 8)],
+  chooseSwaps [(3, 17), (6, 8)] [(2, 21), (12, 16)],
   chooseSwaps [(6, 22), (18, 19)] [(0, 23), (7, 21)],
   chooseSwaps [(0, 19), (18, 23)] [(6, 21), (7, 22)],
   chooseSwaps [(6, 18), (21, 23)] [(0, 7), (19, 22)],
