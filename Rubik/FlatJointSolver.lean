@@ -33,7 +33,7 @@ def blockInput {m B : ℕ} (q : Input m) (block : ℕ) (j : Fin m) : Request B :
   simp [blockInput, h, i.isLt]
 
 def codes {m t : ℕ} (p : Portfolio t) (ht : 0 < t) (u : ℕ)
-    (q : Input m) (i j : Fin m) : Fin 512 :=
+    (q : Input m) (i j : Fin m) : Fin 131072 :=
   bitCode (p.route (parity (i.val / width t u)) (blockInput q (i.val / blockRows t) j)
     ⟨i.val % blockRows t, Nat.mod_lt _ (by unfold blockRows; positivity)⟩)
 
@@ -83,7 +83,7 @@ theorem patterns_le {m t : ℕ} (p : Portfolio t) (ht : 0 < t) {u : ℕ} (hu : 0
   exact Nat.pow_le_pow_left (p.size _ _) _
 
 def moveBudget (m t u : ℕ) : ℕ :=
-  9 * ((m / width t u + 2) * (m + 4 * width t u * patternCap t u) + 2 * m)
+  17 * ((m / width t u + 2) * (m + 4 * width t u * patternCap t u) + 2 * m)
 
 noncomputable def solve {m t : ℕ} (p : Portfolio t) (ht : 0 < t) (u : ℕ) (q : Input m) :
     Sparse.Word m := routeWord (width t u) (codes p ht u q)

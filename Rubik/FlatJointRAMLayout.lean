@@ -69,14 +69,14 @@ theorem fits_poly {t m x : ℕ} (h : x ≤ (limit t m + 2) ^ 64) :
 theorem fits_addr {t m x : ℕ} (h : x ≤ limit t m) : Fits (wordWidth t m) x :=
   fits_poly (h.trans ((Nat.le_add_right ..).trans (Nat.le_self_pow (by decide) _)))
 
-theorem width_le_log (t m : ℕ) : width t (unitFor t m) ≤ 4 * m.log2 := by
+theorem width_le_log (t m : ℕ) : width t (unitFor t m) ≤ 7 * m.log2 := by
   have hh : blockBits t * unitFor t m ≤ m.log2 := by
     unfold unitFor integerWidthUnitFor
     rw [Nat.mul_comm]
     exact (Nat.div_mul_le_self ..).trans (Nat.sub_le ..)
-  have he : width t (unitFor t m) ≤ 4 * (blockBits t * unitFor t m) := by
+  have he : width t (unitFor t m) ≤ 7 * (blockBits t * unitFor t m) := by
     unfold width blockRows blockBits
-    simpa only [Nat.mul_assoc] using Nat.mul_le_mul_right (t * unitFor t m) (by decide : 3472 ≤ 4 * 1000)
+    simpa only [Nat.mul_assoc] using Nat.mul_le_mul_right (t * unitFor t m) (by decide : 2624 ≤ 7 * 399)
   exact he.trans (Nat.mul_le_mul_left _ hh)
 
 theorem fits_pow {t m n : ℕ} (h : n ≤ 16 * (m.log2 + 1)) : Fits (wordWidth t m) (2 ^ n) := by

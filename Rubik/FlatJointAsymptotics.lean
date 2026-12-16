@@ -16,17 +16,17 @@ open scoped Topology
 
 def unitFor (t m : ℕ) : ℕ := integerWidthUnitFor (blockBits t) m
 
-noncomputable def coefficient : ℝ := 1125 / 1736
+noncomputable def coefficient : ℝ := 6783 / 10496
 
 theorem coefficient_lt_four_choice : coefficient < FourChoice.coefficient := by
   norm_num [coefficient, FourChoice.coefficient]
 
-theorem coefficient_ratio_lt : coefficient / flatCountingConstant < 10028 / 10000 := by
-  have hp : (2 : ℝ) ^ (928 : ℕ) < (6 : ℝ) ^ (359 : ℕ) := by
-    exact_mod_cast (by decide +kernel : (2 : ℕ) ^ 928 < 6 ^ 359)
+theorem coefficient_ratio_lt : coefficient / flatCountingConstant < 1000009 / 1000000 := by
+  have hp : (2 : ℝ) ^ (1719 : ℕ) < (6 : ℝ) ^ (665 : ℕ) := by
+    exact_mod_cast (by decide +kernel : (2 : ℕ) ^ 1719 < 6 ^ 665)
   have h := Real.logb_lt_logb (b := 2) (by norm_num) (by positivity) hp
   rw [Real.logb_pow, Real.logb_pow, Real.logb_self_eq_one (by norm_num)] at h
-  have hc : (928 / 1436 : ℝ) < flatCountingConstant := by
+  have hc : (1719 / 2660 : ℝ) < flatCountingConstant := by
     unfold flatCountingConstant lg
     norm_num at h ⊢
     linarith
@@ -35,7 +35,7 @@ theorem coefficient_ratio_lt : coefficient / flatCountingConstant < 10028 / 1000
   linarith
 
 private theorem width_eq (t u : ℕ) :
-    (width t u : ℝ) = (3472 / 1000 : ℝ) * (blockBits t * u : ℕ) := by
+    (width t u : ℝ) = (2624 / 399 : ℝ) * (blockBits t * u : ℕ) := by
   simp only [width, blockRows, blockBits, Nat.cast_mul, Nat.cast_ofNat]
   ring
 
@@ -48,7 +48,7 @@ theorem width_eventually {t : ℕ} (ht : 0 < t) :
     have wr := (width_ratio_tendsto hbits).comp castLim
     filter_upwards [(widthUnitFor_tendsto hbits).comp castLim |>.eventually_gt_atTop 0,
       (tendsto_order.mp wr).1 (1 / 2) (by norm_num),
-      castLim.eventually (tendsto_order.mp log_div_tendsto |>.2 (1 / 4) (by norm_num)),
+      castLim.eventually (tendsto_order.mp log_div_tendsto |>.2 (1 / 7) (by norm_num)),
       castLim.eventually stripWidth_le_lg, eventually_ge_atTop (2 : ℕ)]
       with m hu hratio hlog hstrip hm
     have he : denseWidthFor (blockBits t) (m : ℝ) = blockBits t * unitFor t m := by
@@ -63,7 +63,7 @@ theorem width_eventually {t : ℕ} (ht : 0 < t) :
     have hwidth : (width t (unitFor t m) : ℝ) ≤ m := by
       have hlog' := (div_lt_iff₀ hx).mp hlog
       rw [width_eq, ← he]
-      change (3472 / 1000 : ℝ) * (denseWidthFor (blockBits t) (m : ℝ) : ℝ) ≤ _
+      change (2624 / 399 : ℝ) * (denseWidthFor (blockBits t) (m : ℝ) : ℝ) ≤ _
       linarith
     have hr : (1 / 2 : ℝ) * lg (m : ℝ) < (denseWidthFor (blockBits t) (m : ℝ) : ℝ) :=
       (lt_div_iff₀ hl).mp hratio
@@ -90,27 +90,27 @@ private theorem budget_le_real {m t u : ℕ} (ht : 0 < t) (hu : 0 < u)
     rw [add_mul, div_mul_cancel₀ _ hw.ne']
     linarith
   have hd : 0 < d := by unfold d blockBits; positivity
-  have hlead : 9 * (x / w) = 4 * coefficient * (x / d) := by
-    have he : w = (3472 / 1000 : ℝ) * d := width_eq _ _
+  have hlead : 17 * (x / w) = 4 * coefficient * (x / d) := by
+    have he : w = (2624 / 399 : ℝ) * d := width_eq _ _
     rw [he]
     unfold coefficient
     field_simp
     ring
   calc
-    _ ≤ 9 * ((x / w + 2) * (x + 4 * w * A) + 2 * x) + 8 * x := by
+    _ ≤ 17 * ((x / w + 2) * (x + 4 * w * A) + 2 * x) + 8 * x := by
       simp only [moveBudget, patternCap, Nat.cast_mul, Nat.cast_add, Nat.cast_pow, Nat.cast_ofNat]
-      change 9 * ((((m / width t u : ℕ) : ℝ) + 2) * (x + 4 * w * A) + 2 * x) + 8 * x ≤ _
+      change 17 * ((((m / width t u : ℕ) : ℝ) + 2) * (x + 4 * w * A) + 2 * x) + 8 * x ≤ _
       gcongr
       exact Nat.cast_div_le
-    _ = x * (4 * coefficient * (x / d) + 44) + 36 * ((x / w + 2) * w) * A := by
+    _ = x * (4 * coefficient * (x / d) + 76) + 68 * ((x / w + 2) * w) * A := by
       linear_combination x * hlead
-    _ ≤ x * (4 * coefficient * (x / d) + 44 + 108 * A) := by
-      have haux := mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hws (by norm_num : (0 : ℝ) ≤ 36)) ha
-      linarith only [haux, show x * (4 * coefficient * (x / d) + 44 + 108 * A) =
-        x * (4 * coefficient * (x / d) + 44) + 36 * (3 * x) * A by ring]
+    _ ≤ x * (4 * coefficient * (x / d) + 76 + 204 * A) := by
+      have haux := mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hws (by norm_num : (0 : ℝ) ≤ 68)) ha
+      linarith only [haux, show x * (4 * coefficient * (x / d) + 76 + 204 * A) =
+        x * (4 * coefficient * (x / d) + 76) + 68 * (3 * x) * A by ring]
     _ ≤ _ := by
       have hρ : 0 ≤ (1 / 2 : ℝ) ^ u := by positivity
-      have ht : 44 + 108 * A ≤ 61 * (808 + 208 * A + 208 * x * (1 / 2 : ℝ) ^ u) := by
+      have ht : 76 + 204 * A ≤ 61 * (808 + 208 * A + 208 * x * (1 / 2 : ℝ) ^ u) := by
         nlinarith only [ha, mul_nonneg hx hρ]
       have hmain := mul_le_mul_of_nonneg_left
         (add_le_add le_rfl ht : 4 * coefficient * (x / d) + _ ≤ _) hx

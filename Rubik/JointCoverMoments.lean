@@ -156,7 +156,7 @@ private theorem slot_mass {L : Type*} [Fintype L] [DecidableEq L] (a b : L) (x y
     rw [Nat.cast_pow, Nat.cast_ofNat, div_eq_div_iff (by positivity) (by positivity), ← pow_add, one_mul,
       Nat.sub_add_cancel hL]
 
-abbrev Pass := Fin 9
+abbrev Pass := Fin 17
 abbrev Pattern := Pass → Bool
 abbrev Pick (l : ℕ) := Pass → Fin l
 abbrev Books (I : Type*) (l : ℕ) := I → Pass → Fin l → Bool
@@ -172,7 +172,7 @@ def value {l : ℕ} (b : Pass → Fin l → Bool) (x : Pick l) : Pattern :=
 
 private theorem pattern_pair_mass {l : ℕ} (x y : Pick l) (u v : Pattern) :
     mass (fun b : Pass → Fin l → Bool => value b x = u ∧ value b y = v) =
-      if ∀ k ∈ shared x y, u k = v k then (2 : ℚ) ^ (shared x y).card / 4 ^ 9 else 0 := by
+      if ∀ k ∈ shared x y, u k = v k then (2 : ℚ) ^ (shared x y).card / 4 ^ 17 else 0 := by
   have he : (fun b : Pass → Fin l → Bool => value b x = u ∧ value b y = v) =
       fun b => ∀ k, b k (x k) = u k ∧ b k (y k) = v k := by
     funext b
@@ -198,19 +198,19 @@ private theorem pattern_pair_mass {l : ℕ} (x y : Pick l) (u v : Pattern) :
     simp [hxy, huv]
 
 private theorem pattern_mass {l : ℕ} (x : Pick l) (u : Pattern) :
-    mass (fun b : Pass → Fin l → Bool => value b x = u) = 1 / 512 := by
+    mass (fun b : Pass → Fin l → Bool => value b x = u) = 1 / 131072 := by
   have h := pattern_pair_mass x x u u
   norm_num [shared] at h ⊢
   exact h
 
 private theorem row_mass {l : ℕ} (g : Finset Pattern) (x : Pick l) :
-    mass (fun b : Pass → Fin l → Bool => value b x ∈ g) = g.card / 512 := by
+    mass (fun b : Pass → Fin l → Bool => value b x ∈ g) = g.card / 131072 := by
   rw [mass_fibers (fun b : Pass → Fin l → Bool => value b x) g]
   simp_rw [pattern_mass, sum_const, nsmul_eq_mul, mul_one_div]
 
 private theorem row_pair_mass {l : ℕ} (g : Finset Pattern) (x y : Pick l) :
     mass (fun b : Pass → Fin l → Bool => value b x ∈ g ∧ value b y ∈ g) =
-      (agreeing (shared x y) g).card * ((2 : ℚ) ^ (shared x y).card / 4 ^ 9) := by
+      (agreeing (shared x y) g).card * ((2 : ℚ) ^ (shared x y).card / 4 ^ 17) := by
   have h := mass_fibers (fun b : Pass → Fin l → Bool => (value b x, value b y)) (g ×ˢ g)
   simp only [mem_product] at h
   rw [h]
@@ -220,7 +220,7 @@ def hits {I : Type*} {l : ℕ} (g : I → Finset Pattern) (b : Books I l) (x : P
   ∀ i, value (b i) x ∈ g i
 
 private noncomputable def pHit {I : Type*} [Fintype I] (g : I → Finset Pattern) : ℚ :=
-  ∏ i, ((g i).card : ℚ) / 512
+  ∏ i, ((g i).card : ℚ) / 131072
 
 private theorem hit_mass {I : Type*} [Fintype I] [DecidableEq I] {l : ℕ}
     (g : I → Finset Pattern) (x : Pick l) :
@@ -239,22 +239,22 @@ private theorem hit_pair_mass {I : Type*} [Fintype I] [DecidableEq I] {l : ℕ}
   simp only [hits, ← forall_and]
   rw [mass_pi (fun i b => value b x ∈ g i ∧ value b y ∈ g i)]
   simp_rw [row_pair_mass]
-  have hs (i : I) : ((agreeing s (g i)).card : ℚ) * (2 ^ s.card / 4 ^ 9) ≤
-      (((g i).card : ℚ) / 512) ^ 2 * r ^ s.card := by
+  have hs (i : I) : ((agreeing s (g i)).card : ℚ) * (2 ^ s.card / 4 ^ 17) ≤
+      (((g i).card : ℚ) / 131072) ^ 2 * r ^ s.card := by
     calc
-      _ = (((agreeing s (g i)).card : ℚ) * 2 ^ s.card) / 4 ^ 9 := by ring
-      _ ≤ (((g i).card : ℚ) ^ 2 * r ^ s.card) / 4 ^ 9 :=
+      _ = (((agreeing s (g i)).card : ℚ) * 2 ^ s.card) / 4 ^ 17 := by ring
+      _ ≤ (((g i).card : ℚ) ^ 2 * r ^ s.card) / 4 ^ 17 :=
         div_le_div_of_nonneg_right (h i s) (by positivity)
       _ = _ := by ring
-  change (∏ i, ((agreeing s (g i)).card : ℚ) * (2 ^ s.card / 4 ^ 9)) ≤ _
+  change (∏ i, ((agreeing s (g i)).card : ℚ) * (2 ^ s.card / 4 ^ 17)) ≤ _
   calc
-    _ ≤ ∏ i, (((g i).card : ℚ) / 512) ^ 2 * r ^ s.card := prod_le_prod₀ (fun _ _ => by positivity) (fun i _ => hs i)
+    _ ≤ ∏ i, (((g i).card : ℚ) / 131072) ^ 2 * r ^ s.card := prod_le_prod₀ (fun _ _ => by positivity) (fun i _ => hs i)
     _ = _ := by
       rw [prod_mul_distrib, prod_pow, prod_const, card_univ, ← pow_mul, Nat.mul_comm, pow_mul,
         pHit]
 
 private theorem pick_mass {l : ℕ} (x : Pick l) (s : Finset Pass) :
-    (univ.filter (fun y : Pick l => shared x y = s)).card ≤ l ^ (9 - s.card) := by
+    (univ.filter (fun y : Pick l => shared x y = s)).card ≤ l ^ (17 - s.card) := by
   have hsub : (univ.filter (fun y : Pick l => shared x y = s)) ⊆
       Fintype.piFinset (fun k : Pass => if k ∈ s then {x k} else univ) := by
     intro y hy
@@ -276,29 +276,29 @@ private theorem pick_mass {l : ℕ} (x : Pick l) (s : Finset Pass) :
     _ = _ := by simp [card_sdiff_of_subset (subset_univ s)]
 
 private theorem weighted_picks {l : ℕ} {R : ℚ} (hR : 0 ≤ R)
-    (hlR : 512 * R ≤ l) (x : Pick l) : ∑ y : Pick l, R ^ (shared x y).card ≤ 2 * (l : ℚ) ^ 9 := by
+    (hlR : 131072 * R ≤ l) (x : Pick l) : ∑ y : Pick l, R ^ (shared x y).card ≤ 2 * (l : ℚ) ^ 17 := by
   have hgroup (s : Finset Pass) :
       (∑ y ∈ univ.filter (fun y : Pick l => shared x y = s), R ^ (shared x y).card) ≤
-        if s = ∅ then (l : ℚ) ^ 9 else (l : ℚ) ^ 9 / 512 := by
+        if s = ∅ then (l : ℚ) ^ 17 else (l : ℚ) ^ 17 / 131072 := by
     calc
       _ = ((univ.filter (fun y : Pick l => shared x y = s)).card : ℚ) * R ^ s.card := by
         trans ∑ _y ∈ univ.filter (fun y : Pick l => shared x y = s), R ^ s.card
         · exact sum_congr rfl (fun _ hy => by rw [(mem_filter.mp hy).2])
         · simp [nsmul_eq_mul]
-      _ ≤ (l : ℚ) ^ (9 - s.card) * R ^ s.card := by
+      _ ≤ (l : ℚ) ^ (17 - s.card) * R ^ s.card := by
         gcongr
         exact_mod_cast pick_mass x s
       _ ≤ _ := by
-        have hs : s.card ≤ 9 := (card_le_univ s).trans_eq (Fintype.card_fin 9)
+        have hs : s.card ≤ 17 := (card_le_univ s).trans_eq (Fintype.card_fin 17)
         by_cases hz : s = ∅
         · simp [hz]
         · rw [ite_eq_right hz]
           have hsl : 1 ≤ s.card := card_pos.mpr (nonempty_iff_ne_empty.mpr hz)
-          have hdiv : R ≤ (l : ℚ) / 512 := (le_div_iff₀ (by norm_num)).mpr (by
+          have hdiv : R ≤ (l : ℚ) / 131072 := (le_div_iff₀ (by norm_num)).mpr (by
             rwa [mul_comm])
           calc
-            _ ≤ (l : ℚ) ^ (9 - s.card) * ((l : ℚ) / 512) ^ s.card := by gcongr
-            _ = (l : ℚ) ^ 9 / 512 ^ s.card := by
+            _ ≤ (l : ℚ) ^ (17 - s.card) * ((l : ℚ) / 131072) ^ s.card := by gcongr
+            _ = (l : ℚ) ^ 17 / 131072 ^ s.card := by
               rw [div_pow, ← mul_div_assoc, ← pow_add, Nat.sub_add_cancel hs]
             _ ≤ _ := by
               gcongr
@@ -308,15 +308,15 @@ private theorem weighted_picks {l : ℕ} {R : ℚ} (hR : 0 ≤ R)
   refine (sum_le_sum (fun s _ => hgroup s)).trans ?_
   rw [← sum_erase_add _ _ (mem_univ (∅ : Finset Pass))]
   have hconst : (∑ s ∈ (univ : Finset (Finset Pass)).erase ∅,
-      if s = ∅ then (l : ℚ) ^ 9 else (l : ℚ) ^ 9 / 512) = 511 * ((l : ℚ) ^ 9 / 512) := by
-    have he : ((univ : Finset (Finset Pass)).erase ∅).card = 511 := by
+      if s = ∅ then (l : ℚ) ^ 17 else (l : ℚ) ^ 17 / 131072) = 131071 * ((l : ℚ) ^ 17 / 131072) := by
+    have he : ((univ : Finset (Finset Pass)).erase ∅).card = 131071 := by
       norm_num [card_erase_of_mem (mem_univ _), Fintype.card_finset]
     calc
-      _ = ∑ _s ∈ (univ : Finset (Finset Pass)).erase ∅, (l : ℚ) ^ 9 / 512 :=
+      _ = ∑ _s ∈ (univ : Finset (Finset Pass)).erase ∅, (l : ℚ) ^ 17 / 131072 :=
         sum_congr rfl (fun s hs => ite_eq_right (mem_erase.mp hs).1)
       _ = _ := by simp [he, nsmul_eq_mul]
   rw [hconst, ite_eq_left rfl]
-  nlinarith only [pow_nonneg (show (0 : ℚ) ≤ l by positivity) 9]
+  nlinarith only [pow_nonneg (show (0 : ℚ) ≤ l by positivity) 17]
 
 private noncomputable def hitsCount {I : Type*} [Fintype I] {l : ℕ}
     (g : I → Finset Pattern) (b : Books I l) : ℕ :=
@@ -324,18 +324,18 @@ private noncomputable def hitsCount {I : Type*} [Fintype I] {l : ℕ}
 
 private theorem first_moment {I : Type*} [Fintype I] [DecidableEq I] {l : ℕ}
     (g : I → Finset Pattern) :
-    (∑ b : Books I l, (hitsCount g b : ℚ)) / Fintype.card (Books I l) = (l : ℚ) ^ 9 * pHit g := by
+    (∑ b : Books I l, (hitsCount g b : ℚ)) / Fintype.card (Books I l) = (l : ℚ) ^ 17 * pHit g := by
   simp_rw [hitsCount, count_filter, card_filter, Nat.cast_sum, Nat.cast_ite, Nat.cast_one, Nat.cast_zero]
   rw [sum_comm, sum_div]
   simp_rw [← mass_eq, hit_mass]
   simp [nsmul_eq_mul, Fintype.card_pi, Nat.cast_pow]
 
 private theorem second_moment {I : Type*} [Fintype I] [DecidableEq I] {l : ℕ}
-    (g : I → Finset Pattern) {r : ℚ} (hr : 0 ≤ r) (hl : 512 * r ^ Fintype.card I ≤ l)
+    (g : I → Finset Pattern) {r : ℚ} (hr : 0 ≤ r) (hl : 131072 * r ^ Fintype.card I ≤ l)
     (h : ∀ i (s : Finset Pass), ((agreeing s (g i)).card : ℚ) * 2 ^ s.card ≤
       ((g i).card : ℚ) ^ 2 * r ^ s.card) :
     (∑ b : Books I l, (hitsCount g b : ℚ) ^ 2) / Fintype.card (Books I l) ≤
-      2 * ((l : ℚ) ^ 9 * pHit g) ^ 2 := by
+      2 * ((l : ℚ) ^ 17 * pHit g) ^ 2 := by
   have hsq (b : Books I l) : (hitsCount g b : ℚ) ^ 2 =
       ∑ xy : Pick l × Pick l, if hits g b xy.1 ∧ hits g b xy.2 then (1 : ℚ) else 0 := by
     rw [hitsCount, count_filter, ← Nat.cast_pow, pow_two, ← card_product]
@@ -354,7 +354,7 @@ private theorem second_moment {I : Type*} [Fintype I] [DecidableEq I] {l : ℕ}
     _ = pHit g ^ 2 * ∑ x : Pick l, ∑ y : Pick l, (r ^ Fintype.card I) ^ (shared x y).card := by
       rw [Fintype.sum_prod_type, mul_sum]
       simp_rw [mul_sum]
-    _ ≤ pHit g ^ 2 * ∑ _x : Pick l, (2 * (l : ℚ) ^ 9) :=
+    _ ≤ pHit g ^ 2 * ∑ _x : Pick l, (2 * (l : ℚ) ^ 17) :=
       mul_le_mul_of_nonneg_left (sum_le_sum fun x _ => weighted_picks (pow_nonneg hr _) hl x)
         (sq_nonneg _)
     _ = _ := by simp [nsmul_eq_mul, Fintype.card_pi, Nat.cast_pow]; ring
@@ -363,7 +363,7 @@ private theorem second_moment {I : Type*} [Fintype I] [DecidableEq I] {l : ℕ}
 sample and the independent indices into its palettes determine a joint route. -/
 theorem exists_palettes {I E : Type*} [Fintype I] [DecidableEq I] (requests : Finset E)
     (g : E → I → Finset Pattern) {l b : ℕ} (hl : 0 < l) (hb : requests.card ≤ 2 ^ b)
-    {r : ℚ} (hr : 0 ≤ r) (hlr : 512 * r ^ Fintype.card I ≤ l)
+    {r : ℚ} (hr : 0 ≤ r) (hlr : 131072 * r ^ Fintype.card I ≤ l)
     (hg : ∀ e ∈ requests, ∀ i, (g e i).Nonempty)
     (h : ∀ e ∈ requests, ∀ i (s : Finset Pass), ((agreeing s (g e i)).card : ℚ) * 2 ^ s.card ≤
       ((g e i).card : ℚ) ^ 2 * r ^ s.card) :
@@ -389,7 +389,7 @@ theorem exists_palettes {I E : Type*} [Fintype I] [DecidableEq I] (requests : Fi
       div_pos (by exact_mod_cast (hg e he i).card_pos) (by norm_num)
     have hs : 0 < ∑ a : Books I l, (hitsCount (g e) a : ℚ) := by
       have hh := first_moment (l := l) (g e)
-      have hprod : 0 < (l : ℚ) ^ 9 * pHit (g e) := by positivity
+      have hprod : 0 < (l : ℚ) ^ 17 * pHit (g e) := by positivity
       rw [← hh] at hprod
       exact (div_pos_iff.mp hprod).elim And.left (fun h => (not_lt_of_ge (by positivity) h.2).elim)
     have hne : ∃ a : Books I l, 0 < hitsCount (g e) a := by

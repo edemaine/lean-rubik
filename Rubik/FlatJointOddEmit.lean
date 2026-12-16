@@ -166,11 +166,11 @@ theorem after_lift {m : ℕ} (w k : ℕ) (b : Bool) (q : State m) :
   simp [hr]
 
 theorem execute_emit_lift {m w : ℕ} (hm : 0 < m) (hw : 0 < w)
-    (routes : Fin m → Fin m → Fin 512) (q : State m) :
+    (routes : Fin m → Fin m → Fin 131072) (q : State m) :
     execute ((Emit.route hm hw routes).map liftMove) q =
       execute ((routeWord w routes).map liftMove) q := by
   unfold Emit.route routeWord
-  generalize List.range 9 = ks
+  generalize List.range 17 = ks
   induction ks generalizing q with
   | nil => rfl
   | cons k ks ih =>
