@@ -7,7 +7,7 @@ public import Rubik.Slotnet61LookaheadOddSolver
 public import Rubik.Counting
 import Mathlib.Tactic
 
-/-! The checked lookahead tables give the asymptotic 13.46562 slice-turn bound. -/
+/-! The checked lookahead tables give the asymptotic 13.46494 slice-turn bound. -/
 
 @[expose] public section
 
@@ -36,8 +36,8 @@ private theorem countingConstant_lower : (13861 / 1076 : ℝ) < cubeCountingCons
   unfold cubeCountingConstant lg
   linarith only [h]
 
-/-- The leading move coefficient divided by the counting lower bound is below 1.04531. -/
-theorem move_ratio_lt : moveCoefficient / cubeCountingConstant < 104531 / 100000 := by
+/-- The leading move coefficient divided by the counting lower bound is below 1.04526. -/
+theorem move_ratio_lt : moveCoefficient / cubeCountingConstant < 104526 / 100000 := by
   have hl := countingConstant_lower
   apply (div_lt_iff₀ (show 0 < cubeCountingConstant by linarith)).mpr
   unfold moveCoefficient

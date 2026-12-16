@@ -3,8 +3,8 @@ module
 public import Rubik.Slotnet61LookaheadStage
 import Mathlib.Tactic
 
-/-! The sixteen inner switches of the 24-wire splitter and its seven finishing switches.
-Check them independently of the eight opening switches. -/
+/-! The twelve inner switches of the 24-wire splitter and its seven finishing switches.
+Check them independently of the twelve opening switches. -/
 
 @[expose] public section
 
@@ -16,22 +16,6 @@ set_option maxHeartbeats 0
 set_option maxRecDepth 32768
 
 def frontSuffix : List OneTurnStage := [
-  ⟨singmaster backFace 2 .half,
-    rowWord% "R 2B R B' 2D' B R2 U2 B' 2R' B U2 2B2 U 2B U' L 2B' L' R 2B R'",
-    rowWord% "U F B 2R' B' F' U2 D' 2L' D U 2B U' 2F' U L2 2U' L' 2U' L' U' 2R' R' 2F R U2 2R2 U' L2 2U' L2 2B2 U2 B' 2R B U2 R2 B' 2D B R' 2B R'",
-    [[1, 10], [13, 14]], [[0, 3], [9, 12]]⟩,
-  ⟨singmaster backFace 2 .clockwise,
-    rowWord% "R 2B R B' 2D' B R2 U2 B' 2R' B U2 2B2 U 2B U' L 2B' L' R 2B R'",
-    rowWord% "R2 B' 2D' B R2 U2 B' 2R' B U2 2B2 R 2B' R' U' R' 2F R U L 2B D 2B2 D' L' D2 2L2 D2",
-    [[1, 14, 10, 13]], [[6, 22, 11, 7]]⟩,
-  ⟨singmaster frontFace 2 .half,
-    rowWord% "D 2F' D' U2 2L U2 L2 B' 2D' B L2 2B L' F2 2D' F2 L U2 2L' U2 R' 2B' R U' 2L2 U R2 2U' R2",
-    rowWord% "2B R' 2U R U2 F' B' 2L' B F 2L U2 D 2F D' L 2F' L2 2B' L2 D 2F' D' L' R' 2B' R",
-    [[2, 9], [16, 17]], [[3, 12], [4, 8]]⟩,
-  ⟨singmaster frontFace 2 .half,
-    rowWord% "R2 2U R2 U' 2L2 U 2B R' 2U R U2 F' B' 2L' B F 2L U2 D 2F D' L 2F' D 2F' D' L'",
-    rowWord% "L2 2F2 L2 R2 B 2U' B' R2 2B' L' F 2D2 F' L D2 2R' D2 U' 2B' U R2 2U' B' 2U B R2 D 2R2 D' R' 2B' R",
-    [[3, 17], [6, 8]], [[2, 21], [12, 16]]⟩,
   ⟨singmaster backFace 2 .half,
     rowWord% "D2 2L D2 F R2 2D' R2 F' 2B L 2U L' U 2B U' D2 2L' D2 L2 2U L2 U 2B' U2 R' 2F R U",
     rowWord% "L 2U' L' 2B' F R2 2D R2 F' D2 2L' D2 U' R' 2F' R U R 2B R' U' R' 2F' R U",
