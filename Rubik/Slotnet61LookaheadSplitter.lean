@@ -23,9 +23,9 @@ Thus the two blocks can mix while keeping all 65,536 cuts distinct.
 Four of the six representative switches reorder wires within cuts to help
 the finisher. -/
 def refinedSplit24 : List (SwapOptions 24) := [
-  chooseSwaps [(6, 20), (6, 11), (6, 9)] [(5, 21), (5, 16), (5, 12)],
-  chooseSwaps [(1, 16), (1, 18), (1, 8)] [(10, 19), (10, 17), (10, 12)],
-  chooseSwaps [(9, 10), (9, 14), (9, 17)] [(3, 12), (3, 4), (3, 15)],
+  chooseSwaps [(14, 21), (14, 17), (14, 23)] [(6, 12), (6, 11), (6, 15)],
+  chooseSwaps [(4, 11), (4, 9), (4, 19)] [(1, 22), (1, 8), (1, 7)],
+  chooseSwaps [(2, 12), (2, 17), (2, 4)] [(3, 5), (3, 10), (3, 14)],
   chooseSwaps [(7, 13), (7, 12), (7, 16)] [(0, 22), (0, 23), (0, 11)],
   chooseSwaps [(8, 17), (8, 12), (8, 19)] [(1, 18), (1, 20), (1, 23)],
   chooseSwaps [(4, 17), (4, 8), (4, 16)] [(0, 13), (0, 21), (0, 19)],
